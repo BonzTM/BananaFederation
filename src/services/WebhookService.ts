@@ -61,6 +61,29 @@ export type WebhookMessageData = {
     fidelity?: CopyFidelity;
 };
 
+function discordMessageFields(data: WebhookMessageData) {
+    const files = data.attachments?.map(({ url, name, spoiler }) => {
+        const file = new AttachmentBuilder(url, { name });
+        if (spoiler) file.setSpoiler(true);
+        return file;
+    });
+    return {
+        content: data.content,
+        files,
+        embeds: data.embeds?.map((embed) => embed.toDiscordEmbed()) ?? [],
+        ...discordSendFields(data.fidelity),
+    };
+}
+
+function fluxerAttachment({ name, spoiler }: WebhookAttachment, id: number) {
+    return {
+        id,
+        name,
+        filename: name,
+        flags: spoiler ? MessageAttachmentFlags.IS_SPOILER : undefined,
+    };
+}
+
 export class WebhookService {
     private discordClient: DiscordClient | null = null;
     private fluxerClient: FluxerClient | null = null;
@@ -137,22 +160,10 @@ export class WebhookService {
         data: WebhookMessageData
     ): Promise<{ messageId: string }> {
         try {
-            const files = data.attachments?.map((att) => {
-                const attBuilder = new AttachmentBuilder(att.url, {
-                    name: att.name,
-                });
-                if (att.spoiler) attBuilder.setSpoiler(true);
-                return attBuilder;
-            });
-
             const { id } = await webhook.send({
-                content: data.content,
+                ...discordMessageFields(data),
                 username: data.username,
                 avatarURL: data.avatarURL,
-                files,
-                embeds:
-                    data.embeds?.map((embed) => embed.toDiscordEmbed()) || [],
-                ...discordSendFields(data.fidelity),
             });
 
             return { messageId: id };
@@ -168,21 +179,7 @@ export class WebhookService {
         data: WebhookMessageData
     ): Promise<void> {
         try {
-            const files = data.attachments?.map((att) => {
-                const attBuilder = new AttachmentBuilder(att.url, {
-                    name: att.name,
-                });
-                if (att.spoiler) attBuilder.setSpoiler(true);
-                return attBuilder;
-            });
-
-            await webhook.editMessage(messageId, {
-                content: data.content,
-                files,
-                embeds:
-                    data.embeds?.map((embed) => embed.toDiscordEmbed()) || [],
-                ...discordSendFields(data.fidelity),
-            });
+            await webhook.editMessage(messageId, discordMessageFields(data));
         } catch (error: unknown) {
             logger.error('Error editing message via Discord webhook');
             throw error;
@@ -359,12 +356,10 @@ export class WebhookService {
     ) {
         // download files with a longer limit and list those too
         // large for Fluxer in the text, so the message still arrives.
-        const prepared = await prepareFiles(
-            data.attachments ?? [],
-            this.fetchFiles
-        );
-        const attachments = prepared.kept.map(
-            (index) => (data.attachments ?? [])[index]
+        const files = data.attachments ?? [];
+        const prepared = await prepareFiles(files, this.fetchFiles);
+        const attachments = prepared.kept.map((at, id) =>
+            fluxerAttachment(files[at], id)
         );
         const sentContent = withLines(data.content, prepared.lines);
         const msg = await webhook.send(
@@ -375,14 +370,7 @@ export class WebhookService {
                 // such as '' (URLType in WebhookRequestSchemas.ts).
                 avatarUrl: data.avatarURL || undefined,
                 files: prepared.files,
-                attachments: attachments.map((attachment, index) => ({
-                    id: index,
-                    name: attachment.name,
-                    filename: attachment.name,
-                    flags: attachment.spoiler
-                        ? MessageAttachmentFlags.IS_SPOILER
-                        : undefined,
-                })),
+                attachments,
                 embeds:
                     data.embeds?.map((embed) => embed.toFluxerEmbed()) || [],
                 ...fluxerSendFields(data.fidelity),
@@ -418,15 +406,7 @@ export class WebhookService {
             await webhook.client.rest.patch(route, {
                 body: {
                     content: data.content,
-                    attachments:
-                        data.attachments?.map((attachment, index) => ({
-                            id: index,
-                            name: attachment.name,
-                            filename: attachment.name,
-                            flags: attachment.spoiler
-                                ? MessageAttachmentFlags.IS_SPOILER
-                                : undefined,
-                        })) || [],
+                    attachments: data.attachments?.map(fluxerAttachment) ?? [],
                     embeds:
                         data.embeds?.map((embed) => embed.toFluxerEmbed()) ||
                         [],

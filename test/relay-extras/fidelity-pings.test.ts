@@ -164,7 +164,7 @@ describe('WebhookService with extended relay fields', () => {
         });
     });
 
-    it('passes pings to a Discord webhook send and edit', async () => {
+    it('preserves pings and spoilers on a Discord send and edit', async () => {
         const calls: Record<string, unknown>[] = [];
         const webhook = {
             send: async (options: Record<string, unknown>) => {
@@ -178,9 +178,22 @@ describe('WebhookService with extended relay fields', () => {
         } as unknown as WebhookClient;
         const WebhookService = await loadWebhookService();
         const service = new WebhookService();
-        await service.sendMessageViaDiscordWebhook(webhook, data);
-        await service.editMessageViaDiscordWebhook(webhook, 'm1', data);
+        const payload = {
+            ...data,
+            attachments: [
+                {
+                    url: 'https://cdn/file.png',
+                    name: 'file.png',
+                    spoiler: true,
+                },
+            ],
+        };
+        await service.sendMessageViaDiscordWebhook(webhook, payload);
+        await service.editMessageViaDiscordWebhook(webhook, 'm1', payload);
+        assert.equal(calls.length, 2);
         for (const call of calls) {
+            const [file] = call.files as { name: string }[];
+            assert.equal(file.name, 'SPOILER_file.png');
             assert.deepEqual(call.allowedMentions, {
                 parse: [],
                 users: ['201'],

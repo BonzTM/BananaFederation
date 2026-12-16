@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { Webhook as FluxerWebhook } from '@fluxerjs/core';
+import {
+    MessageAttachmentFlags,
+    type Webhook as FluxerWebhook,
+} from '@fluxerjs/core';
 import {
     FILE_DOWNLOAD_TIMEOUT_MS,
     FileGoneError,
@@ -97,14 +100,14 @@ describe('files for a Fluxer copy', () => {
         assert.ok(result.ok);
         assert.equal(result.sentContent, sent[0].content);
         assert.deepEqual(fetchedUrls(sent[0].files), ['https://cdn/ok.png']);
-        const attachments = sent[0].attachments as {
-            id: number;
-            name: string;
-        }[];
-        assert.deepEqual(
-            attachments.map((a) => [a.id, a.name]),
-            [[0, 'ok.png']]
-        );
+        assert.deepEqual(sent[0].attachments, [
+            {
+                id: 0,
+                name: 'ok.png',
+                filename: 'ok.png',
+                flags: MessageAttachmentFlags.IS_SPOILER,
+            },
+        ]);
         assert.match(
             String(sent[0].content),
             /^clip\n📎 big\.mp4 \(100\.0 MB\) is too large/

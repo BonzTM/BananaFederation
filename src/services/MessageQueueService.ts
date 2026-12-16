@@ -11,11 +11,7 @@ import { Op } from 'sequelize';
 import { QueuedMessageModel } from '../db/models/QueuedMessageModel';
 import WebhookEmbed from './WebhookEmbed';
 import { LinkService } from './LinkService';
-import {
-    WebhookAttachment,
-    WebhookMessageData,
-    WebhookService,
-} from './WebhookService';
+import { WebhookMessageData, WebhookService } from './WebhookService';
 import logger from '../utils/logging/logger';
 import {
     isFluxerApiBlockError,
@@ -24,17 +20,14 @@ import {
 } from '../utils/fluxerApiGuard';
 import type { ChannelLink } from '../db/entities/ChannelLink';
 import { KeyedQueue } from '../relay-extras/queue';
-import type { CopyFidelity } from '../relay-extras/fidelity/types';
 
 export type SerializableEmbed = ReturnType<WebhookEmbed['toPlainObject']>;
 
-export type SerializableWebhookMessageData = {
-    content: string;
-    username: string;
-    avatarURL: string;
-    attachments?: WebhookAttachment[];
+export type SerializableWebhookMessageData = Omit<
+    WebhookMessageData,
+    'embeds'
+> & {
     embeds?: SerializableEmbed[];
-    fidelity?: CopyFidelity; // plain JSON (relay-extras/fidelity)
 };
 
 export function toSerializable(
