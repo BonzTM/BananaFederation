@@ -102,7 +102,11 @@ it('keeps optional failures distinct from a base relay outage', async () => {
 });
 
 it('detects unavailable tables and read-only SQLite connections without a probe write', async () => {
-    const db = new Sequelize('sqlite::memory:', { logging: false });
+    const db = new Sequelize({
+        dialect: 'sqlite',
+        storage: ':memory:',
+        logging: false,
+    });
     try {
         await assert.rejects(databaseAvailable(db), /message_links/);
         await db.query('CREATE TABLE message_links (id text)');

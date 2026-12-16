@@ -171,7 +171,11 @@ describe('startAddons', () => {
 });
 
 describe('startAddons after startup problems', () => {
-    const sqlite = new Sequelize('sqlite::memory:', { logging: false });
+    const sqlite = new Sequelize({
+        dialect: 'sqlite',
+        storage: ':memory:',
+        logging: false,
+    });
     after(() => sqlite.close());
 
     it('logs config warnings while add-ons are off', async () => {

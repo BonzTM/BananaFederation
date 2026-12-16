@@ -21,7 +21,11 @@ const OFF: AddonConfig = {
 };
 
 describe('add-on migrations on SQLite', () => {
-    const sqlite = new Sequelize('sqlite::memory:', { logging: false });
+    const sqlite = new Sequelize({
+        dialect: 'sqlite',
+        storage: ':memory:',
+        logging: false,
+    });
     after(() => sqlite.close());
 
     it('refuses to run', async () => {
