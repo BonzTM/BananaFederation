@@ -14,7 +14,7 @@ cleanup_fixture() {
 trap cleanup_fixture EXIT
 
 start_fixture() {
-    local socket="$root/$1"
+    local socket="$root/$1" i
     mkdir "$socket"
     # Only PostgreSQL and this user can reach the socket inside the private parent.
     chmod 777 "$socket"
@@ -24,14 +24,19 @@ start_fixture() {
         -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB="$db" \
         "$image" -c listen_addresses='' -c unix_socket_directories=/var/run/postgresql,/socket)
     for ((i=0;i<50;i++)); do
-        if timeout 3 docker exec "$container" pg_isready -h /socket -U postgres -d "$db" >/dev/null; then return; fi
+        # The entrypoint also opens this socket during initdb. Only the final server runs as PID 1.
+        if timeout 3 docker exec "$container" grep -qx postgres /proc/1/comm &&
+            timeout 3 docker exec "$container" pg_isready -h /socket -U postgres -d "$db" >/dev/null; then
+            return 0
+        fi
         sleep 0.2
     done
+    echo "PostgreSQL did not finish starting for the $1 fixture." >&2
     return 1
 }
 
 fingerprint_fixture() {
-    timeout 25 docker exec -i "$container" psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d "$1" <<'SQL' | sha256sum
+    timeout 25 docker exec -i "$container" psql -h /socket -XqAt -v ON_ERROR_STOP=1 -U postgres -d "$1" <<'SQL' | sha256sum
 BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SELECT row_to_json(t) FROM addon_archive_channels t ORDER BY "channelId";
 SELECT row_to_json(t) FROM addon_archive_messages t ORDER BY "messageId";
@@ -46,7 +51,7 @@ SQL
 
 capture_fixture() {
     local label=$1
-    timeout 30 docker exec "$container" pg_dump -U postgres -Fc --no-owner --no-privileges "$db" > "$root/db.dump"
+    timeout 30 docker exec "$container" pg_dump -h /socket -U postgres -Fc --no-owner --no-privileges "$db" > "$root/db.dump"
     timeout 20 tar -C "$root" -cf - db.dump volume | timeout 20 age -r "$recipient" -o "$root/$label.age"
     rm "$root/db.dump"
 }
@@ -55,7 +60,7 @@ restore_fixture() {
     local label=$1 target=$2
     mkdir "$root/$label"
     timeout 20 age -d -i "$root/key" "$root/$label.age" | timeout 20 tar -C "$root/$label" -xf -
-    timeout 30 docker exec -i "$container" pg_restore -U postgres -d "$target" \
+    timeout 30 docker exec -i "$container" pg_restore -h /socket -U postgres -d "$target" \
         --single-transaction --exit-on-error < "$root/$label/db.dump"
 }
 
@@ -94,7 +99,7 @@ container=''
 rm -r -- "$root/volume"
 
 start_fixture check
-timeout 10 docker exec "$container" createdb -U postgres older
+timeout 10 docker exec "$container" createdb -h /socket -U postgres older
 restore_fixture older older
 restore_fixture latest "$db"
 verify_fixture older older 0 '.ok and .messages==4 and .files.verified==2'
