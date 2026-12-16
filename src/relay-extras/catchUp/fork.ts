@@ -1,0 +1,120 @@
+import { RepeatingTask } from '../../addons/loop';
+import type MetricsService from '../../services/MetricsService';
+import { addonDatabaseState } from '../../addons/state';
+import sequelize from '../../db/sequelize';
+import type { LinkService } from '../../services/LinkService';
+import { COMMAND_PREFIX } from '../../utils/env';
+import logger from '../../utils/logging/logger';
+import type { Side } from '../types';
+import { requireCatchUpConfig } from './config';
+import { createRelayCatchUp, type RelayCatchUp } from './index';
+import type { CatchUpLink } from './runner';
+import { SqlCatchUpStore } from './store';
+
+/**
+ * The catch-up entry point for upstream's src/index.ts. It loads
+ * upstream's env, database and logger, so it stays apart from './index',
+ * which tests load without Bifröst's environment.
+ */
+
+/** Upstream lookups catch-up reads. */
+type CatchUpLinkService = Pick<
+    LinkService,
+    | 'getAllGuildLinks'
+    | 'getChannelLinksForDiscordGuild'
+    | 'getMessageLinkByDiscordMessageId'
+    | 'getMessageLinkByFluxerMessageId'
+>;
+
+/** Bound on the guild links one run reads. */
+const MAX_GUILD_LINKS = 1_000;
+
+/** Every channel link, guild by guild. */
+export async function allChannelLinks(
+    linkService: CatchUpLinkService
+): Promise<CatchUpLink[]> {
+    const guilds = await linkService.getAllGuildLinks();
+    if (guilds.length > MAX_GUILD_LINKS)
+        throw new Error('Recovery guild limit exceeded');
+    const links: CatchUpLink[] = [];
+    for (const guild of guilds) {
+        const channels = await linkService.getChannelLinksForDiscordGuild(
+            guild.discordGuildId
+        );
+        links.push(...channels);
+    }
+    return links;
+}
+
+/** True when upstream recorded a message link for the message. */
+export function bridgedCheck(linkService: CatchUpLinkService) {
+    return async (side: Side, messageId: string): Promise<boolean> => {
+        const link =
+            side === 'discord'
+                ? await linkService.getMessageLinkByDiscordMessageId(messageId)
+                : await linkService.getMessageLinkByFluxerMessageId(messageId);
+        return link !== null && link !== undefined;
+    };
+}
+
+/**
+ * Validate before starting clients. Serialize live and scheduled work
+ * for each source channel throughout the process lifetime.
+ */
+export function forkCatchUp(
+    linkService: CatchUpLinkService,
+    metrics: MetricsService
+): RelayCatchUp {
+    const config = requireCatchUpConfig(process.env);
+    metrics.recoveryEnabled.set(Number(config.enabled));
+    if (!config.enabled) logger.info('[catch-up] Relay catch-up is off');
+    let more = false;
+    let offset = 0;
+    const runner = createRelayCatchUp({
+        observe: (summary) => {
+            more =
+                !summary ||
+                !!summary.failed ||
+                !!summary.incompleteSides ||
+                !!summary.unfinished;
+            offset += Math.max(1, summary?.links ?? 0);
+            metrics.recoveryAt.setToCurrentTime();
+            metrics.recoveryFailures.set(summary?.failed ?? 1);
+            metrics.recoveryPending.set(
+                summary ? summary.incompleteSides + summary.unfinished * 2 : -1
+            );
+            if (summary && !more && !summary.failed)
+                metrics.recoverySuccess.setToCurrentTime();
+        },
+        config,
+        store: new SqlCatchUpStore(
+            sequelize,
+            () => addonDatabaseState() === 'ready'
+        ),
+        bridged: bridgedCheck(linkService),
+        listLinks: async () => {
+            const links = await allChannelLinks(linkService);
+            const start = offset % Math.max(1, links.length);
+            return [...links.slice(start), ...links.slice(0, start)];
+        },
+        commandPrefix: COMMAND_PREFIX,
+        startedAt: new Date(),
+        logger,
+    });
+    let loop: RepeatingTask | undefined;
+    return {
+        ...runner,
+        async start(clients) {
+            if (!config.enabled || loop) return;
+            loop = new RepeatingTask(
+                async () => {
+                    await runner.start(clients);
+                    return more;
+                },
+                60_000,
+                10 * 60_000
+            );
+            loop.start();
+        },
+    };
+}

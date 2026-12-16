@@ -1,0 +1,96 @@
+rule_files: [bifrost.rules.yml]
+evaluation_interval: 1m
+tests:
+  - name: Persistent failures and recovery
+    interval: 1m
+    input_series:
+      - series: 'up{job="bifrost",instance="test"}'
+        values: '1x20 1x5'
+      - series: 'bifrost_relay_ready{job="bifrost",instance="test"}'
+        values: '0x20 1x5'
+      - series: 'bifrost_addons_degraded{job="bifrost",instance="test"}'
+        values: '1x20 0x5'
+      - series: 'bifrost_history_unfinished{job="bifrost",instance="test"}'
+        values: '1x20 0x5'
+      - series: 'bifrost_queue_enabled{job="bifrost",instance="test"}'
+        values: '1x20 0x5'
+      - series: 'bifrost_queue_sample_timestamp_seconds{job="bifrost",instance="test"}'
+        values: '0x20 0x5'
+      - series: 'bifrost_queue_oldest_seconds{job="bifrost",instance="test"}'
+        values: '160x20 0x5'
+      - series: 'bifrost_channel_recovery_enabled{job="bifrost",instance="test"}'
+        values: '1x20 0x5'
+      - series: 'bifrost_channel_recovery_success_timestamp_seconds{job="bifrost",instance="test"}'
+        values: '0x20 0x5'
+    alert_rule_test:
+      - alertname: BifrostRelayUnavailable
+        eval_time: 20m
+        exp_alerts:
+          - exp_labels: {job: bifrost, instance: test, owner: bridge-operator, severity: warning}
+            exp_annotations:
+              runbook: "docs/operations.md#diagnostics"
+              summary: "Check scrape access, gateway connections and database readiness. Preserve pending writes."
+      - alertname: BifrostRelayUnavailable
+        eval_time: 23m
+        exp_alerts: []
+      - alertname: BifrostAddonDegraded
+        eval_time: 20m
+        exp_alerts:
+          - exp_labels: {job: bifrost, instance: test, owner: bridge-operator, severity: warning}
+            exp_annotations:
+              runbook: "docs/operations.md#diagnostics"
+              summary: "Inspect migration and isolation failures, archive errors and failed imports before enabling writes."
+      - alertname: BifrostAddonDegraded
+        eval_time: 23m
+        exp_alerts: []
+      - alertname: BifrostDeliveryReview
+        eval_time: 20m
+        exp_alerts:
+          - exp_labels: {job: bifrost, instance: test, owner: bridge-operator, severity: warning}
+            exp_annotations:
+              runbook: "docs/operations.md#diagnostics"
+              summary: "Inspect pending delivery evidence. Never retry solely because a reservation is old."
+      - alertname: BifrostDeliveryReview
+        eval_time: 23m
+        exp_alerts: []
+      - alertname: BifrostQueueStale
+        eval_time: 20m
+        exp_alerts:
+          - exp_labels: {job: bifrost, instance: test, owner: bridge-operator, severity: warning}
+            exp_annotations:
+              runbook: "docs/operations.md#diagnostics"
+              summary: "Check the drain worker and database. Preserve source events before retry payloads expire."
+      - alertname: BifrostQueueStale
+        eval_time: 23m
+        exp_alerts: []
+      - alertname: BifrostQueueDelayed
+        eval_time: 20m
+        exp_alerts:
+          - exp_labels: {job: bifrost, instance: test, owner: bridge-operator, severity: warning}
+            exp_annotations:
+              runbook: "docs/operations.md#diagnostics"
+              summary: "Check the oldest queued work against the configured TTL. Preserve source evidence now."
+      - alertname: BifrostQueueDelayed
+        eval_time: 23m
+        exp_alerts: []
+      - alertname: BifrostRecoveryIncomplete
+        eval_time: 20m
+        exp_alerts:
+          - exp_labels: {job: bifrost, instance: test, owner: bridge-operator, severity: warning}
+            exp_annotations:
+              runbook: "docs/operations.md#diagnostics"
+              summary: "Check channel scan failures, incomplete directions and the age window before any replay."
+      - alertname: BifrostRecoveryIncomplete
+        eval_time: 23m
+        exp_alerts: []
+  - name: A missing target cannot pass readiness
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - alertname: BifrostRelayUnavailable
+        eval_time: 3m
+        exp_alerts:
+          - exp_labels: {job: bifrost, owner: bridge-operator, severity: warning}
+            exp_annotations:
+              runbook: "docs/operations.md#diagnostics"
+              summary: "Check scrape access, gateway connections and database readiness. Preserve pending writes."

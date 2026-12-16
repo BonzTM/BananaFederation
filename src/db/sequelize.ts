@@ -1,0 +1,38 @@
+import { Sequelize } from 'sequelize';
+import path from 'path';
+import {
+    CONFIG_PATH,
+    DB_DIALECT,
+    DB_HOST,
+    DB_NAME,
+    DB_PASS,
+    DB_PORT,
+    DB_USER,
+} from '../utils/env';
+import logger from '../utils/logging/logger';
+
+let sequelize: Sequelize;
+
+if (DB_DIALECT === 'postgres') {
+    sequelize = new Sequelize(DB_NAME, DB_USER, DB_PASS, {
+        host: DB_HOST,
+        port: DB_PORT,
+        dialect: 'postgres',
+        dialectOptions: {
+            connectionTimeoutMillis: 10000,
+            statement_timeout: 60000,
+            lock_timeout: 10000,
+        },
+        logging: false,
+    });
+    logger.info('Using PostgreSQL database');
+} else {
+    sequelize = new Sequelize({
+        dialect: 'sqlite',
+        storage: path.join(CONFIG_PATH, 'data.sqlite'),
+        logging: false,
+    });
+    logger.info('Using SQLite database');
+}
+
+export default sequelize;

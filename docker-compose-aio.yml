@@ -1,0 +1,50 @@
+services:
+    bifrost:
+        image: ghcr.io/bonztm/bifrost:latest
+        container_name: bifrost
+        restart: unless-stopped
+        depends_on:
+            postgres:
+                condition: service_healthy
+        #ports:
+        #    - '9092:9092'
+        env_file:
+            - .env
+        # BF_DB_* names are what src/utils/env.ts reads. These override the
+        # same keys in .env, so this stack always runs on the Postgres below.
+        environment:
+            BF_DB_DIALECT: postgres
+            BF_DB_HOST: postgres
+            BF_DB_PORT: 5432
+            BF_DB_NAME: bifrost
+            BF_DB_USER: bifrost_user
+            BF_DB_PASS: ${POSTGRES_PASSWORD}
+        volumes:
+            - ./config:/config
+        networks:
+            - bifrost_network
+
+    postgres:
+        image: postgres:16
+        container_name: bifrost_postgres
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: bifrost
+            POSTGRES_USER: bifrost_user
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+        volumes:
+            - postgres_data:/var/lib/postgresql/data
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U bifrost_user -d bifrost']
+            interval: 10s
+            timeout: 5s
+            retries: 5
+        networks:
+            - bifrost_network
+
+volumes:
+    postgres_data:
+
+networks:
+    bifrost_network:
+        driver: bridge

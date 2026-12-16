@@ -1,0 +1,15 @@
+packages:
+    - '.'
+    - 'dashboard'
+
+onlyBuiltDependencies:
+    - sqlite3
+    - esbuild
+
+# Sequelize uses the CommonJS v1 and v4 APIs supported by uuid 11.
+overrides:
+    sequelize@6>uuid: 11.1.1
+    sqlite3@6>tar: 8.1.9
+    node-gyp@12>tar: 8.1.9
+    # Umzug's Rush Stack path pins ~7.5.4. GHSA-rfgr-cjwv-66j6 requires 7.8.6.
+    '@rushstack/node-core-library@4.0.2>semver': 7.8.6
