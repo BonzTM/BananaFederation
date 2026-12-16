@@ -922,17 +922,15 @@ export class RelayBridge
         if (!channel || !('fetchWebhooks' in channel)) return new Set();
         const hooks = await channel.fetchWebhooks().catch(() => null);
         if (!hooks) return new Set();
+        // A display name is mutable and can also belong to an unrelated webhook.
         const me = discordClient.user?.id;
-        return new Set(
-            [...hooks.values()]
-                .filter(
-                    (h) =>
-                        h.name ===
-                            relayWebhookName('discord', discordChannelId) ||
-                        (me !== undefined && h.owner?.id === me)
-                )
-                .map((h) => h.id)
+        const app = discordClient.application?.id ?? me;
+        const owned = hooks.filter(
+            (hook) =>
+                (me !== undefined && hook.owner?.id === me) ||
+                (app !== undefined && hook.applicationId === app)
         );
+        return new Set(owned.keys());
     }
 
     async listMessages(

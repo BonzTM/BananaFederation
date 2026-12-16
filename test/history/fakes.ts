@@ -447,7 +447,7 @@ export class FakeHistoryPorts implements HistoryPorts {
         );
     }
 
-    /** Bridge webhooks found in each Discord channel, by name or owner. */
+    /** Bridge webhooks owned by the bot or application in each Discord channel. */
     readonly bridgeHooks = new Map<string, string[]>();
 
     async bridgeWebhookIds(id: string) {

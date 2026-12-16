@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { Collection } from 'discord.js';
+import { relayWebhookName } from '../../src/utils/relayWebhookName';
 import { describe, it } from 'node:test';
 import {
     RelayBridge,
@@ -125,4 +127,27 @@ describe('RelayBridge Fluxer copies', () => {
         );
         assert.equal(payload.content, 'hello !b unlink');
     });
+});
+
+it('keeps unrelated webhook posts in history when display names match the bridge', async () => {
+    const name = relayWebhookName('discord', '123');
+    const hooks = new Collection([
+        ['unrelated', { name, owner: { id: 'other' }, applicationId: null }],
+        ['unverified', { name, owner: null, applicationId: null }],
+        ['renamed', { name: 'old', owner: { id: 'bot' }, applicationId: null }],
+        ['prior', { name: 'old', owner: null, applicationId: 'app' }],
+    ]);
+    const channel = { fetchWebhooks: async () => hooks };
+    const discordClient = {
+        user: { id: 'bot' },
+        application: { id: 'app' },
+        channels: { fetch: async () => channel },
+    };
+    const instance = new RelayBridge({
+        discordClient,
+    } as unknown as RelayServices);
+    assert.deepEqual(
+        await instance.bridgeWebhookIds('123'),
+        new Set(['renamed', 'prior'])
+    );
 });

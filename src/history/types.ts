@@ -241,7 +241,7 @@ export interface HistoryPorts {
     linkCreatedAt(discordChannelId: string): Promise<Date | null>;
     /**
      * IDs of the channel's Discord webhooks that the relay's bridge made,
-     * by name or by owner. Empty when the bot cannot list webhooks there.
+     * verified by owner or application ID. Empty when the bot cannot list them.
      */
     bridgeWebhookIds(discordChannelId: string): Promise<Set<string>>;
     /** True when the relay already copied this message after the link. */
