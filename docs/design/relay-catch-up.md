@@ -4,7 +4,7 @@
 
 ## Channel recovery
 
-- Start after add-on initialization. Wait up to 120 seconds for both clients and relay bindings. Retry incomplete work after 60 seconds. Wait ten minutes after an idle pass. Run one pass at a time. See [scheduling](../../src/relay-extras/catchUp/fork.ts).
+- Start after add-on initialization. Wait up to 120 seconds for both clients and relay bindings. Retry incomplete work after 60 seconds. Wait ten minutes after an idle pass. Run one pass at a time. See [scheduling](../../src/relay-extras/catchUp/runtime.ts).
 - Read each direction independently. Start after the latest of its durable scan cursor, link creation boundary and maximum age boundary. A newer live message or import cannot prove earlier coverage.
 - Read at most one page per direction per pass. Sort by numeric snowflake. Skip duplicate IDs, own bot, the link’s own webhook, commands and join messages. Reuse the live sender. Check the retry queue, message links and available history records before sending. Serialize live creates, edits and deletes with the scan for that source channel, including between passes.
 - Save a monotonic checkpoint only after the page was processed. A new handoff needs a recorded link, history pair or queue entry. Invalid cursors, failed reads, failed handoffs or a deadline inside a page prevent advancement. A full page schedules continuation. A missing channel counts as a failure. An unsupported channel type is skipped.
@@ -55,11 +55,11 @@ The scan cannot infer a delete from absence. It does not compare existing messag
 
 ## Independent copy review
 
-The [operator command](../operations.md#read-only-copy-review) has no writer or scheduling path. It reads a Bifrost PostgreSQL snapshot and can request individual Fluxer messages or a [destination page](../operations.md#destination-scan). Keep origin freshness, mapping state, provider visibility and content comparison separate. A receipt without a link can identify a destination for inspection. It cannot authorize a retry. A confirmed missing Fluxer ID gives no evidence about who removed it. An archived Discord ID without a mapping can reflect policy, direction, import routing or an earlier link generation. Preserve these distinctions during review.
+The [operator command](../operations.md#read-only-copy-review) has no writer or scheduling path. It reads a BananaFederation PostgreSQL snapshot and can request individual Fluxer messages or a [destination page](../operations.md#destination-scan). Keep origin freshness, mapping state, provider visibility and content comparison separate. A receipt without a link can identify a destination for inspection. It cannot authorize a retry. A confirmed missing Fluxer ID gives no evidence about who removed it. An archived Discord ID without a mapping can reflect policy, direction, import routing or an earlier link generation. Preserve these distinctions during review.
 
 ## History delivery evidence
 
-The [history sender](../../src/guild-sync/upstreamBridge.ts) disables server-error fallbacks for import POSTs. It checks the returned message ID, target channel or thread and webhook. The [store](../../src/history/store.ts) accepts a receipt only for an unfinished source and saves its final submitted text hash in the same update. Removing a completed record requires its expected ID. Releasing a rejected send requires an unfinished record.
+The [history sender](../../src/guild-sync/relayBridge.ts) disables server-error fallbacks for import POSTs. It checks the returned message ID, target channel or thread and webhook. The [store](../../src/history/store.ts) accepts a receipt only for an unfinished source and saves its final submitted text hash in the same update. Removing a completed record requires its expected ID. Releasing a rejected send requires an unfinished record.
 
 The [history importer](../../src/history/importer.ts) checks for unfinished sends before each job step and after failure. It holds the affected job for [operator review](../operations.md#unconfirmed-history-delivery). The previous recent-message lookup could confuse identical texts or miss an older post. A destination scan provides candidates only. It never supplies a receipt to a writer.
 

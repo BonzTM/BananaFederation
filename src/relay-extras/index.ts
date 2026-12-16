@@ -20,10 +20,10 @@ import type { ChannelLinker } from '../guild-sync/links';
 
 /**
  * Live reactions and pins, started with the guild-sync add-on. They are
- * mirrored on every message pair the fork knows: channel relay copies,
+ * mirrored on every message pair the bridge knows: channel relay copies,
  * thread relay copies and imported history copies (pairs.ts).
  *
- * Message fidelity (fidelity/) starts and stops with them: upstream's
+ * Message fidelity (fidelity/) starts and stops with them: the relay's
  * transformers map mentions, emojis, pings, names, replies and stickers
  * while it is installed.
  *
@@ -44,13 +44,13 @@ export interface RelayExtrasDeps {
     readonly discordClient: DiscordClient;
     readonly fluxerClientRef: { readonly current: FluxerClient | null };
     readonly sequelize: Sequelize;
-    /** Upstream lookups (ReactionPorts section of upstreamBridge.ts). */
+    /** Relay lookups (ReactionPorts section of relayBridge.ts). */
     readonly lookups: RelayLookupPorts;
     /** BF_ADDONS_EXCLUDE_CHANNELS: Discord channels and categories left out. */
     readonly excludedChannels?: ReadonlySet<string>;
-    /** Upstream's guild links, for message fidelity. */
+    /** The relay's guild links, for message fidelity. */
     readonly listGuildLinks: () => Promise<readonly GuildLinkRef[]>;
-    /** Upstream's channel links, for message fidelity. */
+    /** The relay's channel links, for message fidelity. */
     readonly links: Pick<ChannelLinker, 'byDiscordChannel' | 'byFluxerChannel'>;
 }
 

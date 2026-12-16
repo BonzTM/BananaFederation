@@ -72,8 +72,8 @@ function text(row: Row, key: string): string {
     return value;
 }
 
-/** Bifrost's side of the thread move. */
-export class BifrostThreads {
+/** BananaFederation's side of the thread move. */
+export class BridgeThreads {
     constructor(private readonly db: Sequelize) {}
 
     /** Fluxer thread ID → its Discord thread's ID, for threads guild-sync made. */
@@ -187,7 +187,7 @@ export class BifrostThreads {
         );
     }
 
-    /** Points bifrost's records at the moved thread and its moved copies. */
+    /** Points BananaFederation's records at the moved thread and its moved copies. */
     async recordThread(
         oldId: string,
         newId: string,
@@ -248,7 +248,7 @@ export interface ThreadFluxer {
 }
 
 export interface ThreadJobDeps {
-    readonly bifrost: BifrostThreads;
+    readonly bridge: BridgeThreads;
     readonly fluxer: ThreadFluxer;
     readonly botUserId: string;
     readonly apply: boolean;
@@ -284,13 +284,13 @@ export class ThreadJob {
     constructor(private readonly deps: ThreadJobDeps) {}
 
     async run(): Promise<ThreadReport> {
-        const { bifrost, fluxer } = this.deps;
-        const threads = await bifrost.threadMap(await fluxer.threadIds());
-        const targets = await bifrost.replyTargets(threads);
+        const { bridge, fluxer } = this.deps;
+        const threads = await bridge.threadMap(await fluxer.threadIds());
+        const targets = await bridge.replyTargets(threads);
         const shared = {
             botUserId: this.deps.botUserId,
             webhookIds: await fluxer.webhookIds(),
-            emojis: await bifrost.emojis(),
+            emojis: await bridge.emojis(),
             replyTarget: (id: string) => targets.get(id) ?? null,
         };
         for (const [oldId, newId] of [...threads].slice(0, MAX_THREADS)) {
@@ -317,16 +317,16 @@ export class ThreadJob {
             'oldId' | 'newId' | 'copies' | 'starterRaw' | 'rows' | 'now'
         >
     ): Promise<void> {
-        const { bifrost, fluxer } = this.deps;
+        const { bridge, fluxer } = this.deps;
         if (await fluxer.taken(newId))
             throw new Error('new thread ID is taken');
-        const copies = await bifrost.copiesIn(oldId);
-        const starterRaw = await bifrost.archived(newId);
+        const copies = await bridge.copiesIn(oldId);
+        const starterRaw = await bridge.archived(newId);
         let done: readonly DoneCopy[] = [];
         let link = '';
         await fluxer.transaction(async (tx) => {
             const rows = await threadRows(tx, oldId);
-            const scope = await bifrost.scopeFor(oldId, newId, rows);
+            const scope = await bridge.scopeFor(oldId, newId, rows);
             link = scope.link;
             if (!shared.webhookIds.has(scope.hook))
                 throw new Error('Unknown thread webhook');
@@ -352,7 +352,7 @@ export class ThreadJob {
             done = plan.done;
         });
         if (!this.deps.apply) return;
-        await bifrost.recordThread(oldId, newId, done, link);
+        await bridge.recordThread(oldId, newId, done, link);
         this.report.moved++;
         this.report.oldThreadIds.push(oldId);
         this.deps.log(`thread ${oldId} -> ${newId}: ${done.length} copies`);

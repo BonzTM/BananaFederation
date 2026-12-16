@@ -49,7 +49,7 @@ export interface HistoryDeps {
     readonly sendIntervalMs?: number;
     readonly sendNotice: SendNotice;
     readonly excludedChannels: ReadonlySet<string>;
-    /** Upstream's command prefix, which copies must not start with. */
+    /** The relay's command prefix, which copies must not start with. */
     readonly commandPrefix: string;
     /** Tells guild-sync's status message that a link's history moved on. */
     readonly statusSignal?: StatusSignal;

@@ -142,7 +142,7 @@ export interface ImporterDeps {
      * notices stay on Discord.
      */
     readonly adminChannel: (linkId: string) => Promise<string | null>;
-    /** Upstream's command prefix, which copies must not start with. */
+    /** The relay's command prefix, which copies must not start with. */
     readonly commandPrefix: string;
     /** The link's mode now. Read again before every message. */
     readonly mode: (linkId: string) => Promise<HistoryMode>;
@@ -181,7 +181,7 @@ interface Route {
     readonly target: HistoryTarget;
     /**
      * Discord webhooks whose posts are copies of Fluxer messages: the
-     * bridge's, and any earlier Bifröst bridge webhook in the channel.
+     * bridge's, and any earlier BananaFederation bridge webhook in the channel.
      */
     readonly relayHooks: ReadonlySet<string>;
 }
@@ -1005,7 +1005,7 @@ export class HistoryImporter {
         let state = job;
         for (const message of due) {
             if (this.overdue(pass)) return true;
-            // Sent through the import webhook once linked, upstream would
+            // Sent through the import webhook once linked, the relay would
             // relay the copy back to Discord.
             if (
                 state.kind === 'channel' &&

@@ -7,7 +7,7 @@ import { TABLES } from '../../src/addons/db/schema';
 import { bigintValue, bucketOf } from '../../src/fluxer-db/keys';
 import { keyFrom, primaryKey } from '../../src/history-rewrite/kvRows';
 import {
-    BifrostThreads,
+    BridgeThreads,
     ThreadJob,
     threadFluxer,
 } from '../../src/history-rewrite/threadJob';
@@ -15,8 +15,8 @@ import { createRecordingLogger } from '../addons/fakes';
 
 /** Moving a forum post to its Discord ID, on Postgres. */
 const url = process.env.BF_TEST_POSTGRES_URL;
-const FLUXER = 'bifrost_test_threads_fluxer';
-const BIFROST = 'bifrost_test_threads_bifrost';
+const FLUXER = 'bananafederation_test_threads_fluxer';
+const BRIDGE = 'bananafederation_test_threads_bridge';
 const EPOCH = BigInt(1_420_070_400_000);
 const idAt = (iso: string, n = 0) =>
     (((BigInt(Date.parse(iso)) - EPOCH) << BigInt(22)) + BigInt(n)).toString();
@@ -266,7 +266,7 @@ async function seedFluxer(db: Sequelize): Promise<void> {
     );
 }
 
-async function seedBifrost(db: Sequelize): Promise<void> {
+async function seedBridge(db: Sequelize): Promise<void> {
     await db.query(
         `TRUNCATE ${TABLES.historyMessages}, ${TABLES.historyJobs}, ${TABLES.archiveMessages}, ${TABLES.objectMap}, ${TABLES.snapshots} CASCADE`
     );
@@ -321,7 +321,7 @@ async function rows(db: Sequelize, sql: string, bind: unknown[] = []) {
 
 describe('thread rewrite on Postgres', { skip: !url }, () => {
     let fluxer: Sequelize;
-    let bifrost: Sequelize;
+    let bridgeDb: Sequelize;
 
     before(async () => {
         fluxer = await freshDatabase(FLUXER);
@@ -330,8 +330,8 @@ describe('thread rewrite on Postgres', { skip: !url }, () => {
             row_key text COLLATE "C" NOT NULL, row_data jsonb NOT NULL,
             expires_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now(),
             sort_id bigint, PRIMARY KEY (table_name, row_key))`);
-        bifrost = await freshDatabase(BIFROST);
-        const qi = bifrost.getQueryInterface();
+        bridgeDb = await freshDatabase(BRIDGE);
+        const qi = bridgeDb.getQueryInterface();
         await qi.createTable('guild_links', {
             fluxerGuildId: { type: DataTypes.STRING },
             id: { type: DataTypes.UUID, primaryKey: true },
@@ -346,30 +346,30 @@ describe('thread rewrite on Postgres', { skip: !url }, () => {
         await qi.createTable('message_links', {
             id: { type: DataTypes.UUID, primaryKey: true },
         });
-        await bifrost.query(
+        await bridgeDb.query(
             `INSERT INTO guild_links (id, "createdAt","fluxerGuildId") VALUES ($1, now(),$2)`,
             { bind: [GUILD_LINK, GUILD] }
         );
-        await bifrost.query(
+        await bridgeDb.query(
             `INSERT INTO channel_links (id,"guildLinkId","fluxerChannelId","fluxerWebhookId") VALUES(gen_random_uuid(),$1,$2,$3)`,
             { bind: [GUILD_LINK, PARENT, WEBHOOK] }
         );
-        await runAddonMigrations(bifrost, createRecordingLogger());
+        await runAddonMigrations(bridgeDb, createRecordingLogger());
     });
 
     beforeEach(async () => {
         await seedFluxer(fluxer);
-        await seedBifrost(bifrost);
+        await seedBridge(bridgeDb);
     });
 
     after(async () => {
         await fluxer.close();
-        await bifrost.close();
+        await bridgeDb.close();
     });
 
     const job = (apply: boolean) =>
         new ThreadJob({
-            bifrost: new BifrostThreads(bifrost),
+            bridge: new BridgeThreads(bridgeDb),
             fluxer: threadFluxer(fluxer, (t) => ({
                 rows: <T extends object>(
                     sql: string,
@@ -395,7 +395,7 @@ describe('thread rewrite on Postgres', { skip: !url }, () => {
 
     it('refuses unknown Fluxer layouts', async () => {
         await checkFluxerLayout(fluxer);
-        await assert.rejects(checkFluxerLayout(bifrost), /Unsupported Fluxer/);
+        await assert.rejects(checkFluxerLayout(bridgeDb), /Unsupported Fluxer/);
         await fluxer.query('ALTER TABLE fluxer_kv ADD COLUMN unexpected text');
         try {
             await assert.rejects(
@@ -529,12 +529,12 @@ describe('thread rewrite on Postgres', { skip: !url }, () => {
         assert.equal(search?.has, false);
 
         const [map] = await rows(
-            bifrost,
+            bridgeDb,
             `SELECT "fluxerId" FROM ${TABLES.objectMap} WHERE kind = 'thread'`
         );
         assert.equal(map?.fluxerId, NEW);
         const [copy] = await rows(
-            bifrost,
+            bridgeDb,
             `SELECT "fluxerMessageId", "fluxerTargetId", native, "nativeReply" FROM ${TABLES.historyMessages}`
         );
         assert.deepEqual(copy, {
@@ -558,13 +558,13 @@ describe('thread rewrite on Postgres', { skip: !url }, () => {
         assert.deepEqual(remaining, [{ id: '888' }]);
     });
     it('excludes adopted threads', async () => {
-        await bifrost.query(
+        await bridgeDb.query(
             `UPDATE ${TABLES.objectMap} SET "createdBySync"=false`
         );
         assert.equal((await job(true).run()).threads, 0);
     });
     it('rejects a copy whose stored webhook changed', async () => {
-        await bifrost.query(
+        await bridgeDb.query(
             `UPDATE ${TABLES.historyMessages} SET "webhookId"='123'`
         );
         await assert.rejects(job(true).run(), /Unverified thread copy/);

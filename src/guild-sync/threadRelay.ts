@@ -14,7 +14,7 @@ import type { ThreadMirror } from './threadMirror';
 export { MAX_PARKED_MESSAGES } from './parkedMessages';
 
 /**
- * Relays messages posted inside synced threads and forum posts. Upstream's
+ * Relays messages posted inside synced threads and forum posts. The relay's
  * relay handles only messages posted directly in a bridged text channel,
  * so this covers the rest: create, edit and delete, in both directions.
  *

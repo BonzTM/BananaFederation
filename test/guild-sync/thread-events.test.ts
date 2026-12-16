@@ -170,7 +170,7 @@ describe('followFluxerClient', () => {
         return { log, stop };
     }
 
-    it('re-attaches as soon as upstream assigns a new client', () => {
+    it('re-attaches as soon as the relay assigns a new client', () => {
         const ref: { current: FluxerClient | null } = { current: null };
         const { log, stop } = follow(ref);
         ref.current = client('a');

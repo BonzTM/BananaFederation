@@ -164,7 +164,7 @@ export interface RestoreRunDeps {
     >;
     /** The Fluxer reader, for the lookup right before each restore. */
     readonly reader: GuildReader;
-    /** Bifröst's channel links, or null when the relay is not wired in. */
+    /** BananaFederation's channel links, or null when the relay is not wired in. */
     readonly links: ChannelLinker | null;
     /** Why writes must stop now (kill switch, mode), or null. */
     readonly writesStopped: () => Promise<string | null>;

@@ -1,56 +1,99 @@
-name: Code Quality
+name: Verify BananaFederation
 
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  checks:
-    runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        task: [lint, format:check, build, typecheck:test, test]
-
+  quality:
+    name: Source and dashboard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          node-version: "24"
-
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run ${{ matrix.task }}
-      - if: matrix.task == 'build'
-        run: pnpm --dir dashboard lint && pnpm --dir dashboard build
+      - run: pnpm run verify
+      - run: shellcheck .github/scripts/*.sh test/rehearsal/*.sh
 
   integration:
-    runs-on: ubuntu-latest
-
+    name: PostgreSQL and restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16
+        image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
         env:
-          POSTGRES_PASSWORD: test
-          POSTGRES_DB: bifrost_test
+          POSTGRES_DB: bananafederation_test
+          POSTGRES_PASSWORD: fixture
         ports:
-          - 5432:5432
+          - 5432/tcp
         options: >-
-          --health-cmd "pg_isready -U postgres -d bifrost_test"
+          --health-cmd "pg_isready -U postgres -d bananafederation_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-
-    env:
-      BF_TEST_POSTGRES_URL: postgres://postgres:test@localhost:5432/bifrost_test
-
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          node-version: "24"
-
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run test:integration
+      - run: pnpm run build
+      - name: Exercise all database cases
+        env:
+          NO_COLOR: '1'
+          BF_TEST_POSTGRES_URL: postgres://postgres:fixture@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/bananafederation_test
+        run: |
+          set -euo pipefail
+          pnpm run test:integration | tee "$RUNNER_TEMP/results"
+          grep -Eq 'pass [1-9][0-9]*$' "$RUNNER_TEMP/results"
+          grep -Eq 'skipped 0$' "$RUNNER_TEMP/results"
+      - name: Restore synthetic archive in a second cluster
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends age
+          timeout 180 bash test/rehearsal/archive-restore.sh
+      - name: Test monitoring examples
+        run: |
+          docker pull prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
+          bash .github/scripts/check-rules.sh
+
+  image:
+    name: Offline image checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build a local image and exercise it offline
+        run: |
+          set -euo pipefail
+          docker build --iidfile "$RUNNER_TEMP/image" \
+            --build-arg GIT_COMMIT="$GITHUB_SHA" \
+            --build-arg BUILD_DATE="$(git show -s --format=%cI HEAD)" \
+            --build-arg APP_VERSION="$(jq -er .version package.json)" .
+          image=$(cat "$RUNNER_TEMP/image")
+          bash test/rehearsal/image.sh "$image"
+          docker pull postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+          bash test/rehearsal/compose.sh "$image"

@@ -2,7 +2,7 @@ import type { ThreadMessage } from '../guild-sync/store';
 import type { MessagePair, Side } from './types';
 
 /**
- * Finds the counterpart of a relayed message. Upstream records messages of
+ * Finds the counterpart of a relayed message. The relay records messages of
  * bridged channels in message_links; guild-sync records messages of synced
  * threads and forum posts in addon_thread_messages; history import records
  * copied past messages in addon_history_messages.

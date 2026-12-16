@@ -3,9 +3,9 @@ import type { WebhookClient } from 'discord.js';
 import type { WebhookRef } from './links';
 
 /**
- * Webhooks aimed at a thread. Upstream's send and edit helpers know only
+ * Webhooks aimed at a thread. The relay's send and edit helpers know only
  * channels, and `@fluxerjs/core` 3.3.0 has no thread option on a webhook.
- * These wrappers add the thread to the request, so upstream's helpers,
+ * These wrappers add the thread to the request, so the relay's helpers,
  * with their file and embed handling, work unchanged.
  */
 
@@ -18,7 +18,7 @@ export type FluxerThreadTarget =
       };
 
 /**
- * `allowed_mentions` for a Fluxer copy of a Discord message. Upstream's
+ * `allowed_mentions` for a Fluxer copy of a Discord message. The relay's
  * transformer writes user and role mentions as plain `@name` text, so
  * only `@everyone` and `@here` could ping. They may ping only when the
  * Discord message really mentioned everyone: Discord sets that only when
@@ -115,7 +115,7 @@ export function discordThreadWebhook(
 
 /**
  * A Discord webhook client whose next send starts a forum post. Discord
- * names the post's thread in the response's `channel_id`, which upstream's
+ * names the post's thread in the response's `channel_id`, which the relay's
  * helper drops, so `threadId()` keeps it.
  */
 export function discordPostWebhook(

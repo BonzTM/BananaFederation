@@ -169,7 +169,7 @@ export function createNameSyncAddon(deps: NameSyncAddonDeps): Addon {
         name: ADDON_NAME,
         async start(context: AddonContext) {
             const logger: AddonLogger = context.logger;
-            db = openFluxerDb(deps.fluxerDb, 'bifrost-name-sync');
+            db = openFluxerDb(deps.fluxerDb, 'bananafederation-name-sync');
             const writer = new FluxerNameWriter(db);
             const store = new PostgresNameStore(deps.sequelize);
             try {

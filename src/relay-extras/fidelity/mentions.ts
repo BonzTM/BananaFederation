@@ -54,7 +54,7 @@ export function channelIdsIn(content: string, limit: number): string[] {
 
 /**
  * Replaces source custom emojis that guild-sync synced with the target
- * emoji. Upstream's replaceEmojis then runs as before: it matches the
+ * emoji. The relay's replaceEmojis then runs as before: it matches the
  * rest by name, and leaves these alone because the target list holds them.
  */
 export function mapEmojis(
@@ -73,7 +73,7 @@ export function mapEmojis(
 }
 
 /**
- * Upstream's breakMentions puts a zero-width space after every `@`. This
+ * The relay's breakMentions puts a zero-width space after every `@`. This
  * does the same, except for mention tokens, which sanitizeMentions left
  * only where they map, and for `@everyone` and `@here` when the copy may
  * ping everyone.

@@ -5,7 +5,7 @@ import type { AddonConfig } from '../../src/addons/config';
 import {
     addonDiscordIntents,
     addonDiscordPartials,
-    upstreamCommandAllowed,
+    relayCommandAllowed,
 } from '../../src/addons/intents';
 
 const OFF: AddonConfig = {
@@ -42,16 +42,16 @@ describe('addonDiscordIntents', () => {
     });
 });
 
-describe('upstreamCommandAllowed', () => {
-    it('keeps upstream commands out of DMs once add-ons ask for DMs', () => {
+describe('relayCommandAllowed', () => {
+    it('keeps base commands out of DMs once add-ons ask for DMs', () => {
         const identity = addonDiscordIntents({ ...OFF, identity: true });
-        assert.equal(upstreamCommandAllowed(false, identity), false);
-        assert.equal(upstreamCommandAllowed(true, identity), true);
+        assert.equal(relayCommandAllowed(false, identity), false);
+        assert.equal(relayCommandAllowed(true, identity), true);
     });
 
-    it('leaves upstream unchanged when add-ons ask for no DMs', () => {
-        assert.equal(upstreamCommandAllowed(false, []), true);
-        assert.equal(upstreamCommandAllowed(true, []), true);
+    it('leaves the relay unchanged when add-ons ask for no DMs', () => {
+        assert.equal(relayCommandAllowed(false, []), true);
+        assert.equal(relayCommandAllowed(true, []), true);
     });
 });
 

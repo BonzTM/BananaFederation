@@ -11,9 +11,9 @@ import {
 
 /**
  * The add-on tables from the design's data model. Column names follow
- * upstream's camelCase style.
+ * the relay's camelCase style.
  *
- * Rows tied to a guild link cascade when upstream unlinks the guild. That
+ * Rows tied to a guild link cascade when the relay unlinks the guild. That
  * fails safe: without its `addon_object_map` rows, the bot owns nothing
  * there and will not touch it. The audit log has no foreign keys, so it
  * outlives the plans and links it describes.

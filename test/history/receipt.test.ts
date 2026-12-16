@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import {
-    UpstreamBridge,
-    type UpstreamServices,
-} from '../../src/guild-sync/upstreamBridge';
+    RelayBridge,
+    type RelayServices,
+} from '../../src/guild-sync/relayBridge';
 import WebhookEmbed from '../../src/services/WebhookEmbed';
 import { contentHash } from '../../src/history/format';
 import { FLUXER_MAX_FILE_BYTES } from '../../src/services/fluxerFiles';
@@ -34,10 +34,10 @@ async function sender(
         isReady: () => true,
         getOrCreateUser: () => ({}),
     };
-    return new UpstreamBridge({
+    return new RelayBridge({
         webhookService: new Service(),
         fluxerClientRef: { current: client },
-    } as unknown as UpstreamServices);
+    } as unknown as RelayServices);
 }
 
 it('hashes the exact quiet webhook body after file preparation', async () => {

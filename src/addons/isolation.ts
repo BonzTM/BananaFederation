@@ -1,6 +1,6 @@
 import type { AddonModeController } from './mode';
 
-/** The logging calls add-on code needs. Bifröst's winston logger fits it. */
+/** The logging calls add-on code needs. BananaFederation's winston logger fits it. */
 export interface AddonLogger {
     info(message: string, ...meta: unknown[]): void;
     warn(message: string, ...meta: unknown[]): void;

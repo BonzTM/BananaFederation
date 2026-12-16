@@ -141,7 +141,7 @@ type DiscordMessage = Parameters<
     DiscordMessageTransformer['transformMessage']
 >[0];
 
-/** A Discord message with what upstream's transformer and fidelity read. */
+/** A Discord message with what the relay's transformer and fidelity read. */
 export function discordMessage(fields: Record<string, unknown> = {}) {
     const names = new Map([
         ['101', 'alice'],
@@ -185,7 +185,7 @@ export function discordMessage(fields: Record<string, unknown> = {}) {
     return message as unknown as DiscordMessage;
 }
 
-/** A Fluxer message with what upstream's transformer and fidelity read. */
+/** A Fluxer message with what the relay's transformer and fidelity read. */
 export function fluxerMessage(fields: Record<string, unknown> = {}) {
     const names = new Map([['201', 'alice']]);
     const message = {
@@ -222,13 +222,15 @@ export function fluxerMessage(fields: Record<string, unknown> = {}) {
 }
 
 /**
- * Upstream's WebhookService, loaded after the environment its logger
+ * The relay's WebhookService, loaded after the environment its logger
  * reads: placeholder tokens and a throwaway log folder.
  */
 export async function loadWebhookService() {
     process.env.BF_FLUXER_TOKEN ??= 'test-token';
     process.env.BF_DISCORD_TOKEN ??= 'test-token';
-    process.env.BF_CONFIG_PATH ??= mkdtempSync(join(tmpdir(), 'bifrost-'));
+    process.env.BF_CONFIG_PATH ??= mkdtempSync(
+        join(tmpdir(), 'bananafederation-')
+    );
     const module = await import('../../src/services/WebhookService');
     const Base = module.WebhookService;
     // Every service a test makes downloads files with fakeFetchFile.

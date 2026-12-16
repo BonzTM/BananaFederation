@@ -8,11 +8,11 @@ import { WebhookAttachment, WebhookMessageData } from '../WebhookService';
 import MessageTransformer from './MessageTransformer';
 import { sanitizeMentions } from '../../utils/sanitizeMentions';
 import { buildDiscordStickerUrl } from '../../utils/buildStickerUrl';
-import { fluxerFilename } from '../fluxerFiles'; // Fork
+import { fluxerFilename } from '../fluxerFiles';
 import { getPollMessage } from '../../utils/pollMessageFormatter';
 import WebhookEmbed, { WebhookEmbedFooter } from '../WebhookEmbed';
 import { GeneralEmoji } from '../../utils/emojis';
-// Fork: mentions, pings, names, replies and stickers (src/relay-extras/fidelity).
+// mentions, pings, names, replies and stickers (src/relay-extras/fidelity).
 import {
     discordFidelity,
     NO_FIDELITY,
@@ -23,7 +23,7 @@ type DiscordMessage = OmitPartialGroupDMChannel<Message<boolean>>;
 
 /**
  * The author's avatar URL, falling back to Discord's default avatar.
- * Fork: Fluxer rejects a whole webhook message whose avatar_url is not
+ * Fluxer rejects a whole webhook message whose avatar_url is not
  * a URL (URLType in WebhookRequestSchemas.ts), and avatarURL() is null
  * for members without a custom avatar.
  */
@@ -59,7 +59,7 @@ export default class DiscordMessageTransformer extends MessageTransformer<
         const attachments: WebhookAttachment[] =
             source.attachments?.map((attachment) => ({
                 url: attachment.url,
-                // Fork: Fluxer refuses names over 255 characters.
+                // Fluxer refuses names over 255 characters.
                 name: fluxerFilename(attachment.name),
                 spoiler: attachment.spoiler,
                 size: attachment.size,
@@ -89,10 +89,10 @@ export default class DiscordMessageTransformer extends MessageTransformer<
 
     private sanitizeContent(
         message: Pick<DiscordMessage, 'content' | 'client' | 'guild'>,
-        fidelity: FidelityView = NO_FIDELITY // Fork
+        fidelity: FidelityView = NO_FIDELITY
     ): string {
         return sanitizeMentions(message.content, {
-            mapMention: fidelity.mention, // Fork
+            mapMention: fidelity.mention,
             resolveUser: (id) => {
                 const user = message.client.users.cache.get(id);
                 return user ? user.username : null;
@@ -156,7 +156,7 @@ export default class DiscordMessageTransformer extends MessageTransformer<
     }
 
     /**
-     * Fork: the quote a native reply replaces, or null when the replied-to
+     * the quote a native reply replaces, or null when the replied-to
      * message is gone or has no text. A lost quote never costs the copy.
      */
     private async nativeReplyQuote(
@@ -173,10 +173,10 @@ export default class DiscordMessageTransformer extends MessageTransformer<
         message: DiscordMessage,
         fluxerEmojis: GeneralEmoji[] = []
     ): Promise<WebhookMessageData> {
-        const fidelity = await discordFidelity(message); // Fork
+        const fidelity = await discordFidelity(message);
         const sanitizedContent = this.sanitizeContent(message, fidelity);
         const emojiReplacedContent = this.replaceEmojis(
-            fidelity.emojis(sanitizedContent, fluxerEmojis), // Fork
+            fidelity.emojis(sanitizedContent, fluxerEmojis),
             fluxerEmojis
         );
 
@@ -200,7 +200,7 @@ export default class DiscordMessageTransformer extends MessageTransformer<
 
         const embeds: WebhookEmbed[] = this.buildRichEmbeds(message);
 
-        // Fork: a native reply on Fluxer replaces the quote embed, which
+        // a native reply on Fluxer replaces the quote embed, which
         // is kept aside for a rejected send or an edit
         // (src/relay-extras/fidelity/fallback.ts).
         if (message.reference && fidelity.nativeReply) {
@@ -228,7 +228,7 @@ export default class DiscordMessageTransformer extends MessageTransformer<
                     avatarURL: authorAvatar(message.author),
                     attachments: attachments,
                     embeds,
-                }); // Fork
+                });
             }
 
             if (isForwarded) {
@@ -249,7 +249,7 @@ export default class DiscordMessageTransformer extends MessageTransformer<
                         refrenceEmoji,
                         footer
                     )
-                ); // Fork: shared with nativeReplyQuote
+                ); // shared with nativeReplyQuote
             } else if (attachments.length > 0 || embeds.length > 0) {
                 embeds.unshift(
                     new WebhookEmbed({
@@ -267,6 +267,6 @@ export default class DiscordMessageTransformer extends MessageTransformer<
             avatarURL: authorAvatar(message.author),
             attachments: attachments,
             embeds,
-        }); // Fork
+        });
     }
 }

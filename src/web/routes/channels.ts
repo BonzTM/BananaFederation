@@ -1,3 +1,4 @@
+import { relayWebhookName } from '../../utils/relayWebhookName';
 import { Router, Request } from 'express';
 import {
     ChannelType as DiscordChannelType,
@@ -273,11 +274,11 @@ export function createChannelsRouter({
                 const discordWebhook =
                     await webhookService.createDiscordWebhook(
                         match.discord.id,
-                        `Fluxer Bridge Webhook for channel ${match.discord.id}`
+                        relayWebhookName('discord', match.discord.id)
                     );
                 const fluxerWebhook = await webhookService.createFluxerWebhook(
                     match.fluxer.id,
-                    `Discord Bridge Webhook for channel ${match.fluxer.id}`
+                    relayWebhookName('fluxer', match.fluxer.id)
                 );
                 await linkService.createChannelLink({
                     guildLinkId: link.id,
@@ -354,11 +355,11 @@ export function createChannelsRouter({
         try {
             const discordWebhook = await webhookService.createDiscordWebhook(
                 discordChannelId,
-                `Fluxer Bridge Webhook for channel ${discordChannelId}`
+                relayWebhookName('discord', discordChannelId)
             );
             const fluxerWebhook = await webhookService.createFluxerWebhook(
                 fluxerChannelId,
-                `Discord Bridge Webhook for channel ${fluxerChannelId}`
+                relayWebhookName('fluxer', fluxerChannelId)
             );
             const channelLink = await linkService.createChannelLink({
                 guildLinkId,

@@ -61,7 +61,7 @@ export default class StatsDiscordCommandHandler extends DiscordCommandHandler {
         await message.reply({
             embeds: [
                 new EmbedBuilder()
-                    .setTitle('Bifröst Stats')
+                    .setTitle('BananaFederation Stats')
                     .addFields(
                         {
                             name: 'Fluxer Guilds',

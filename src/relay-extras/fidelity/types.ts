@@ -10,10 +10,10 @@ import type { Side } from '../types';
 
 /**
  * Message fidelity: relayed copies that look like the source message on
- * the other platform. Upstream Bifröst flattens mentions to text and posts
+ * the other platform. The base relay flattens mentions to text and posts
  * every copy under the author's global username. This module maps
  * mentions, emojis, pings, names, replies and stickers to the other
- * platform through the fork's ID maps: channel links, guild-sync's object
+ * platform through the bridge's ID maps: channel links, guild-sync's object
  * map, linked accounts and message pairs.
  */
 
@@ -35,7 +35,7 @@ export interface TargetMessageRef {
 }
 
 /**
- * Fork fields on a webhook payload. Plain JSON, so upstream's retry queue
+ * Optional fields on a webhook payload. Plain JSON, so the relay's retry queue
  * (MessageQueueService.toSerializable) keeps them.
  */
 export interface CopyFidelity {
@@ -43,7 +43,7 @@ export interface CopyFidelity {
     /** The counterpart this copy replies to. Fluxer webhooks only. */
     readonly replyTo?: TargetMessageRef;
     /**
-     * Upstream's quote embed that `replyTo` replaces, for a copy that
+     * The relay's quote embed that `replyTo` replaces, for a copy that
      * cannot reply natively: a rejected send, or an edit of a copy that
      * was first sent with the quote. Set only with `replyTo`.
      */
@@ -51,7 +51,7 @@ export interface CopyFidelity {
     /** Synced stickers on the target side. Fluxer webhooks only, max 3. */
     readonly stickerIds?: readonly string[];
     /**
-     * Upstream's sticker images that `stickerIds` replaces, in their
+     * The relay's sticker images that `stickerIds` replaces, in their
      * place at the end of the attachments. Set only with `stickerIds`.
      */
     readonly stickerImages?: readonly WebhookAttachment[];
@@ -69,9 +69,9 @@ export interface SourcePings {
 
 /** How the author appears in the source server. */
 export interface SourceAuthor {
-    /** Server nickname, else global display name; null to keep upstream's. */
+    /** Server nickname, else global display name; null to keep the relay's. */
     readonly displayName: string | null;
-    /** Server avatar; null to keep upstream's global avatar. */
+    /** Server avatar; null to keep the relay's global avatar. */
     readonly avatarUrl: string | null;
 }
 
@@ -91,7 +91,7 @@ export interface SourceFacts {
 /** A sticker on the source message. */
 export interface SourceSticker {
     readonly id: string;
-    /** The image URL upstream's transformer attaches for it. */
+    /** The image URL the relay's transformer attaches for it. */
     readonly url: string;
 }
 
@@ -101,14 +101,14 @@ export interface SourceReply {
     readonly pinged: boolean;
 }
 
-/** One upstream guild link. */
+/** One base guild link. */
 export interface GuildLinkRef {
     readonly id: string;
     readonly discordGuildId: string;
     readonly fluxerGuildId: string;
 }
 
-/** One upstream channel link. */
+/** One base channel link. */
 export interface ChannelLinkRef {
     readonly guildLinkId: string;
     readonly discordChannelId: string;
@@ -150,12 +150,12 @@ export interface FidelityView {
     readonly mention: (token: string) => string | null;
     /** Replaces source custom emojis with their synced target emojis. */
     emojis(content: string, targetEmojis: readonly TargetEmoji[]): string;
-    /** Upstream's breakMentions, sparing mentions that may ping. */
+    /** The relay's breakMentions, sparing mentions that may ping. */
     breakMentions(content: string): string;
-    /** The copy is a native reply, so upstream's quote embed is left out. */
+    /** The copy is a native reply, so the relay's quote embed is left out. */
     readonly nativeReply: boolean;
     /**
-     * Adds the fork fields to a finished payload. `replyQuote` is the
+     * Adds the extended relay fields to a finished payload. `replyQuote` is the
      * quote embed a native reply leaves out, kept for a fallback.
      */
     finish(
@@ -164,7 +164,7 @@ export interface FidelityView {
     ): WebhookMessageData;
 }
 
-/** A custom emoji of the target server, as upstream's resolvers list it. */
+/** A custom emoji of the target server, as the relay's resolvers list it. */
 export interface TargetEmoji {
     readonly id: string;
     readonly name: string;

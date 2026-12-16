@@ -287,7 +287,7 @@ async function relayQueueing(webhook: FluxerWebhook) {
 
 const relayed = { id: 'd1', channelId: '121', type: MessageType.Default };
 
-describe('queued copies with fork fields', () => {
+describe('queued copies with extended relay fields', () => {
     it('queues a throttled copy without the reply Fluxer rejected', async () => {
         const { webhook } = scripted([GONE(), THROTTLED()]);
         const stored = await relayQueueing(webhook);
@@ -296,7 +296,7 @@ describe('queued copies with fork fields', () => {
         assert.deepEqual(stored.fidelity.stickerIds, ['241']);
     });
 
-    it('retains fork fields on an explicit throttle', async () => {
+    it('retains extended relay fields on an explicit throttle', async () => {
         const stored = await relayQueueing(scripted([THROTTLED()]).webhook);
         assert.deepEqual(stored.fidelity, nativeCopy().fidelity);
     });
@@ -315,7 +315,7 @@ describe('queued copies with fork fields', () => {
         assert.equal(sent.length, 0);
     });
 
-    it('retries a queued copy with its fork fields', async () => {
+    it('retries a queued copy with its extended relay fields', async () => {
         const { webhook, sent } = scripted([null]);
         const run = await drainOnce(webhook);
         assert.deepEqual(sent[0].replyTo, {

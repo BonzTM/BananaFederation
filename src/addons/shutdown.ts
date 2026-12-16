@@ -3,7 +3,7 @@ import type { AddonLogger } from './isolation';
 
 /**
  * Stops the add-ons when the process is told to stop, then lets it end the
- * way upstream Bifröst ends: killed by the same signal. Upstream installs
+ * way the base relay ends: killed by the same signal. The relay installs
  * no signal handler, so its exit status is 128 + the signal number (143
  * for SIGTERM); exiting with 0 instead would hide that from Docker and
  * process supervisors.

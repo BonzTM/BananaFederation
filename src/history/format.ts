@@ -26,7 +26,7 @@ export function reactionLine(reactions: readonly Reaction[]): string | null {
 }
 
 /**
- * Upstream runs a Fluxer message that starts with the command prefix as a
+ * The relay runs a Fluxer message that starts with the command prefix as a
  * command, and only the bridge's own webhook is exempt. A leading
  * zero-width space keeps an imported copy from running one.
  */

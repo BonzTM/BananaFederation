@@ -23,8 +23,8 @@ export interface FluxerDb {
 }
 
 /**
- * A small, bounded connection to Fluxer's database, for bifrost's few
- * writes there. It uses Sequelize, which bifrost already depends on.
+ * A small, bounded connection to Fluxer's database, for BananaFederation's few
+ * writes there. It uses Sequelize, which BananaFederation already depends on.
  */
 export function openFluxerDb(
     settings: FluxerDbSettings,

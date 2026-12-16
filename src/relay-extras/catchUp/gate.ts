@@ -101,7 +101,7 @@ export class RelayGate {
     }
 }
 
-/** The relay a side's live handler uses (upstream's MessageRelay). */
+/** The relay a side's live handler uses (the relay's MessageRelay). */
 export interface RelaySink<M> {
     relayMessage(message: M): Promise<void>;
 }

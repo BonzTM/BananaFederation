@@ -13,7 +13,7 @@ import { createRecordingLogger } from '../addons/fakes';
  * (BF_TEST_POSTGRES_URL), in its own database.
  */
 const url = process.env.BF_TEST_POSTGRES_URL;
-const DATABASE = 'bifrost_test_parked';
+const DATABASE = 'bananafederation_test_parked';
 
 function databaseUrl(base: string, name: string): string {
     const parsed = new URL(base);

@@ -3,9 +3,9 @@ import { afterEach, describe, it } from 'node:test';
 import type { Webhook as FluxerWebhook } from '@fluxerjs/core';
 import type { WebhookClient } from 'discord.js';
 import {
-    UpstreamBridge,
-    type UpstreamServices,
-} from '../../src/guild-sync/upstreamBridge';
+    RelayBridge,
+    type RelayServices,
+} from '../../src/guild-sync/relayBridge';
 import type { LinkedChannel } from '../../src/guild-sync/links';
 import { installFidelity } from '../../src/relay-extras/fidelity';
 import { FidelityService } from '../../src/relay-extras/fidelity/service';
@@ -131,7 +131,7 @@ describe('fidelity pings, Fluxer to Discord', () => {
     });
 });
 
-describe('WebhookService with fork fields', () => {
+describe('WebhookService with extended relay fields', () => {
     const data: WebhookMessageData = {
         content: 'hi',
         username: 'alice',
@@ -190,7 +190,7 @@ describe('WebhookService with fork fields', () => {
         }
     });
 
-    it('sends no allowedMentions for an upstream payload', async () => {
+    it('sends no allowedMentions for a base payload', async () => {
         const calls: Record<string, unknown>[] = [];
         const webhook = {
             send: async (options: Record<string, unknown>) => {
@@ -252,8 +252,8 @@ function bridgeRecording(sent: WebhookMessageData[], starter?: unknown) {
             },
         },
         commandPrefix: '!',
-    } as unknown as UpstreamServices;
-    return new UpstreamBridge(services);
+    } as unknown as RelayServices;
+    return new RelayBridge(services);
 }
 
 describe('thread relay pings', () => {

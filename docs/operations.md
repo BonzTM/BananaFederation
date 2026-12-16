@@ -1,6 +1,6 @@
-# Operating the fork
+# Operating BananaFederation
 
-This runbook describes the local branch. It makes no assertion about a deployed version. Keep one active bridge process. Do not promote an image until the restore exercise and permission checks below pass.
+This runbook describes the pre-release code. Use fresh storage and dedicated bots in private test servers. Keep one active bridge process. Do not promote an image until the restore exercise and permission checks below pass.
 
 ## Write boundaries
 
@@ -19,6 +19,8 @@ This runbook describes the local branch. It makes no assertion about a deployed 
 
 ## Candidate upgrade
 
+**Warning.** This procedure applies only to BananaFederation installations. Do not attach another application’s database, queue, webhooks, bot accounts or volumes. There is no in-place upgrade or automatic import.
+
 1. Record the running source revision, image digest, configuration references, database versions, schema versions, archive mount, ownership and size. Capture unresolved work and webhook bindings. Do not copy token values into a report.
 2. Prepare the coordinated recovery point below. Verify it in isolation. Schedule an outage if a consistent snapshot cannot be taken online.
 3. Build from reviewed source with Node 24 and pnpm 10.27.0. Pin the resulting image digest. The runtime uses UID/GID 1000. Verify write access to `/config` and the configured archive directory with an isolated volume. Preserve existing volume ownership until a migration is approved.
@@ -33,9 +35,9 @@ This runbook describes the local branch. It makes no assertion about a deployed 
 
 **Warning.** Queue identifiers can identify private messages. Keep output private. Inspect a fenced snapshot for a consistent list. An in-flight send and an interrupted send can look identical. Do not requeue or delete an unknown entry. Do not disable the queue or downgrade while unresolved work remains.
 
-The [inspection CLI](../src/relay-extras/queueReviewCli.ts) opens only the Bifröst database. It runs no migrations or clients. It reads the exported environment directly. It needs no bot tokens. Use a read-only account or volume.
+The [inspection CLI](../src/relay-extras/queueReviewCli.ts) opens only the BananaFederation database. It runs no migrations or clients. It reads the exported environment directly. It needs no bot tokens. Use a read-only account or volume.
 
-- For SQLite set `BF_DB_DIALECT=sqlite` and `BF_CONFIG_PATH` to the directory containing the existing `data.sqlite`.
+- For SQLite set `BF_DB_DIALECT=sqlite` and `BF_CONFIG_PATH` to the directory containing the existing `bananafederation.sqlite`.
 - For PostgreSQL set `BF_DB_DIALECT=postgres`, `BF_DB_HOST`, `BF_DB_NAME`, `BF_DB_USER` and `BF_DB_PASS_FILE` or `BF_DB_PASS`. Port `BF_DB_PORT` defaults to 5432. The session requests read-only transactions.
 - Before migration run `node dist/relay-extras/queueReviewCli.js --preflight`. Check total entries and duplicate groups by direction and source ID. Exit 2 means conflicts. The unique index refuses these rows. Preserve both records for investigation. Exit 1 means inspection failed. Exit 0 describes uniqueness only.
 - After migration run `node dist/relay-extras/queueReviewCli.js`. Read up to 100 entries per call. Continue with `--after UUID` using the returned `next` until null. The [projection](../src/relay-extras/queueReview.ts) excludes payloads, arbitrary errors and credentials. Missing or malformed message IDs appear as null.
@@ -55,7 +57,7 @@ The CLI cannot authorize or apply repairs. See [channel delivery](design/relay-c
 
 **Warning.** Reports contain private channel and message IDs. The optional `--fetch` flag sends a bot credential to the configured Fluxer API. Verify the exact trusted HTTPS origin and path before enabling remote reads. Use a separate, narrowly authorized credential. Keep reports and snapshots private. This tool cannot post, edit, delete, resend, clear a hold or advance a relay cursor.
 
-1. Use an isolated, immutable Bifrost PostgreSQL snapshot with base migration 00003 and add-on migrations through 00018 or later. Use a read-only account. Set `BF_DB_DIALECT=postgres`, `BF_DB_HOST`, `BF_DB_NAME`, `BF_DB_USER` and `BF_DB_PASS_FILE`. Set `BF_DB_PORT` for a non-default port. The command reads process settings directly. It does not load an environment file or start either gateway.
+1. Use an isolated, immutable BananaFederation PostgreSQL snapshot with base migration 00003 and add-on migrations through 00018 or later. Use a read-only account. Set `BF_DB_DIALECT=postgres`, `BF_DB_HOST`, `BF_DB_NAME`, `BF_DB_USER` and `BF_DB_PASS_FILE`. Set `BF_DB_PORT` for a non-default port. The command reads process settings directly. It does not load an environment file or start either gateway.
 2. Choose a scope and the exact Discord and Fluxer IDs. Use `channel` for a channel link, `thread` for an active thread mapping or `history` for an import job's source and actual destination. For an import into an archive thread, use that thread as the destination. Check each applicable scope separately.
 3. Run the local inventory first. Replace the example numbers with the chosen pair. The default command needs no platform credentials. Message text, filenames, rendered hashes, webhook credentials and queue payloads stay out of the default inventory.
 4. For approved remote inspection, supply `BF_FLUXER_API_URL` and `BF_FLUXER_TOKEN_FILE` through the environment. Specify the API base before the version segment, such as `https://chat.example.com/api`. The [reader](../src/relay-extras/copyReview/client.ts) appends `/v1`. This comparison issues individual message GET requests. The separate [destination scan](#destination-scan) reads a whole page. It refuses redirects and has no automatic retries. A snapshot and the currently visible Fluxer messages can represent different points in time.
@@ -78,7 +80,7 @@ The [inventory](../src/relay-extras/copyReview/store.ts) joins channel and threa
 | `protected`, `reverse` | Skip redactions, known opt-outs and identified Discord copies originating from Fluxer. |
 | `missing` | The exact Fluxer GET returned HTTP 404 and `UNKNOWN_MESSAGE`. A generic 404, unknown channel or denial cannot establish a missing copy. |
 | `wrongWebhook`, `unverifiedWebhook` | Attribution differs or the expected webhook is unavailable. Do not trust content similarity as ownership evidence. |
-| `plainMatch`, `plainDiffers` | Compare archived plain text with Fluxer using the fork's [line ending and outer whitespace normalization](../src/history/format.ts). Mentions, polls, custom emoji, sticker transformations and changed file metadata can make comparisons inconclusive. |
+| `plainMatch`, `plainDiffers` | Compare archived plain text with Fluxer using the bridge's [line ending and outer whitespace normalization](../src/history/format.ts). Mentions, polls, custom emoji, sticker transformations and changed file metadata can make comparisons inconclusive. |
 | `renderMatch`, `renderDiffers`, `noHash` | Compare an import against its saved rendered text hash. A match does not prove the source revision is current. `editedAfterImport` keeps later edits unresolved even when the hash agrees. |
 | `metadataMatch`, `fewer`, `different`, `extra` | Compare filename and byte-size pairs including duplicates. The inspector never downloads attachments. File fallback notices, stickers and forwards can change the representation. |
 
@@ -129,7 +131,7 @@ New history receipts store the normalized final submitted text hash with the des
 
 ### Resolving a held history import
 
-**Warning.** Confirmation changes Bifröst records. Use a private, unbridged sync admin channel. Keep the confirmation code private. Do not enable apply mode on a running bridge just to inspect a hold. It permits other writes.
+**Warning.** Confirmation changes BananaFederation records. Use a private, unbridged sync admin channel. Keep the confirmation code private. Do not enable apply mode on a running bridge just to inspect a hold. It permits other writes.
 
 The [history store](../src/history/store.ts) makes one separate attempt to save the outcome when the normal receipt update or rejection cleanup fails. Inventory still shows `delivery: "unknown"` until resolution. For visible holds, the optional `evidence` field describes the saved outcome.
 
@@ -165,7 +167,7 @@ Resolution sends no post, moves no cursor and leaves the job stopped. **Warning.
 
 **Warning.** These are operator procedures for an approved maintenance window. They change Fluxer-side access. They are separate from normal application migrations.
 
-- Provision a dedicated `bifrost_bridge` login through the database administration system. Do not give it ownership, role escalation, schema creation, table mutation or other privileged memberships. Keep database credentials in a runtime secret. Separate this login from the offline maintenance owner.
+- Provision a dedicated `bananafederation_bridge` login through the database administration system. Do not give it ownership, role escalation, schema creation, table mutation or other privileged memberships. Keep database credentials in a runtime secret. Separate this login from the offline maintenance owner.
 - Review [fluxer-bridge.sql](../deploy/fluxer-bridge.sql). Run it as a trusted owner using `psql -X -f deploy/fluxer-bridge.sql` against the intended isolated Fluxer copy first. The script no longer provisions or rotates a password. It checks for broad write privileges and installs restricted functions in one transaction.
 - Prepare an operator-reviewed `approved-targets.csv` in a private directory. Use the exact header below. Match each guild, channel or thread, current webhook and import evidence independently. Use an exact bot ID only for approved sync-created threads. Leave optional numeric columns empty for denied operations. Set a floor only from a verified oldest native copy. Do not grant a historical hook access to unrelated targets.
 
@@ -191,24 +193,24 @@ See [relay recovery](design/relay-catch-up.md), [metrics](../src/services/Metric
 | --- | --- |
 | `/livez` | 204 while the HTTP server can respond. A provider outage alone is no reason to restart the bridge. |
 | `/readyz` | 204 when the base relay passes its checks. Expect 503 during initialization, add-on shutdown, gateway disconnects, Fluxer API blocks and failed or stale database checks. |
-| `/metrics` | [Prometheus metrics](../src/services/MetricsService.ts) including `bifrost_relay_ready`. Inspect optional features separately. |
+| `/metrics` | [Prometheus metrics](../src/services/MetricsService.ts) including `bananafederation_relay_ready`. Inspect optional features separately. |
 
-[Sampling](../src/addons/fork.ts) starts after initialization and repeats every 30 seconds. Only one sample runs at a time. [Database readiness](../src/services/RelayHealth.ts) checks access to `message_links` without modifying rows. PostgreSQL must be out of recovery with a writable transaction and INSERT and DELETE privileges. SQLite must have `query_only` off. Check `bifrost_database_ready` and `bifrost_database_success_timestamp_seconds`. A success at least 90 seconds old or in the future is invalid. These checks cannot prove disk writes, webhook permissions or complete delivery.
+[Sampling](../src/addons/runtime.ts) starts after initialization and repeats every 30 seconds. Only one sample runs at a time. [Database readiness](../src/services/RelayHealth.ts) checks access to `message_links` without modifying rows. PostgreSQL must be out of recovery with a writable transaction and INSERT and DELETE privileges. SQLite must have `query_only` off. Check `bananafederation_database_ready` and `bananafederation_database_success_timestamp_seconds`. A success at least 90 seconds old or in the future is invalid. These checks cannot prove disk writes, webhook permissions or complete delivery.
 
-[Gateway checks](../src/services/HealthCheckService.ts) report `bifrost_discord_up` and `bifrost_fluxer_up` even without push URLs. Fluxer shard disconnects count until ready or resumed. A configured push URL also requires a successful provider check less than 90 seconds old. Monitor acknowledgement is independent. Pushes reject redirects, time out after five seconds and limit decoded responses to 16 KiB. Checks for the same client do not overlap. A self-hosted outage no longer triggers a public status-page request.
+[Gateway checks](../src/services/HealthCheckService.ts) report `bananafederation_discord_up` and `bananafederation_fluxer_up` even without push URLs. Fluxer shard disconnects count until ready or resumed. A configured push URL also requires a successful provider check less than 90 seconds old. Monitor acknowledgement is independent. Pushes reject redirects, time out after five seconds and limit decoded responses to 16 KiB. Checks for the same client do not overlap. A self-hosted outage no longer triggers a public status-page request.
 
-Check `bifrost_addons_enabled` before interpreting `bifrost_addons_database_ready` (startup migrations). `bifrost_addons_degraded` can be 1 while the base is ready. Check for failed migrations, missing or failed modules, isolation failures, a live pause or unavailable samples. Inspect retained failures before resuming work.
+Check `bananafederation_addons_enabled` before interpreting `bananafederation_addons_database_ready` (startup migrations). `bananafederation_addons_degraded` can be 1 while the base is ready. Check for failed migrations, missing or failed modules, isolation failures, a live pause or unavailable samples. Inspect retained failures before resuming work.
 
-[Recovery counts](../src/addons/db/health.ts) cover local tables with a three-second PostgreSQL statement timeout. `bifrost_history_failed`, `bifrost_archive_blocked` (failed or forbidden channels) and `bifrost_archive_file_problems` (failed or gone files) contribute to degradation. `bifrost_history_unfinished` and `bifrost_thread_unfinished` can include sends still in progress. All five counts read -1 when disabled, unavailable or stale. `bifrost_addons_sample_timestamp_seconds` retains the last successful sample time. Success timestamps start at zero.
+[Recovery counts](../src/addons/db/health.ts) cover local tables with a three-second PostgreSQL statement timeout. `bananafederation_history_failed`, `bananafederation_archive_blocked` (failed or forbidden channels) and `bananafederation_archive_file_problems` (failed or gone files) contribute to degradation. `bananafederation_history_unfinished` and `bananafederation_thread_unfinished` can include sends still in progress. All five counts read -1 when disabled, unavailable or stale. `bananafederation_addons_sample_timestamp_seconds` retains the last successful sample time. Success timestamps start at zero.
 
-Check `bifrost_queue_enabled` and `bifrost_channel_recovery_enabled` first. Compare `bifrost_queue_sample_timestamp_seconds` with the drain cadence. `bifrost_channel_recovery_sample_timestamp_seconds` records a scan result. Only a complete scan advances the corresponding success timestamp.
+Check `bananafederation_queue_enabled` and `bananafederation_channel_recovery_enabled` first. Compare `bananafederation_queue_sample_timestamp_seconds` with the drain cadence. `bananafederation_channel_recovery_sample_timestamp_seconds` records a scan result. Only a complete scan advances the corresponding success timestamp.
 
 | Signal | First response |
 | --- | --- |
-| `bifrost_channel_recovery_failures` positive | Check readiness, permissions, API block state, malformed results and database writes. Treat a failed read as unknown coverage. |
-| `bifrost_channel_recovery_pending` positive or stuck | Compare multiple passes. Inspect full pages and link limits. Check that the rolling age floor will not overtake a backlog. A value of -1 means unavailable. |
-| `bifrost_channel_recovery_success_timestamp_seconds` stale or zero | Check the worker, gateway bindings and configuration. Zero means no complete scan in this process. A complete scan can include queued work. |
-| `bifrost_queue_oldest_seconds` increasing or `bifrost_queue_review` positive | Check receipts before attempting repairs. A receipt needs a mapping, not another send. Expired payloads require re-verification of the source and destination. Both gauges start at -1. |
+| `bananafederation_channel_recovery_failures` positive | Check readiness, permissions, API block state, malformed results and database writes. Treat a failed read as unknown coverage. |
+| `bananafederation_channel_recovery_pending` positive or stuck | Compare multiple passes. Inspect full pages and link limits. Check that the rolling age floor will not overtake a backlog. A value of -1 means unavailable. |
+| `bananafederation_channel_recovery_success_timestamp_seconds` stale or zero | Check the worker, gateway bindings and configuration. Zero means no complete scan in this process. A complete scan can include queued work. |
+| `bananafederation_queue_oldest_seconds` increasing or `bananafederation_queue_review` positive | Check receipts before attempting repairs. A receipt needs a mapping, not another send. Expired payloads require re-verification of the source and destination. Both gauges start at -1. |
 | Archive backlog or low storage | Verify file volume, free-space reserve, failed downloads, blob hashes and reference counts. Preserve redactions on replay. |
 | Structural drift or blocked access | Inspect the saved plan, snapshot age, effective roles, exclusions and authority. Pause apply on uncertain ownership. |
 
@@ -216,13 +218,13 @@ There is no generic safe replay button for ambiguous sends. Preserve the queue i
 
 ### Example monitoring rules
 
-The [six example warnings](examples/bifrost.rules.yml) cover missing or unavailable relay targets, add-on degradation, outstanding delivery, stale queue samples, delayed work and incomplete recovery. They assume `job="bifrost"` and `owner="bridge-operator"`. Adjust routing and thresholds to the actual scrape, drain and recovery intervals. The queue age warning allows two minutes of age plus one minute pending. Allow for evaluation and notification delay before the default five-minute payload expiry. An alert cannot guarantee recovery.
+The [six example warnings](examples/bananafederation.rules.yml) cover missing or unavailable relay targets, add-on degradation, outstanding delivery, stale queue samples, delayed work and incomplete recovery. They assume `job="bananafederation"` and `owner="bridge-operator"`. Adjust routing and thresholds to the actual scrape, drain and recovery intervals. The queue age warning allows two minutes of age plus one minute pending. Allow for evaluation and notification delay before the default five-minute payload expiry. An alert cannot guarantee recovery.
 
-Run the [rule tests](examples/bifrost.test.yml) from the repository root with the test image cached locally. These commands do not install rules.
+Run the [rule tests](examples/bananafederation.test.yml) from the repository root with the test image cached locally. These commands do not install rules.
 
 ~~~sh
-timeout 30 docker run --rm --network none --read-only --tmpfs /tmp:rw,size=64m -v "$PWD/docs/examples:/rules:ro" -w /rules --entrypoint /bin/promtool prom/prometheus:v3.5.0 check rules bifrost.rules.yml
-timeout 30 docker run --rm --network none --read-only --tmpfs /tmp:rw,size=64m -v "$PWD/docs/examples:/rules:ro" -w /rules --entrypoint /bin/promtool prom/prometheus:v3.5.0 test rules bifrost.test.yml
+timeout 30 docker run --rm --network none --read-only --tmpfs /tmp:rw,size=64m -v "$PWD/docs/examples:/rules:ro" -w /rules --entrypoint /bin/promtool prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996 check rules bananafederation.rules.yml
+timeout 30 docker run --rm --network none --read-only --tmpfs /tmp:rw,size=64m -v "$PWD/docs/examples:/rules:ro" -w /rules --entrypoint /bin/promtool prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996 test rules bananafederation.test.yml
 ~~~
 
 ## Coordinated backup and restore
@@ -241,7 +243,7 @@ The current bridge cannot guarantee zero loss. [Catch-up](design/relay-catch-up.
 
 ### Synthetic archive restore rehearsal
 
-Use Linux, a local Docker daemon with bind mounts under `/tmp`, a cached `postgres:16.16-alpine` image, Bash, jq, age, age-keygen, tar, coreutils and ShellCheck. Install the project dependencies first. Run from the repository root.
+Use Linux, a local Docker daemon with bind mounts under `/tmp`, the cached [PostgreSQL fixture image](../test/rehearsal/archive-restore.sh), Bash, jq, age, age-keygen, tar, coreutils and ShellCheck. Install the project dependencies first. Run from the repository root.
 
 ~~~sh
 corepack pnpm run build
@@ -273,10 +275,10 @@ The final capture must match the independent digest of ordered archive rows, opt
 
 ## Archive integrity check
 
-**Warning.** Use an isolated, immutable restore of the Bifrost PostgreSQL database and its matching archive volume. Stop all writers before taking the pair. Concurrent changes can invalidate counts. Keep the original backup intact. The command reads private data and may scan every message and file.
+**Warning.** Use an isolated, immutable restore of the BananaFederation PostgreSQL database and its matching archive volume. Stop all writers before taking the pair. Concurrent changes can invalidate counts. Keep the original backup intact. The command reads private data and may scan every message and file.
 
 1. Mount the restored archive read-only. Set `BF_ARCHIVE_DIR` to the absolute directory containing `files/`. Use real directories throughout the path.
-2. Supply `BF_DB_DIALECT=postgres`, `BF_DB_HOST`, `BF_DB_NAME`, `BF_DB_USER` and `BF_DB_PASS_FILE` for a read-only role on the restored Bifrost database. Set `BF_DB_PORT` if it differs from 5432. Use a clean environment without bot tokens.
+2. Supply `BF_DB_DIALECT=postgres`, `BF_DB_HOST`, `BF_DB_NAME`, `BF_DB_USER` and `BF_DB_PASS_FILE` for a read-only role on the restored BananaFederation database. Set `BF_DB_PORT` if it differs from 5432. Use a clean environment without bot tokens.
 3. Run `node dist/archive/verifyCli.js` from the matching build. Save the JSON report and exit status. The [inspector](../src/archive/verifyCli.ts) does not start the bot, migrate tables, delete files or repair data.
 4. Compare the message, stored reference and distinct blob counts with the backup inventory. An empty database and empty volume can agree. Check the independent backup manifest and recovery point.
 5. Investigate all findings before release. Keep any restored personal data fenced until opt-outs and deletion decisions are current.

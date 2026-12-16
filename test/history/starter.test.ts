@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-    UpstreamBridge,
-    type UpstreamServices,
-} from '../../src/guild-sync/upstreamBridge';
+    RelayBridge,
+    type RelayServices,
+} from '../../src/guild-sync/relayBridge';
 
 const CREATED = new Date('2024-03-01T18:22:00Z');
 
@@ -25,8 +25,8 @@ function bridge(authorId: string) {
                 throw new Error('an opted-out starter is never formatted');
             },
         },
-    } as unknown as UpstreamServices;
-    return new UpstreamBridge(services);
+    } as unknown as RelayServices;
+    return new RelayBridge(services);
 }
 
 describe('forum post starters', () => {

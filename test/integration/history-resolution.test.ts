@@ -27,7 +27,7 @@ import { rehearse, resumeUpgrade } from './history-rehearsal';
 import { createRecordingLogger } from '../addons/fakes';
 
 const url = process.env.BF_TEST_POSTGRES_URL;
-const name = 'bifrost_test_history_resolution';
+const name = 'bananafederation_test_history_resolution';
 const link = { id: randomUUID(), discordGuildId: '100', fluxerGuildId: '101' };
 const scope = { operator: '777', guild: '100', channel: '200', target: '400' };
 const timestamp = '2026-01-01T00:00:00.000Z';

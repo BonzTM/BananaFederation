@@ -25,7 +25,7 @@ import * as nativeHistory from './migrations/00016-native-history';
 import { MIGRATIONS_MODEL, MIGRATIONS_TABLE } from './schema';
 
 /**
- * Add-on migrations, listed explicitly in order. Upstream's migrations stay
+ * Add-on migrations, listed explicitly in order. The relay's migrations stay
  * in `src/db/migrations` and its own Umzug storage; these run after them
  * with a separate storage table, so the two never interleave.
  */
@@ -124,8 +124,8 @@ export function createAddonUmzug(sequelize: Sequelize) {
         migrations: MIGRATIONS,
         context: sequelize.getQueryInterface(),
         // Umzug reuses any model already registered under modelName, and
-        // upstream registers the default 'SequelizeMeta' first. A distinct
-        // name keeps add-on records out of upstream's table.
+        // the relay registers the default 'SequelizeMeta' first. A distinct
+        // name keeps add-on records out of the relay's table.
         storage: new SequelizeStorage({
             sequelize,
             modelName: MIGRATIONS_MODEL,
@@ -159,8 +159,8 @@ export type AddonDatabaseState = 'off' | 'ready' | 'failed';
 
 /**
  * Prepares the add-on tables at startup. Does nothing when add-ons are off,
- * so a plain Bifröst install never gets them. A failed migration is logged
- * and reported as 'failed', never thrown: upstream awaits this before the
+ * so a plain BananaFederation install never gets them. A failed migration is logged
+ * and reported as 'failed', never thrown: the relay awaits this before the
  * relay starts, and the relay must start without the add-ons.
  */
 export async function initAddonDatabase(

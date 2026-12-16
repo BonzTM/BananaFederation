@@ -382,7 +382,7 @@ async function snapshotOf(guild: Guild): Promise<GuildSnapshot> {
 
 /** Reads a Fluxer server's structure over REST. */
 export class FluxerGuildReader implements GuildReader {
-    /** Takes the client ref, because upstream replaces the client on restart. */
+    /** Takes the client ref, because the relay replaces the client on restart. */
     constructor(
         private readonly clientRef: { readonly current: Client | null },
         private readonly timeoutMs = READ_TIMEOUT_MS

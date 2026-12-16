@@ -7,7 +7,7 @@ import type { SendTarget } from './types';
  * may contain @everyone, @here, role or user mentions from years ago.
  * Fluxer extracts mentions from webhook content and applies the request's
  * `allowed_mentions` (fluxer_api MessageSendService sendWebhookMessage,
- * MessageMentionService applyAllowedMentions). Upstream's send helper sets
+ * MessageMentionService applyAllowedMentions). The relay's send helper sets
  * none, so this wrapper adds `{ parse: [] }` to every POST and PATCH body.
  */
 

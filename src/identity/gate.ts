@@ -10,7 +10,7 @@ const MAX_TRACKED_USERS = 10_000;
 
 /**
  * Decides which DMs the identity add-on answers. A DM that starts with the
- * bot's command prefix belongs to upstream's commands, which also run in
+ * bot's command prefix belongs to the relay's commands, which also run in
  * DMs, so identity stays silent and the member gets one reply, not two.
  */
 export class DmGate {
@@ -29,7 +29,7 @@ export class DmGate {
     }
 
     private isCommand(text: string): boolean {
-        // An empty prefix would match every DM; upstream never uses one.
+        // An empty prefix would match every DM; the relay never uses one.
         return (
             this.commandPrefix !== '' &&
             isCommandString(text, this.commandPrefix)

@@ -420,10 +420,24 @@ describe('RoleSync bans and timeouts', () => {
 
     it('lifts on unban only a Fluxer ban this sync made', async () => {
         const s = setup();
+        assert.equal(
+            BAN_REASON,
+            'Banned on Discord (BananaFederation linked account)'
+        );
         s.members.fluxerBans.set('f1', BAN_REASON);
         s.members.fluxerBans.set('f2', 'spam on Fluxer');
+        s.members.fluxerBans.set(
+            'f3',
+            'Banned on Discord (Bifröst linked account)'
+        );
+        s.members.fluxerBans.set(
+            'f4',
+            BAN_REASON + ' escalated by a moderator'
+        );
         await s.roles.unban(pairOf(1), LINK.discordGuildId);
         await s.roles.unban(pairOf(2), LINK.discordGuildId);
-        assert.deepEqual([...s.members.fluxerBans.keys()], ['f2']);
+        await s.roles.unban(pairOf(3), LINK.discordGuildId);
+        await s.roles.unban(pairOf(4), LINK.discordGuildId);
+        assert.deepEqual([...s.members.fluxerBans.keys()], ['f2', 'f3', 'f4']);
     });
 });

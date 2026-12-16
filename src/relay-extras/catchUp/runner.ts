@@ -18,12 +18,12 @@ import type { CatchUpSource } from './sources';
 import type { CatchUpStore } from './store';
 
 /**
- * Copies the messages each bridged channel missed while bifrost was down,
+ * Copies the messages each bridged channel missed while BananaFederation was down,
  * one channel and direction at a time, oldest first, through the live
  * relay (docs/design/relay-catch-up.md).
  */
 
-/** The channel link fields catch-up reads (upstream's ChannelLink). */
+/** The channel link fields catch-up reads (the relay's ChannelLink). */
 export interface CatchUpLink {
     readonly id: string;
     readonly linkId: string;

@@ -14,7 +14,7 @@ import type { ThreadMessageEvent } from './threadRelay';
 
 /**
  * Thread catch-up: once the thread relay listens, copies the thread and
- * forum post messages it missed while bifrost was down, through the live
+ * forum post messages it missed while BananaFederation was down, through the live
  * thread relay (docs/design/relay-catch-up.md). Only active threads are
  * read: a message posted in an archived thread unarchives it.
  */

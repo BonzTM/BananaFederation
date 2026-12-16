@@ -8,7 +8,7 @@ import { createRecordingLogger } from '../addons/fakes';
 
 /** Failure counts (migration 00014) on real Postgres. */
 const url = process.env.BF_TEST_POSTGRES_URL;
-const DATABASE = 'bifrost_test_failure_counts';
+const DATABASE = 'bananafederation_test_failure_counts';
 
 function databaseUrl(base: string, name: string): string {
     const parsed = new URL(base);

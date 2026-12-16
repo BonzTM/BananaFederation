@@ -1,5 +1,5 @@
 /**
- * Fork: attachments for a Fluxer webhook copy.
+ * attachments for a Fluxer webhook copy.
  *
  * `@fluxerjs/core` downloads each `url` file with a 30 s limit and uploads
  * the message within its 15 s request limit, so a large video fails the

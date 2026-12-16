@@ -8,9 +8,9 @@ import {
 import type { LinkedChannel } from '../../src/guild-sync/links';
 import type { FluxerThreadInfo } from '../../src/guild-sync/threadMirror';
 import {
-    UpstreamBridge,
-    type UpstreamServices,
-} from '../../src/guild-sync/upstreamBridge';
+    RelayBridge,
+    type RelayServices,
+} from '../../src/guild-sync/relayBridge';
 
 const LINK: LinkedChannel = {
     id: 'cl',
@@ -86,8 +86,8 @@ function bridgeWith(refuse: (changes: ThreadEditOptions) => boolean) {
                 fetch: async (id: string) => (id === 'dc' ? parent : null),
             },
         },
-    } as unknown as UpstreamServices;
-    return { bridge: new UpstreamBridge(services), edits };
+    } as unknown as RelayServices;
+    return { bridge: new RelayBridge(services), edits };
 }
 
 describe('a new Discord thread given the Fluxer thread’s settings', () => {

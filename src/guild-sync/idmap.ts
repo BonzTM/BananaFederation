@@ -9,7 +9,7 @@ const IMPLICIT_KINDS: ReadonlySet<SyncKind> = new Set(['role', 'guild']);
  * Source-to-destination ID pairs from `addon_object_map`, per kind.
  *
  * The @everyone pair is implicit: its ID is the guild ID on both sides. So
- * is the guild pair, which the upstream guild link already records. Both
+ * is the guild pair, which the base guild link already records. Both
  * may be updated but are never owned, so ownership never lets them be
  * archived or deleted.
  */

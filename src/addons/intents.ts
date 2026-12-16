@@ -17,7 +17,7 @@ export function addonDiscordIntents(
     config: AddonConfig,
     databaseState: AddonDatabaseState | null = addonDatabaseState()
 ): GatewayIntentBits[] {
-    // Add-ons stay off after a failed migration; upstream's intents stand.
+    // Add-ons stay off after a failed migration; the relay's intents stand.
     if (databaseState === 'failed') return [];
     const intents = new Set<GatewayIntentBits>();
     if (config.guildSync) {
@@ -35,7 +35,7 @@ export function addonDiscordIntents(
 /**
  * Extra discord.js partials the enabled add-ons need. Without them,
  * discord.js drops a reaction on an uncached message (Reaction) or by an
- * uncached user (User). Upstream already enables Message and Channel.
+ * uncached user (User). The relay already enables Message and Channel.
  */
 export function addonDiscordPartials(
     config: AddonConfig,
@@ -46,13 +46,13 @@ export function addonDiscordPartials(
 }
 
 /**
- * Whether upstream's `!b` commands may run for a message. Without the
- * Direct Messages intent the bot never sees a DM, so upstream's commands
+ * Whether the relay's `!b` commands may run for a message. Without the
+ * Direct Messages intent the bot never sees a DM, so the relay's commands
  * only ever ran in servers. Identity asks for that intent to read link
- * codes in DMs; upstream's commands must still stay in servers, where
+ * codes in DMs; the relay's commands must still stay in servers, where
  * their permission checks have a member to look at.
  */
-export function upstreamCommandAllowed(
+export function relayCommandAllowed(
     inGuild: boolean,
     extraIntents: readonly GatewayIntentBits[]
 ): boolean {

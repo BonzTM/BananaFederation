@@ -11,16 +11,16 @@ import {
     messageRowKey,
 } from '../../src/fluxer-db/keys';
 import { RewriteJob, type FluxerSide } from '../../src/history-rewrite/job';
-import { BifrostSource } from '../../src/history-rewrite/sources';
+import { BridgeSource } from '../../src/history-rewrite/sources';
 import { createRecordingLogger } from '../addons/fakes';
 
 /**
  * The rewrite job against Postgres: Fluxer's fluxer_kv table (layout and
- * trigger as on the live instance, 2026-11-27) and bifrost's own tables.
+ * trigger as on the live instance, 2026-11-27) and BananaFederation's own tables.
  */
 const url = process.env.BF_TEST_POSTGRES_URL;
-const FLUXER = 'bifrost_test_rewrite_fluxer';
-const BIFROST = 'bifrost_test_rewrite_bifrost';
+const FLUXER = 'bananafederation_test_rewrite_fluxer';
+const BRIDGE = 'bananafederation_test_rewrite_bridge';
 
 const CHANNEL = '1575322911084904448';
 const THREAD = '1575346902172434432';
@@ -149,7 +149,7 @@ async function seedFluxer(db: Sequelize): Promise<void> {
     });
 }
 
-async function seedBifrost(db: Sequelize): Promise<void> {
+async function seedBridge(db: Sequelize): Promise<void> {
     await db.query(
         `TRUNCATE ${TABLES.historyMessages}, ${TABLES.historyJobs}, ${TABLES.archiveMessages} CASCADE`
     );
@@ -237,13 +237,13 @@ async function one<T extends object>(
 
 describe('history rewrite on Postgres', { skip: !url }, () => {
     let fluxer: Sequelize;
-    let bifrost: Sequelize;
+    let bridgeDb: Sequelize;
 
     before(async () => {
         fluxer = await freshDatabase(FLUXER);
         await createFluxerKv(fluxer);
-        bifrost = await freshDatabase(BIFROST);
-        const qi = bifrost.getQueryInterface();
+        bridgeDb = await freshDatabase(BRIDGE);
+        const qi = bridgeDb.getQueryInterface();
         await qi.createTable('guild_links', {
             id: { type: DataTypes.UUID, primaryKey: true },
             createdAt: { type: DataTypes.DATE, allowNull: false },
@@ -262,26 +262,26 @@ describe('history rewrite on Postgres', { skip: !url }, () => {
             discordMessageId: { type: DataTypes.STRING },
             fluxerMessageId: { type: DataTypes.STRING },
         });
-        await bifrost.query(
+        await bridgeDb.query(
             `INSERT INTO guild_links (id, "createdAt") VALUES ($1, now())`,
             { bind: [GUILD_LINK] }
         );
-        await runAddonMigrations(bifrost, createRecordingLogger());
+        await runAddonMigrations(bridgeDb, createRecordingLogger());
     });
 
     beforeEach(async () => {
         await seedFluxer(fluxer);
-        await seedBifrost(bifrost);
+        await seedBridge(bridgeDb);
     });
 
     after(async () => {
         await fluxer.close();
-        await bifrost.close();
+        await bridgeDb.close();
     });
 
     const job = (apply: boolean) =>
         new RewriteJob({
-            bifrost: new BifrostSource(bifrost),
+            bridge: new BridgeSource(bridgeDb),
             fluxer: fluxerSide(fluxer),
             botUserId: BOT,
             apply,
@@ -369,7 +369,7 @@ describe('history rewrite on Postgres', { skip: !url }, () => {
         );
         assert.deepEqual([state.created, state.last], [bucketOf(D1), D2]);
 
-        const rows = await bifrost.query<{
+        const rows = await bridgeDb.query<{
             fluxerMessageId: string;
             formerFluxerMessageId: string;
             native: boolean;
@@ -396,7 +396,7 @@ describe('history rewrite on Postgres', { skip: !url }, () => {
 
     it("finds each channel's oldest rewritten copy, for the bucket step", async () => {
         await job(true).run();
-        const oldest = await new BifrostSource(bifrost).oldestNative();
+        const oldest = await new BridgeSource(bridgeDb).oldestNative();
         assert.deepEqual([...oldest], [[CHANNEL, D1]]);
     });
 
@@ -409,7 +409,7 @@ describe('history rewrite on Postgres', { skip: !url }, () => {
 
     it('refuses recovery when the new row has an unrelated author', async () => {
         await job(true).run();
-        await bifrost.query(
+        await bridgeDb.query(
             `UPDATE ${TABLES.historyMessages} SET native=false, "fluxerMessageId"="formerFluxerMessageId" WHERE "fluxerTargetId"=$1`,
             { bind: [CHANNEL] }
         );
@@ -427,14 +427,14 @@ describe('history rewrite on Postgres', { skip: !url }, () => {
 
     it('records copies a stopped run already moved', async () => {
         await job(true).run();
-        await bifrost.query(
+        await bridgeDb.query(
             `UPDATE ${TABLES.historyMessages} SET native = false, "fluxerMessageId" = "formerFluxerMessageId" WHERE "fluxerTargetId" = $1`,
             { bind: [CHANNEL] }
         );
         const report = await job(true).run();
         assert.equal(report.recovered, 2);
         const left = await one<{ n: number }>(
-            bifrost,
+            bridgeDb,
             `SELECT count(*)::int AS n FROM ${TABLES.historyMessages} WHERE NOT native AND "fluxerTargetId" = $1`,
             [CHANNEL]
         );

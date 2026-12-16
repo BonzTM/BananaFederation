@@ -34,7 +34,7 @@ export type SerializableWebhookMessageData = {
     avatarURL: string;
     attachments?: WebhookAttachment[];
     embeds?: SerializableEmbed[];
-    fidelity?: CopyFidelity; // Fork: plain JSON (relay-extras/fidelity)
+    fidelity?: CopyFidelity; // plain JSON (relay-extras/fidelity)
 };
 
 export function toSerializable(

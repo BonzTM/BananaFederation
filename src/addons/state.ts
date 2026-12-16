@@ -1,10 +1,10 @@
 import type { AddonDatabaseState } from './db/migrator';
 
 /**
- * The result of the add-on migrations at startup. Upstream's src/index.ts
+ * The result of the add-on migrations at startup. The relay's src/index.ts
  * ignores the return value of initAddonDatabase, so the add-on hooks it
  * calls afterwards (intents, commands, startAddons) read it here: after a
- * failed migration they leave upstream as it is.
+ * failed migration they leave the relay as it is.
  */
 let current: AddonDatabaseState | null = null;
 

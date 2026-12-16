@@ -89,9 +89,9 @@ async function check(db: Sequelize) {
 
 async function main() {
     const [, , op, root] = process.argv;
-    assert.match(root, /^\/tmp\/bifrost-restore\.[a-zA-Z0-9]{8}$/);
+    assert.match(root, /^\/tmp\/bananafederation-restore\.[a-zA-Z0-9]{8}$/);
     assert.ok(op === 'seed' || op === 'check' || op === 'append');
-    const db = new Sequelize('bifrost_test_restore', 'postgres', '', {
+    const db = new Sequelize('bananafederation_test_restore', 'postgres', '', {
         host: join(root, op === 'check' ? 'check' : 'seed'),
         dialect: 'postgres',
         logging: false,

@@ -13,7 +13,10 @@ export function openReviewDatabase(env: NodeJS.ProcessEnv) {
     if (env.BF_DB_DIALECT === 'sqlite') {
         return new Sequelize({
             dialect: 'sqlite',
-            storage: join(required(env, 'BF_CONFIG_PATH'), 'data.sqlite'),
+            storage: join(
+                required(env, 'BF_CONFIG_PATH'),
+                'bananafederation.sqlite'
+            ),
             dialectOptions: { mode: OPEN_READONLY },
             logging: false,
         });

@@ -7,7 +7,7 @@ export const MAX_STICKERS = 3;
 export interface StickerSwap {
     /** Target sticker IDs, at most MAX_STICKERS. */
     readonly ids: readonly string[];
-    /** Upstream's attachment URLs of the stickers sent natively. */
+    /** The relay's attachment URLs of the stickers sent natively. */
     readonly replacedUrls: ReadonlySet<string>;
 }
 
@@ -17,7 +17,7 @@ export const NO_STICKERS: StickerSwap = { ids: [], replacedUrls: new Set() };
  * Picks the source stickers guild-sync synced and that the target server
  * still has. Fluxer fails a webhook send with an unknown sticker
  * (MessageStickerService.ts, CUSTOM_STICKER_NOT_FOUND), so a sticker
- * missing from the target list keeps upstream's image attachment.
+ * missing from the target list keeps the relay's image attachment.
  */
 export function swapStickers(
     stickers: readonly SourceSticker[],

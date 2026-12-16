@@ -116,7 +116,7 @@ export interface ApplyDeps {
     readonly writer: GuildWriter;
     /** Emoji and sticker images, read from the source. */
     readonly assets: AssetSource;
-    /** Bifröst's channel links, or null when the relay is not wired in. */
+    /** BananaFederation's channel links, or null when the relay is not wired in. */
     readonly links: ChannelLinker | null;
     /** First messages of threads and posts, read from the source. */
     readonly threads: ThreadSource | null;
@@ -359,7 +359,7 @@ const CATEGORY_TYPE = 4;
 /** A write that must wait for an earlier one, such as a channel link. */
 export class NotReadyError extends Error {}
 
-/** Bridges a channel pair through Bifröst's relay. */
+/** Bridges a channel pair through BananaFederation's relay. */
 async function linkChannels(state: RunState, op: PlanOp): Promise<null> {
     const { plan } = state.input;
     const { links } = state.deps;

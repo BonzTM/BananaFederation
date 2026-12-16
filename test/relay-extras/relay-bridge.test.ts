@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-    UpstreamBridge,
-    type UpstreamServices,
-} from '../../src/guild-sync/upstreamBridge';
+    RelayBridge,
+    type RelayServices,
+} from '../../src/guild-sync/relayBridge';
 import type { RelayLookupPorts } from '../../src/relay-extras/types';
 
 const MESSAGE_LINK = {
@@ -37,13 +37,13 @@ function bridge(
         linkService,
         discordEntityResolver: { fetchEmojis: async (g: string) => emojis(g) },
         fluxerEntityResolver: { fetchEmojis: async (g: string) => emojis(g) },
-    } as unknown as UpstreamServices;
+    } as unknown as RelayServices;
     // Typed as the port, so the bridge is checked to fit it.
-    const ports: RelayLookupPorts = new UpstreamBridge(services);
+    const ports: RelayLookupPorts = new RelayBridge(services);
     return ports;
 }
 
-describe('UpstreamBridge ReactionPorts', () => {
+describe('RelayBridge ReactionPorts', () => {
     it('finds a bridged message pair by either message ID', async () => {
         const expected = {
             guildLinkId: 'gl',
@@ -83,7 +83,7 @@ describe('UpstreamBridge ReactionPorts', () => {
     });
 });
 
-/** A Discord message with just what upstream's transformer reads. */
+/** A Discord message with just what the relay's transformer reads. */
 function discordMessage(content: string) {
     return {
         content,
@@ -101,13 +101,13 @@ function discordMessage(content: string) {
     };
 }
 
-describe('UpstreamBridge Fluxer copies', () => {
+describe('RelayBridge Fluxer copies', () => {
     function withPrefix(commandPrefix: string) {
         const services = {
             linkService: { getGuildLinkById: async () => null },
             commandPrefix,
-        } as unknown as UpstreamServices;
-        return new UpstreamBridge(services);
+        } as unknown as RelayServices;
+        return new RelayBridge(services);
     }
 
     it('defuses a leading command prefix so Fluxer never runs it', async () => {

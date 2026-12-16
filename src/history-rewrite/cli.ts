@@ -2,12 +2,12 @@
  * The one-time rewrite of history copies (docs/design/history-rewrite.md).
  *
  *   node dist/history-rewrite/cli.js            # dry run: plans, writes nothing
- *   node dist/history-rewrite/cli.js --apply    # writes; bifrost and Fluxer must be stopped
+ *   node dist/history-rewrite/cli.js --apply    # writes; BananaFederation and Fluxer must be stopped
  *   node dist/history-rewrite/cli.js --buckets --apply  # lowers created_bucket again, before a search rebuild
  *   node dist/history-rewrite/cli.js --threads [--apply]  # moves guild-sync threads to their Discord IDs
  *   node dist/history-rewrite/cli.js --thread-files      # prints the file copies the thread move needs, as JSON lines
  *
- * Bifrost's database: BF_DB_HOST, BF_DB_PORT, BF_DB_NAME, BF_DB_USER and
+ * BananaFederation's database: BF_DB_HOST, BF_DB_PORT, BF_DB_NAME, BF_DB_USER and
  * BF_DB_PASS (or BF_DB_PASS_FILE). Fluxer's database: BF_FLUXER_DB_HOST,
  * _PORT, _NAME, _USER and _PASS (or _PASS_FILE), as the owner of fluxer_kv.
  * BF_FLUXER_APP_ID is the Fluxer bot's user ID, for its reactions.
@@ -19,8 +19,8 @@ import { bucketOf, snowflake } from '../fluxer-db/keys';
 import { checkFluxerLayout, parseRewrite } from './preflight';
 import { lowerCreatedBucket } from './channelState';
 import { RewriteJob, type FluxerSide } from './job';
-import { BifrostSource, otherSessions } from './sources';
-import { BifrostThreads, ThreadJob, threadFluxer } from './threadJob';
+import { BridgeSource, otherSessions } from './sources';
+import { BridgeThreads, ThreadJob, threadFluxer } from './threadJob';
 
 const STATEMENT_TIMEOUT_MS = 300_000;
 const KEYS_PER_READ = 5_000;
@@ -102,8 +102,8 @@ function fluxerSide(db: Sequelize): FluxerSide {
  * rebuild never scans below it (docs/design/history-rewrite.md). This sets
  * it back to each channel's oldest rewritten copy.
  */
-async function lowerBuckets(bifrostDb: Sequelize, fluxerDb: Sequelize) {
-    const oldest = await new BifrostSource(bifrostDb).oldestNative();
+async function lowerBuckets(bridgeDb: Sequelize, fluxerDb: Sequelize) {
+    const oldest = await new BridgeSource(bridgeDb).oldestNative();
     const side = fluxerSide(fluxerDb);
     await side.transaction(async (tx) => {
         for (const [channelId, messageId] of oldest) {
@@ -117,13 +117,16 @@ async function lowerBuckets(bifrostDb: Sequelize, fluxerDb: Sequelize) {
 async function threads(apply: boolean, filesOnly: boolean): Promise<void> {
     const botUserId = env('BF_FLUXER_APP_ID');
     snowflake(botUserId);
-    const bifrostDb = connect('BF_DB', 'bifrost-history-rewrite');
-    const fluxerDb = connect('BF_FLUXER_DB', 'bifrost-history-rewrite');
+    const bridgeDb = connect('BF_DB', 'bananafederation-history-rewrite');
+    const fluxerDb = connect(
+        'BF_FLUXER_DB',
+        'bananafederation-history-rewrite'
+    );
     try {
         await checkFluxerLayout(fluxerDb);
-        if (apply) await requireStopped(bifrostDb, fluxerDb);
+        if (apply) await requireStopped(bridgeDb, fluxerDb);
         const job = new ThreadJob({
-            bifrost: new BifrostThreads(bifrostDb),
+            bridge: new BridgeThreads(bridgeDb),
             fluxer: threadFluxer(fluxerDb, (t) => ({
                 rows: <T extends object>(
                     sql: string,
@@ -167,21 +170,21 @@ async function threads(apply: boolean, filesOnly: boolean): Promise<void> {
         );
         if (apply) console.error(`OLD_THREAD_IDS ${oldThreadIds.join(',')}`);
     } finally {
-        await Promise.all([bifrostDb.close(), fluxerDb.close()]);
+        await Promise.all([bridgeDb.close(), fluxerDb.close()]);
     }
 }
 
 async function requireStopped(
-    bifrostDb: Sequelize,
+    bridgeDb: Sequelize,
     fluxerDb: Sequelize
 ): Promise<void> {
     const busy = [
-        ...(await otherSessions(bifrostDb)).map((a) => `bifrost:${a}`),
+        ...(await otherSessions(bridgeDb)).map((a) => `bananafederation:${a}`),
         ...(await otherSessions(fluxerDb)).map((a) => `fluxer:${a}`),
     ];
     if (busy.length > 0) {
         throw new Error(
-            `Stop bifrost and Fluxer first. Open sessions: ${busy.join(', ')}`
+            `Stop BananaFederation and Fluxer first. Open sessions: ${busy.join(', ')}`
         );
     }
 }
@@ -192,19 +195,22 @@ async function main(): Promise<void> {
         await threads(apply, mode === '--thread-files');
         return;
     }
-    const bifrostDb = connect('BF_DB', 'bifrost-history-rewrite');
-    const fluxerDb = connect('BF_FLUXER_DB', 'bifrost-history-rewrite');
+    const bridgeDb = connect('BF_DB', 'bananafederation-history-rewrite');
+    const fluxerDb = connect(
+        'BF_FLUXER_DB',
+        'bananafederation-history-rewrite'
+    );
     try {
         await checkFluxerLayout(fluxerDb);
-        if (apply) await requireStopped(bifrostDb, fluxerDb);
+        if (apply) await requireStopped(bridgeDb, fluxerDb);
         if (mode === '--buckets') {
-            await lowerBuckets(bifrostDb, fluxerDb);
+            await lowerBuckets(bridgeDb, fluxerDb);
             return;
         }
         const botUserId = env('BF_FLUXER_APP_ID');
         snowflake(botUserId);
         const job = new RewriteJob({
-            bifrost: new BifrostSource(bifrostDb),
+            bridge: new BridgeSource(bridgeDb),
             fluxer: fluxerSide(fluxerDb),
             botUserId,
             apply,
@@ -220,7 +226,7 @@ async function main(): Promise<void> {
             )
         );
     } finally {
-        await Promise.all([bifrostDb.close(), fluxerDb.close()]);
+        await Promise.all([bridgeDb.close(), fluxerDb.close()]);
     }
 }
 

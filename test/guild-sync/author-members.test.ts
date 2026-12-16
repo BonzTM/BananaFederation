@@ -6,9 +6,9 @@ import {
     MAX_ABSENT_AUTHORS,
 } from '../../src/guild-sync/authorMembers';
 import {
-    UpstreamBridge,
-    type UpstreamServices,
-} from '../../src/guild-sync/upstreamBridge';
+    RelayBridge,
+    type RelayServices,
+} from '../../src/guild-sync/relayBridge';
 import { installFidelity } from '../../src/relay-extras/fidelity';
 import { FidelityService } from '../../src/relay-extras/fidelity/service';
 import {
@@ -142,12 +142,12 @@ describe('history payload author', () => {
         linkService: { getGuildLinkById: async () => LINK },
         fluxerEntityResolver: { fetchEmojis: async () => [] },
         commandPrefix: '!',
-    } as unknown as UpstreamServices;
+    } as unknown as RelayServices;
 
     it('uses the server nickname of an author who was not cached', async () => {
         installFidelity(new FidelityService(new FakePorts()));
         const { message, fetched } = uncachedAuthor();
-        const payload = await new UpstreamBridge(services).payload(
+        const payload = await new RelayBridge(services).payload(
             message,
             LINK.id
         );

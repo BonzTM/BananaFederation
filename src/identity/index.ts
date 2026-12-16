@@ -63,7 +63,7 @@ export interface IdentityDeps {
     /** Opens a closed Fluxer thread for a member's edit of a copy in it. */
     readonly editorThreads?: EditorThreads;
     readonly sendNotice: SendNotice;
-    /** Upstream's command prefix. Identity ignores DMs that start with it. */
+    /** The relay's command prefix. Identity ignores DMs that start with it. */
     readonly commandPrefix: string;
     /** Told about every new link (FlowDeps.accountLinked). */
     readonly onAccountLinked?: (pair: AccountPair) => Promise<void>;

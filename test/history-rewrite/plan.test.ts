@@ -132,7 +132,7 @@ describe('planCopy', () => {
         );
     });
 
-    it('refuses rows that are not exactly the copy bifrost posted', () => {
+    it('refuses rows that are not exactly the copy BananaFederation posted', () => {
         const original = originalFrom(raw);
         const reasons = [
             planCopy(copy, oldRow({ webhook_id: big('5') }), original, context),

@@ -1,12 +1,14 @@
 {
-    "name": "bifrost",
-    "version": "1.7.6",
-    "description": "",
-    "main": "index.ts",
+    "name": "bananafederation",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Self-hosted Discord and Fluxer bridge for community chat, history and synchronization.",
+    "main": "dist/index.js",
     "scripts": {
+        "verify": "pnpm run format:check && pnpm run lint && pnpm run typecheck:test && pnpm test && pnpm --dir dashboard lint && pnpm audit && pnpm run build && pnpm --dir dashboard build && node .github/scripts/check-brand.mjs",
         "build": "tsc",
         "start": "tsc && node dist/index.js",
-        "lint": "eslint src test",
+        "lint": "eslint src test --max-warnings 0",
         "lint:fix": "eslint src test --fix",
         "format": "prettier --write src test",
         "format:check": "prettier --check src test",
@@ -14,9 +16,8 @@
         "test": "node --import tsx --test test/addons/*.test.ts test/guild-sync/*.test.ts test/history/*.test.ts test/identity/*.test.ts test/relay-extras/*.test.ts test/archive/*.test.ts test/fluxer-db/*.test.ts test/name-sync/*.test.ts test/history-rewrite/*.test.ts",
         "test:integration": "node --import tsx --test test/integration/*.test.ts"
     },
-    "keywords": [],
-    "author": "",
-    "license": "ISC",
+    "repository": "github:BonzTM/BananaFederation",
+    "license": "GPL-3.0-only",
     "packageManager": "pnpm@10.27.0",
     "engines": { "node": "24.x" },
     "dependencies": {

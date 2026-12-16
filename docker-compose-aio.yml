@@ -1,50 +1,49 @@
+# Fresh installations only. Keep all secret files outside the checkout.
+name: bananafederation-aio
 services:
-    bifrost:
-        image: ghcr.io/bonztm/bifrost:latest
-        container_name: bifrost
-        restart: unless-stopped
-        depends_on:
-            postgres:
-                condition: service_healthy
-        #ports:
-        #    - '9092:9092'
-        env_file:
-            - .env
-        # BF_DB_* names are what src/utils/env.ts reads. These override the
-        # same keys in .env, so this stack always runs on the Postgres below.
-        environment:
-            BF_DB_DIALECT: postgres
-            BF_DB_HOST: postgres
-            BF_DB_PORT: 5432
-            BF_DB_NAME: bifrost
-            BF_DB_USER: bifrost_user
-            BF_DB_PASS: ${POSTGRES_PASSWORD}
-        volumes:
-            - ./config:/config
-        networks:
-            - bifrost_network
+  bananafederation:
+    extends:
+      file: docker-compose.yml
+      service: bananafederation
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      BF_DB_HOST: postgres
+      BF_DB_PORT: "5432"
+      BF_DB_NAME: bananafederation
+      BF_DB_USER: bananafederation_user
+      BF_DB_PASS_FILE: /run/secrets/bridge_password
+    secrets: [bridge_password]
+    networks: [default, database]
 
-    postgres:
-        image: postgres:16
-        container_name: bifrost_postgres
-        restart: unless-stopped
-        environment:
-            POSTGRES_DB: bifrost
-            POSTGRES_USER: bifrost_user
-            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-        volumes:
-            - postgres_data:/var/lib/postgresql/data
-        healthcheck:
-            test: ['CMD-SHELL', 'pg_isready -U bifrost_user -d bifrost']
-            interval: 10s
-            timeout: 5s
-            retries: 5
-        networks:
-            - bifrost_network
-
-volumes:
-    postgres_data:
+  postgres:
+    image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: bananafederation
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin_password
+    secrets: [admin_password, bridge_password]
+    volumes:
+      - bananafederation_postgres:/var/lib/postgresql/data
+      - ./deploy/init-postgres.sql:/docker-entrypoint-initdb.d/01-bridge.sql:ro
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bananafederation_user", "-d", "bananafederation"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
 networks:
-    bifrost_network:
-        driver: bridge
+  database:
+    internal: true
+
+volumes:
+  bananafederation_config:
+  bananafederation_postgres:
+
+secrets:
+  bridge_password:
+    file: ${BF_BRIDGE_PASSWORD_PATH:?Set BF_BRIDGE_PASSWORD_PATH before running Compose}
+  admin_password:
+    file: ${BF_ADMIN_PASSWORD_PATH:?Set BF_ADMIN_PASSWORD_PATH before running Compose}

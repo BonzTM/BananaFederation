@@ -2,7 +2,7 @@
  * Table names and allowed column values for the add-on tables.
  *
  * Every table carries the `addon_` prefix so it can never collide with a
- * table upstream Bifröst adds later. The value lists here are also enforced
+ * table the base relay adds later. The value lists here are also enforced
  * by CHECK constraints in the migrations.
  */
 
@@ -35,7 +35,7 @@ export const TABLES = {
     nameSync: 'addon_name_sync',
 } as const;
 
-/** Umzug's record of applied add-on migrations, apart from upstream's. */
+/** Umzug's record of applied add-on migrations, apart from the relay's. */
 export const MIGRATIONS_TABLE = 'addon_migrations';
 export const MIGRATIONS_MODEL = 'AddonMigrationMeta';
 

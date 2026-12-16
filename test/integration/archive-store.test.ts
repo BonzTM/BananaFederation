@@ -17,7 +17,7 @@ import { attachment, rawMessage } from '../archive/fakes';
 
 /** The archive tables (migration 00015) and their queries, on Postgres. */
 const url = process.env.BF_TEST_POSTGRES_URL;
-const DATABASE = 'bifrost_test_archive';
+const DATABASE = 'bananafederation_test_archive';
 const NOW = new Date('2026-11-26T12:00:00Z');
 const SHA_A = 'a'.repeat(64);
 const SHA_B = 'b'.repeat(64);

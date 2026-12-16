@@ -2,10 +2,10 @@
 # Only synthetic data. No existing database, volume, credentials or network.
 set -euo pipefail
 umask 077
-root=$(mktemp -d /tmp/bifrost-restore.XXXXXXXX)
-db=bifrost_test_restore
+root=$(mktemp -d /tmp/bananafederation-restore.XXXXXXXX)
+db=bananafederation_test_restore
 container=''
-image=postgres:16.16-alpine
+image=postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
 
 cleanup_fixture() {
     if [[ -n $container ]]; then timeout 20 docker stop "$container" >/dev/null; fi

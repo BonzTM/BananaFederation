@@ -244,7 +244,7 @@ describe('catch-up and live messages', () => {
         const sent: string[] = [];
         t.discord.onRelay = async (m) => {
             sent.push(`catch-up ${m.id}`);
-            // The relay records a message link, as upstream's does.
+            // The relay records a message link, as the relay's does.
             t.bridgedIds.add(`discord:${m.id}`);
             if (m.id !== ids[0]) return;
             // ids[1] arrives live while catch-up still holds the channel.

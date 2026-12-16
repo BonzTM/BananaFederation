@@ -1,9 +1,9 @@
 import { after, before, describe } from 'node:test';
 import { Sequelize } from 'sequelize';
-import { prepareUpstream, upstreamCases } from './catch-up-store-cases';
+import { prepareRelay, relayCases } from './catch-up-store-cases';
 
 /**
- * Upstream's default database is SQLite (src/db/sequelize.ts), so the
+ * The relay's default database is SQLite (src/db/sequelize.ts), so the
  * catch-up queries over its tables must run there too: an in-memory one.
  */
 describe('SqlCatchUpStore on SQLite', () => {
@@ -15,10 +15,10 @@ describe('SqlCatchUpStore on SQLite', () => {
             storage: ':memory:',
             logging: false,
         });
-        await prepareUpstream(db);
+        await prepareRelay(db);
     });
 
     after(() => db.close());
 
-    upstreamCases(() => db);
+    relayCases(() => db);
 });

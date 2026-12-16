@@ -17,7 +17,7 @@ import { createAdminRouter } from './routes/admin';
 
 const DASHBOARD_DIST = path.join(__dirname, '..', '..', 'dashboard', 'dist');
 
-export function createWebApp({
+export async function createWebApp({
     linkService,
     webhookService,
     discordClient,
@@ -35,13 +35,13 @@ export function createWebApp({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     fluxerStatsService: StatsService<any>;
     dbStatsService: DbStatsService;
-}): express.Express {
+}): Promise<express.Express> {
     const app = express();
     app.set('trust proxy', WEB_TRUST_PROXY);
     app.disable('x-powered-by');
 
     app.use(express.json());
-    app.use(createSessionMiddleware());
+    app.use(await createSessionMiddleware());
 
     app.use('/api/auth', authRouter);
     app.use('/api', invitesRouter);
@@ -92,7 +92,7 @@ export function createWebApp({
     } else {
         app.get('/', (_req, res) => {
             res.send(
-                'Bifröst dashboard API is running. Run the dashboard dev server (pnpm --dir dashboard dev) for the UI.'
+                'BananaFederation dashboard API is running. Run the dashboard dev server (pnpm --dir dashboard dev) for the UI.'
             );
         });
     }

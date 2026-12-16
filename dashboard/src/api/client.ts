@@ -44,10 +44,11 @@ export function useLogout() {
     });
 }
 
-export function useGuilds() {
+export function useGuilds(enabled: boolean) {
     return useQuery({
         queryKey: ['guilds'],
         queryFn: () => apiFetch<GuildsResponse>('/guilds'),
+        enabled,
     });
 }
 

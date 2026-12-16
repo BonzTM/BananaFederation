@@ -39,7 +39,7 @@ export interface Resolution {
     readonly stickers: StickerSwap;
 }
 
-/** Upstream's behaviour: flat mentions, upstream's payload unchanged. */
+/** The relay's behaviour: flat mentions, the relay's payload unchanged. */
 export const NO_FIDELITY: FidelityView = {
     mention: () => null,
     emojis: (content) => content,
@@ -137,7 +137,7 @@ export function createView(resolution: Resolution): FidelityView {
 }
 
 /**
- * Upstream's formatting with explicit pings, for a copy fidelity could
+ * The relay's formatting with explicit pings, for a copy fidelity could
  * not resolve. Without them a Fluxer webhook parses every `@everyone`
  * and `@here` in the text (MessageMentionService.extractMentions defaults
  * canMentionEveryone to true), so a Discord member who may not mention

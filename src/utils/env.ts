@@ -1,6 +1,6 @@
 import dotenv from 'dotenv';
 import fs from 'fs';
-import { execSync } from 'child_process';
+import { buildMetadata } from './buildMetadata';
 
 dotenv.config({ quiet: true });
 
@@ -47,7 +47,8 @@ if (!process.env.BF_DISCORD_TOKEN) {
 
 export const isProduction = process.env.NODE_ENV === 'production';
 
-export const CONFIG_PATH = process.env.BF_CONFIG_PATH || './config';
+export const CONFIG_PATH =
+    process.env.BF_CONFIG_PATH || './config/bananafederation';
 export const COMMAND_PREFIX = process.env.BF_COMMAND_PREFIX || '!b ';
 
 export const FLUXER_TOKEN = process.env.BF_FLUXER_TOKEN || '';
@@ -60,8 +61,8 @@ export const DISCORD_HEALTH_URL = process.env.BF_DISCORD_HEALTH_URL || null;
 export const FLUXER_HEALTH_URL = process.env.BF_FLUXER_HEALTH_URL || null;
 
 export const DB_DIALECT = process.env.BF_DB_DIALECT || 'sqlite';
-export const DB_NAME = process.env.BF_DB_NAME || 'bifrost';
-export const DB_USER = process.env.BF_DB_USER || 'root';
+export const DB_NAME = process.env.BF_DB_NAME || 'bananafederation';
+export const DB_USER = process.env.BF_DB_USER || 'bananafederation_user';
 export const DB_PASS = process.env.BF_DB_PASS || '';
 export const DB_HOST = process.env.BF_DB_HOST || 'localhost';
 export const DB_PORT = process.env.BF_DB_PORT
@@ -127,23 +128,6 @@ export const FLUXER_INVITE_URL =
     getSuffixedFluxerUrl(FLUXER_BASE_URL, 'invite') ||
     null;
 
-function tryExec(cmd: string): string | null {
-    try {
-        const result = execSync(cmd, { stdio: ['ignore', 'pipe', 'ignore'] })
-            .toString()
-            .trim();
-        return result || null;
-    } catch (err) {
-        console.warn(`[env] exec failed: "${cmd}" — ${err}`);
-        return null;
-    }
-}
-
-function parseRepoUrl(raw: string): string {
-    // Convert SSH git@github.com:owner/repo.git → https://github.com/owner/repo
-    return raw.replace(/^git@([^:]+):/, 'https://$1/').replace(/\.git$/, '');
-}
-
 export const ENABLE_WEB_DASHBOARD = parseBool(
     process.env.BF_ENABLE_WEB_DASHBOARD
 );
@@ -170,11 +154,7 @@ export const WEB_TRUST_PROXY = parseTrustProxy(process.env.BF_WEB_TRUST_PROXY);
 export const DISCORD_CLIENT_SECRET = process.env.BF_DISCORD_CLIENT_SECRET || '';
 export const FLUXER_CLIENT_SECRET = process.env.BF_FLUXER_CLIENT_SECRET || '';
 
-export const GIT_COMMIT =
-    process.env.GIT_COMMIT || tryExec('git rev-parse HEAD');
-export const REPO_URL =
-    process.env.REPO_URL ||
-    (() => {
-        const r = tryExec('git remote get-url origin');
-        return r ? parseRepoUrl(r) : null;
-    })();
+export const { commit: GIT_COMMIT, repository: REPO_URL } = buildMetadata(
+    process.env.GIT_COMMIT,
+    process.env.REPO_URL
+);

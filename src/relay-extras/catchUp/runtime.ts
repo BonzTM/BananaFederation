@@ -12,12 +12,12 @@ import type { CatchUpLink } from './runner';
 import { SqlCatchUpStore } from './store';
 
 /**
- * The catch-up entry point for upstream's src/index.ts. It loads
- * upstream's env, database and logger, so it stays apart from './index',
- * which tests load without Bifröst's environment.
+ * The catch-up entry point for the relay's src/index.ts. It loads
+ * the relay's env, database and logger, so it stays apart from './index',
+ * which tests load without BananaFederation's environment.
  */
 
-/** Upstream lookups catch-up reads. */
+/** Relay lookups catch-up reads. */
 type CatchUpLinkService = Pick<
     LinkService,
     | 'getAllGuildLinks'
@@ -46,7 +46,7 @@ export async function allChannelLinks(
     return links;
 }
 
-/** True when upstream recorded a message link for the message. */
+/** True when the relay recorded a message link for the message. */
 export function bridgedCheck(linkService: CatchUpLinkService) {
     return async (side: Side, messageId: string): Promise<boolean> => {
         const link =
@@ -61,7 +61,7 @@ export function bridgedCheck(linkService: CatchUpLinkService) {
  * Validate before starting clients. Serialize live and scheduled work
  * for each source channel throughout the process lifetime.
  */
-export function forkCatchUp(
+export function configureCatchUp(
     linkService: CatchUpLinkService,
     metrics: MetricsService
 ): RelayCatchUp {

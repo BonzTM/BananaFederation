@@ -1,12 +1,12 @@
 name: Feature Request
-description: Suggest an idea or enhancement for Bifröst
+description: Suggest an idea or enhancement for BananaFederation
 title: '[FEATURE] '
 labels: [enhancement]
 body:
   - type: checkboxes
     attributes:
       label: Is there an existing feature request for this?
-      description: Please [search here](https://github.com/KartoffelChipss/bifrost/issues?q=is%3Aissue) to see if someone else has already suggested this.
+      description: Please [search here](https://github.com/BonzTM/BananaFederation/issues?q=is%3Aissue) to see if someone else has already suggested this.
       options:
         - label: I have searched the existing issues before opening this feature request.
           required: true
@@ -16,7 +16,7 @@ body:
     attributes:
       label: Description
       description: A clear and concise description of the feature you'd like to see.
-      placeholder: I would like Bifröst to...
+      placeholder: I would like BananaFederation to...
     validations:
       required: true
 

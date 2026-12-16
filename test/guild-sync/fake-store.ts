@@ -696,7 +696,7 @@ export function recordingNotices() {
     return { board, posted };
 }
 
-/** Channel links held in memory, as upstream's link service would. */
+/** Channel links held in memory, as the relay's link service would. */
 export class FakeLinker implements ChannelLinker {
     links: LinkedChannel[] = [];
     readonly unlinked: string[] = [];

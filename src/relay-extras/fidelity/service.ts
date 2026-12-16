@@ -29,7 +29,7 @@ const ALL = 'all';
 
 /**
  * Looks up the ID maps for one source message, so the transformer can
- * build a faithful copy. Any failure falls back to upstream's formatting:
+ * build a faithful copy. Any failure falls back to the relay's formatting:
  * a copy with flat mentions beats no copy.
  */
 export class FidelityService {
@@ -149,7 +149,7 @@ export class FidelityService {
 
     /**
      * Target IDs of the message's own channel and the channels it
-     * mentions: guild-sync's object map first, then upstream's channel
+     * mentions: guild-sync's object map first, then the relay's channel
      * links of the same guild link.
      */
     private async channelMap(

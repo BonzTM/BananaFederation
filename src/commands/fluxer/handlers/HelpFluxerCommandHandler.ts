@@ -18,7 +18,7 @@ export default class HelpFluxerCommandHandler extends FluxerCommandHandler {
         await message.reply({
             embeds: [
                 new EmbedBuilder()
-                    .setTitle('Bifröst Help')
+                    .setTitle('BananaFederation Help')
                     .setDescription(getHelpMessage('fluxer'))
                     .setColor(EmbedColors.Info)
                     .setFooter(this.footer(message))

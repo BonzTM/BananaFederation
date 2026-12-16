@@ -1,3 +1,4 @@
+import { relayWebhookName } from '../../../utils/relayWebhookName';
 import {
     Client,
     EmbedBuilder,
@@ -133,12 +134,15 @@ export default class LinkFluxerCommandHandler extends FluxerCommandHandler {
                     const discordWebhook =
                         await this.webhookService.createDiscordWebhook(
                             pending.discordChannelId,
-                            `Fluxer Bridge Webhook for channel ${pending.discordChannelId}`
+                            relayWebhookName(
+                                'discord',
+                                pending.discordChannelId
+                            )
                         );
                     const fluxerWebhook =
                         await this.webhookService.createFluxerWebhook(
                             pending.fluxerChannelId,
-                            `Discord Bridge Webhook for channel ${pending.fluxerChannelId}`
+                            relayWebhookName('fluxer', pending.fluxerChannelId)
                         );
                     await this.linkService.createChannelLink({
                         guildLinkId: pending.guildLinkId,

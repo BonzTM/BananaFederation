@@ -238,7 +238,7 @@ describe('parseAddonConfig database dialect', () => {
         assert.equal(result.ok, true);
     });
 
-    it('refuses values upstream would not read as Postgres', () => {
+    it('refuses values the relay would not read as Postgres', () => {
         for (const value of ['Postgres', ' postgres', 'postgresql']) {
             const result = parseAddonConfig({
                 BF_ADDONS_ENABLED: 'true',
@@ -394,7 +394,7 @@ describe('name sync settings', () => {
             host: 'fluxer-postgres-1',
             port: 5432,
             database: 'fluxer',
-            user: 'bifrost_bridge',
+            user: 'bananafederation_bridge',
             password: 'secret',
         });
     });

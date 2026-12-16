@@ -65,7 +65,7 @@ export default class FluxerToDiscordMessageRelay extends MessageRelay<Message> {
                         message.author.discriminator,
                     'fluxer'
                 ),
-                username: message.client.user?.username || 'Bifröst',
+                username: message.client.user?.username || 'BananaFederation',
                 avatarURL: message.client.user?.avatarURL() || '',
             };
         } else {

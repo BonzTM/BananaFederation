@@ -10,7 +10,7 @@ import { createRecordingLogger } from '../addons/fakes';
 
 /** Mention tables (migration 00013) and their queries, on real Postgres. */
 const url = process.env.BF_TEST_POSTGRES_URL;
-const DATABASE = 'bifrost_test_history_mentions';
+const DATABASE = 'bananafederation_test_history_mentions';
 const LINKED_AT = new Date('2026-11-25T11:00:00Z');
 const NOW = new Date('2026-11-25T12:00:00Z');
 

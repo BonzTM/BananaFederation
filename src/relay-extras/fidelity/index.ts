@@ -9,11 +9,11 @@ import type { FidelityView, SourceFacts } from './types';
 import { NO_FIDELITY, NO_PINGS, plainView } from './view';
 
 /**
- * The hooks upstream's message transformers call. Upstream builds its
- * transformers in src/discord.ts, src/fluxer.ts and upstreamBridge.ts
+ * The hooks the relay's message transformers call. The relay builds its
+ * transformers in src/discord.ts, src/fluxer.ts and relayBridge.ts
  * without a way to pass dependencies, so the service is installed here
  * when the relay extras start and removed when they stop. Without it, or
- * when a lookup fails, every hook returns upstream's formatting with
+ * when a lookup fails, every hook returns the relay's formatting with
  * explicit pings (view.ts plainView).
  */
 
@@ -25,7 +25,7 @@ let installed: FidelityService | null = null;
 const NO_NATIVE_REPLY = Symbol('fidelity: no native reply');
 
 /**
- * A view of a message whose copy keeps upstream's reply quote. History
+ * A view of a message whose copy keeps the relay's reply quote. History
  * copies use it: their webhook replaces allowed_mentions with
  * `{ parse: [] }` (src/history/quietWebhook.ts), which leaves Fluxer's
  * `replied_user` on, so a native reply could ping.
@@ -62,7 +62,7 @@ async function viewFor<M extends object>(
  * Fidelity for a Discord message copied to Fluxer. Without it, the copy
  * may still ping everyone when the Discord message did: Discord sets
  * `mention_everyone` only when the author may mention everyone. Like the
- * thread relay (upstreamBridge.toFluxerPayload), nothing else pings.
+ * thread relay (relayBridge.toFluxerPayload), nothing else pings.
  */
 export async function discordFidelity(
     message: DiscordSource
@@ -74,7 +74,7 @@ export async function discordFidelity(
 }
 
 /**
- * Fidelity for a Fluxer message copied to Discord. Without it, upstream
+ * Fidelity for a Fluxer message copied to Discord. Without it, the relay
  * breaks every `@` in the text, and the copy pings no one.
  */
 export async function fluxerFidelity(

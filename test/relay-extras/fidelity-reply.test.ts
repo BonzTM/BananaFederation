@@ -3,9 +3,9 @@ import { afterEach, describe, it } from 'node:test';
 import type { Webhook as FluxerWebhook } from '@fluxerjs/core';
 import { MessageType } from 'discord.js';
 import {
-    UpstreamBridge,
-    type UpstreamServices,
-} from '../../src/guild-sync/upstreamBridge';
+    RelayBridge,
+    type RelayServices,
+} from '../../src/guild-sync/relayBridge';
 import { installFidelity } from '../../src/relay-extras/fidelity';
 import { replyTarget } from '../../src/relay-extras/fidelity/reply';
 import { FidelityService } from '../../src/relay-extras/fidelity/service';
@@ -147,8 +147,8 @@ describe('history copies keep the quote', () => {
             linkService: { getGuildLinkById: async () => LINK },
             fluxerEntityResolver: { fetchEmojis: async () => [] },
             commandPrefix: '!',
-        } as unknown as UpstreamServices;
-        const payload = await new UpstreamBridge(services).payload(
+        } as unknown as RelayServices;
+        const payload = await new RelayBridge(services).payload(
             reply(true),
             LINK.id
         );

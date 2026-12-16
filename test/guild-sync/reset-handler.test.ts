@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS, FakeStore } from './fake-store';
 import { mapRow } from './fixtures';
 import { LINK } from './harness';
 
-// Upstream's command base class loads src/utils/env.ts, which exits the
+// The relay's command base class loads src/utils/env.ts, which exits the
 // process without tokens. Dummy values let the module load in a test.
 process.env.BF_FLUXER_TOKEN ||= 'test-token';
 process.env.BF_DISCORD_TOKEN ||= 'test-token';

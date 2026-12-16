@@ -15,7 +15,7 @@ import { lastActivityId, THREAD_ONLY_TYPES } from './snapshot';
  * - Both moved to different values: the source wins, with a finding.
  * - Both moved to the same value: the base records it, with no write.
  *
- * The base records what bifröst wrote, so its own writes are never taken
+ * The base records what BananaFederation wrote, so its own writes are never taken
  * for a person's edit on either side. `sync enforce on` does not revert
  * thread settings: a destination edit is written back instead.
  * See docs/design/two-way-thread-settings.md.

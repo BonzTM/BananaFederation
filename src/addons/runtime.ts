@@ -4,22 +4,22 @@ import { recoveryCounts } from './db/health';
 import { addonDatabaseState } from './state';
 import type { AddonsHandle } from './index';
 import sequelize from '../db/sequelize';
-import { UpstreamBridge } from '../guild-sync/upstreamBridge';
+import { RelayBridge } from '../guild-sync/relayBridge';
 import { COMMAND_PREFIX, DISCORD_OWNER_ID } from '../utils/env';
 import logger from '../utils/logging/logger';
-import { createForkBootstrap, type ForkBootstrap } from './bootstrap';
+import { createAddonBootstrap, type AddonBootstrap } from './bootstrap';
 import { addonDiscordCommands } from './commands';
 import { addonFactories, initAddonDatabase, startAddons } from './index';
 
 /**
- * The fork's entry point for upstream's src/index.ts. It loads upstream's
+ * The add-on entry point for src/index.ts. It loads the relay's
  * env, database, logger and command classes, so it stays apart from
- * './index', which tests load without Bifröst's environment.
+ * './index', which tests load without BananaFederation's environment.
  *
  * Reads the add-on settings and throws on a bad one. Call it first.
  */
-export function forkInit(): ForkBootstrap {
-    return createForkBootstrap({
+export function configureAddons(): AddonBootstrap {
+    return createAddonBootstrap({
         env: process.env,
         sequelize,
         logger,
@@ -29,7 +29,7 @@ export function forkInit(): ForkBootstrap {
             initAddonDatabase,
             addonDiscordCommands,
             createBridge: (services) =>
-                new UpstreamBridge({
+                new RelayBridge({
                     ...services,
                     warn: (detail) => logger.warn(detail),
                 }),

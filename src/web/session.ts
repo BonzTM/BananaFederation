@@ -29,7 +29,7 @@ declare module 'express-session' {
 
 const SequelizeStore = SequelizeSessionInit(session.Store);
 
-export function createSessionMiddleware(): RequestHandler {
+export async function createSessionMiddleware(): Promise<RequestHandler> {
     if (!SESSION_SECRET) {
         throw new Error(
             'BF_SESSION_SECRET is not set — required to run the web dashboard.'
@@ -37,14 +37,14 @@ export function createSessionMiddleware(): RequestHandler {
     }
 
     const store = new SequelizeStore({ db: sequelize, tableName: 'Sessions' });
-    store.sync();
+    await store.sync();
 
     return session({
         secret: SESSION_SECRET,
         store,
         resave: false,
         saveUninitialized: false,
-        name: 'bifrost.sid',
+        name: 'bananafederation.sid',
         cookie: {
             httpOnly: true,
             secure: 'auto',

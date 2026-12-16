@@ -45,14 +45,14 @@ import StatsFluxerCommandHandler from './commands/fluxer/handlers/StatsFluxerCom
 import DiscordStatsService from './services/statsService/DiscordStatsService';
 import FluxerStatsService from './services/statsService/FluxerStatsService';
 import { DbStatsService } from './services/DbStatsService';
-// Fork: the relay's channel check (src/relay-extras/channels.ts).
+// the relay's channel check (src/relay-extras/channels.ts).
 import { isRelayedFluxerChannel } from './relay-extras/channels';
-// Fork: tells real edits from pin and preview updates.
+// tells real edits from pin and preview updates.
 import { isContentEdit } from './relay-extras/edits';
-// Fork hook: relay catch-up (src/relay-extras/catchUp).
+// relay catch-up (src/relay-extras/catchUp).
 import { orderedChange, type CatchUpHooks } from './relay-extras/catchUp/gate';
 
-/** Fork: the Fluxer REST request limit, long enough for a 50 MiB upload. */
+/** the Fluxer REST request limit, long enough for a 50 MiB upload. */
 const FLUXER_REST_TIMEOUT_MS = 120_000;
 
 const startFluxerClient = async ({
@@ -66,7 +66,7 @@ const startFluxerClient = async ({
     discordStatsService,
     fluxerStatsService,
     dbStatsService,
-    // Fork hook: relay catch-up (src/relay-extras/catchUp).
+    // relay catch-up (src/relay-extras/catchUp).
     catchUp,
 }: {
     linkService: LinkService;
@@ -83,7 +83,7 @@ const startFluxerClient = async ({
 }): Promise<Client> => {
     const clientOptions: ClientOptions = {
         intents: 0,
-        // Fork: the library's 15 s request limit aborts uploads of large
+        // the library's 15 s request limit aborts uploads of large
         // attachments, which Fluxer accepts up to 50 MiB (fluxerFiles.ts).
         rest: { timeout: FLUXER_REST_TIMEOUT_MS },
         waitForGuilds: true,
@@ -125,7 +125,7 @@ const startFluxerClient = async ({
         queueService,
         discordEntityResolver,
     });
-    // Fork: catch-up relays through this same relay; live copies wait
+    // catch-up relays through this same relay; live copies wait
     // behind a running catch-up of their channel (src/relay-extras/catchUp).
     // A restarted client binds its new relay in place of the old one.
     const relayLive = catchUp
@@ -243,7 +243,7 @@ const startFluxerClient = async ({
                     ? await updatedMessage.fetch()
                     : updatedMessage;
                 if (newMessage.webhookId) return;
-                // Fork: a pin or link preview is not an edit; relaying it marks the
+                // a pin or link preview is not an edit; relaying it marks the
                 // copy "(edited)" (src/relay-extras/edits.ts).
                 if (!isContentEdit(_oldMessage, newMessage, receivedAt)) return;
 
@@ -333,7 +333,7 @@ const startFluxerClient = async ({
 
         if (
             message.guildId &&
-            // Fork: voice-channel chat relays too. VoiceChannel is not a
+            // voice-channel chat relays too. VoiceChannel is not a
             // TextChannel (AnnouncementChannel is); threads are neither.
             isRelayedFluxerChannel(message.channel) &&
             !isCommandString(message.content, COMMAND_PREFIX)

@@ -1,29 +1,10 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<svg width="100%" height="100%" viewBox="0 0 500 500" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;">
-    <g id="Logo-NoBG" serif:id="Logo NoBG" transform="matrix(0.880282,0,0,0.880282,254.401408,34.330986)">
-        <rect x="-289" y="-39" width="568" height="568" style="fill:none;"/>
-        <g id="Rainbow" transform="matrix(1,0,0,1,-0,83.096786)">
-            <clipPath id="_clip1">
-                <path d="M-118.728,272.264L-289,272.264L-289,-39L279,-39L279,272.264L108.728,272.264C110.653,263.863 111.67,255.117 111.67,246.136C111.67,181.744 59.392,129.466 -5,129.466C-69.392,129.466 -121.67,181.744 -121.67,246.136C-121.67,255.117 -120.653,263.863 -118.728,272.264Z"/>
-            </clipPath>
-            <g clip-path="url(#_clip1)">
-                <g transform="matrix(1.482298,0,0,1.482298,-518.61623,-230.076484)">
-                    <circle cx="346.5" cy="320.5" r="160.5" style="fill:rgb(255,90,95);"/>
-                </g>
-                <g transform="matrix(1.332345,0,0,1.332345,-466.657391,-182.016432)">
-                    <circle cx="346.5" cy="320.5" r="160.5" style="fill:rgb(255,209,102);"/>
-                </g>
-                <g transform="matrix(1.178237,0,0,1.178237,-413.259056,-132.624899)">
-                    <circle cx="346.5" cy="320.5" r="160.5" style="fill:rgb(6,214,160);"/>
-                </g>
-                <g transform="matrix(1.033004,0,0,1.033004,-362.935734,-86.077642)">
-                    <circle cx="346.5" cy="320.5" r="160.5" style="fill:rgb(58,134,255);"/>
-                </g>
-                <g transform="matrix(0.882632,0,0,0.882632,-310.831971,-37.883541)">
-                    <circle cx="346.5" cy="320.5" r="160.5" style="fill:rgb(131,56,236);"/>
-                </g>
-            </g>
-        </g>
-    </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 820" role="img">
+  <title>BananaFederation</title>
+  <path fill="#ffd500" d="M41 754C-45 486 214 21 657 21c322 0 576 243 576 593 0 47 19 72 62 112l-96 59-23-32C1006 480 827 364 643 364 414 364 227 511 84 754Z"/>
+  <path fill="#ff515b" d="M66 750C66 478 292 169 653 169c309 0 526 215 524 584C1006 480 827 364 643 364 414 364 227 511 84 754Z"/>
+  <path fill="#ffca5a" d="M68 750C81 493 316 212 653 212c293 0 481 210 524 541C1006 480 827 364 643 364 414 364 227 511 84 754Z"/>
+  <path fill="#00c899" d="M71 750C103 495 350 251 647 251c265 0 472 185 530 502C1006 480 827 364 643 364 414 364 227 511 84 754Z"/>
+  <path fill="#307ff9" d="M74 750C142 497 350 289 646 289c252 0 448 171 531 464C1006 480 827 364 643 364 414 364 227 511 84 754Z"/>
+  <path fill="#7d34e8" d="M78 750C162 491 404 325 642 325c245 0 423 171 535 428C1006 480 827 364 643 364 414 364 227 511 84 754Z"/>
+  <path fill="#5b3410" d="M41 750h44c-2 36-38 36-44 0m1158 35c-10-24 88-85 99-52 7 22-86 86-99 52"/>
 </svg>

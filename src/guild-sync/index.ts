@@ -83,7 +83,7 @@ export interface GuildSyncDeps {
     readonly isChannelLinked: (discordChannelId: string) => Promise<boolean>;
     readonly commandPrefix: string;
     readonly sequelize: Sequelize;
-    /** Upstream's links, webhooks and message formatting (upstreamBridge.ts). */
+    /** The relay's links, webhooks and message formatting (relayBridge.ts). */
     readonly bridge: GuildSyncBridge;
     /** History import is on: text channels wait for it, replies are held. */
     readonly historyEnabled: boolean;

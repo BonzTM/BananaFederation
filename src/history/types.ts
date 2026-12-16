@@ -135,7 +135,7 @@ export interface SourceMessage {
     readonly webhookId: string | null;
     /**
      * True when a webhook owned by this bot's application posted it, such
-     * as an earlier Bifröst link's copy of a Fluxer message.
+     * as an earlier BananaFederation link's copy of a Fluxer message.
      */
     readonly ownWebhook: boolean;
     /**
@@ -240,7 +240,7 @@ export interface HistoryPorts {
     /** When the channel's bridge was made, or null when it has none. */
     linkCreatedAt(discordChannelId: string): Promise<Date | null>;
     /**
-     * IDs of the channel's Discord webhooks that upstream's bridge made,
+     * IDs of the channel's Discord webhooks that the relay's bridge made,
      * by name or by owner. Empty when the bot cannot list webhooks there.
      */
     bridgeWebhookIds(discordChannelId: string): Promise<Set<string>>;

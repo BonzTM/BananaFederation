@@ -1,8 +1,6 @@
 # Design: native history copies and name sync
 
-Status: approved 2026-11-27. Built in `src/history-rewrite` (Part A) and `src/name-sync` (Part B).
-
-Ownership of copies (`native-authors.md`) is on hold until this work is done.
+**Warning.** The [offline CLI](../../src/history-rewrite/cli.ts) and [name maintenance](../../src/name-sync) are separate operations for a compatible self-hosted Fluxer instance. Neither grants [authorship](native-authors.md). Do not attempt a live repair from this design. Read the [operator runbook](../operations.md#enhanced-fluxer-access) first.
 
 ## Goals
 
@@ -14,21 +12,11 @@ Ownership of copies (`native-authors.md`) is on hold until this work is done.
    shows the new name.
 
 Seamless means: no "(edited)" marks that Discord does not have, no errors in
-bifrost on either side, and no drift between bifrost's maps and Fluxer.
+BananaFederation on either side, and no drift between BananaFederation's maps and Fluxer.
 
-## Size (read from the live databases, 2026-11-27)
+## Input inventory
 
-| Item | Count |
-|---|---|
-| History copies | 96,900 |
-| Copies of replies | 5,684 |
-| Copies with reactions | 8,053 (9,962 emoji entries, 3,944 of them custom) |
-| Copies whose original was edited | 3,215 |
-| Copies of forwarded messages | 32 |
-| History authors | 234 |
-| Live relay copies | 13 |
-
-Every history copy has its Discord original in the archive.
+Measure the selected installation in isolation before planning any operation. Verify every source, target and attachment against the approved manifest. Stop when a copy has no corresponding archived original.
 
 ## Key facts
 
@@ -58,13 +46,13 @@ Source: Fluxer commit `58062ed2`.
 | Message ID | Fluxer ID from import time | The Discord message ID |
 | Bucket and row key | From the old ID | Computed from the new ID |
 | Content | Ends with the reactions line and the "Originally posted" line | Both lines removed |
-| Reply | Quote embed made by bifrost | `message_reference` to the copy of the replied-to message, when that copy is in the same Fluxer channel. Otherwise the quote stays. |
+| Reply | Quote embed made by BananaFederation | `message_reference` to the copy of the replied-to message, when that copy is in the same Fluxer channel. Otherwise the quote stays. |
 | Reactions | Text line only | One reaction per emoji, by the bot. Unicode emojis always; custom emojis only when guild-sync copied them to Fluxer. |
-| `edited_timestamp` | None | The Discord `edited_timestamp`, so "(edited)" shows where Discord shows it. **Decision 1.** |
+| `edited_timestamp` | None | The Discord `edited_timestamp`, so "(edited)" shows where Discord shows it. |
 | Author name | Name at import time (some are global names) | Current server nickname, as live copies use |
 | Attachments, embeds, pins, flags | — | Kept |
 
-Forwarded messages (32) keep their quote embed.
+Forwarded messages keep their quote embed.
 
 ### Copies inside threads are not moved
 
@@ -73,7 +61,7 @@ ID: "Thread message id must be greater than the thread id"
 (`MessageSendService.ts:267-271`), and thread starter paging relies on it
 (`ThreadMessageResponses.ts:200-225`). A thread created in 2026 cannot hold
 messages with 2019 IDs. The job skips every copy in a thread channel
-(17,279 on 2026-11-27, including forum post starters). They keep their date
+(including forum post starters). They keep their date
 line. Moving them needs each thread re-keyed to its Discord thread ID first,
 which is a separate change.
 
@@ -109,19 +97,19 @@ job's bucket step again.
 - Reaction counts cannot match Discord. A copy shows each emoji once, from the bot.
   Live copies work the same way today.
 - Custom emojis that guild-sync did not copy cannot be added as reactions.
-- Copies that a linked author edited through bifrost's `edit` command do not end
+- Copies that a linked author edited through BananaFederation's `edit` command do not end
   with the expected lines. The job leaves their content as it is and lists them.
 
 ### What else must follow the new ID
 
-Every row that names the old ID moves in the same transaction:
+Inventory every reference before a move. Fluxer and the bridge commit separately. Treat partial completion as a recovery case.
 
 - Fluxer: `messages`, `message_reactions` (reactions mirrored since import),
   `channel_pins`, `attachment_lookup`, `message_reference` in any message that
   replies to a history copy, `channel_message_buckets` (which buckets hold
   messages, used for paging), and `channel_state.last_message_id` when it points at
   a history copy. Search is rebuilt afterwards.
-- Bifrost: `addon_history_messages.fluxerMessageId`, the history mention table, and
+- BananaFederation: `addon_history_messages.fluxerMessageId`, the history mention table, and
   any pair that points at a history copy.
 
 Before building, check every Fluxer table that holds a message ID against this
@@ -130,29 +118,9 @@ list. Fluxer's own types list the candidates
 
 ### How it runs
 
-The job is a bifrost command, for example `pnpm history:rewrite`. It runs as a
-one-shot container with connections to both databases. It does not use any Fluxer
-CLI.
+**Warning.** Stop on unsupported layouts, uncertain references or missing independent recovery evidence. Keep writers fenced. Never restore an old snapshot over newer user activity.
 
-1. Stop bifrost. Stop Fluxer's API, worker and message services. Postgres stays up.
-2. Back up both databases at the same point.
-3. Run the job in dry-run. It checks every copy and writes a report: what it would
-   change, what it would skip, and why. It writes nothing.
-4. Review the report.
-5. Run the job in apply mode. It works one channel per transaction. A failure rolls
-   back that channel only, and the job stops.
-6. Run the verification queries: every copy's new row exists, no old row is left,
-   and the counts match the report.
-7. Start Fluxer. Everyone's app reconnects and loads fresh messages.
-8. Start the search rebuild for each server from the admin panel
-   (server page → "Refresh Channel Messages").
-9. Start bifrost.
-
-Rollback: stop everything and restore both backups.
-
-**Rehearsal (decision 3):** restore the backups into a scratch copy, run the job
-there, and read the result through a Fluxer API pointed at the copy. Only then run
-it on the live data.
+Run `node dist/history-rewrite/cli.js` with no flags to preview the channel plan on an isolated copy. Compare expected and observed counts, links, permissions, webhooks, attachment hashes, replies and search results. Review a separate thread plan where needed. Preserve the original object inventory, file manifest and receipts. The [CLI](../../src/history-rewrite/cli.ts) lists the modes. An operation requires separate approval of its pause, capture and rollback plan.
 
 ### Safety
 
@@ -180,7 +148,7 @@ Current safeguards are narrower than the original design goals.
 - Discord `guildMemberUpdate`: server nickname changed.
 - Discord `userUpdate`: global name or username changed.
 - Startup: compare current members with the archive's member snapshots, to catch
-  changes made while bifrost was down.
+  changes made while BananaFederation was down.
 
 ### What it does
 
@@ -204,43 +172,4 @@ Current safeguards are narrower than the original design goals.
 
 ### Access
 
-Part B writes to Fluxer's database while both apps run. It uses a dedicated
-Postgres role that can only run a few checked functions, as described in
-`native-authors.md` ("Safety"). Part A runs with the owner role while Fluxer is
-stopped.
-
-## Reactions as the linked member (asked 2026-11-27, not planned yet)
-
-Today the bot adds one reaction of its own per emoji on the other side.
-
-- **Fluxer, as the member: only through the database.** OAuth2 scopes are
-  `identify, email, guilds, connections, bot` (`packages/constants/src/OAuth2Constants.ts:3`);
-  none lets an app react for a user. A `message_reactions` row with the member's
-  `user_id` would show as their reaction. A database insert sends no gateway event,
-  so open apps would not see it until they reload. Fluxer sends events over NATS
-  (`rpc.gateway.guild.dispatch`, `NatsGatewayRpcTransport.ts:12,60-68`); bifrost
-  would need NATS access and would build the event itself.
-- **Discord, as the member: not possible.** A bot cannot react as a user. Only the
-  bot's own reaction can show. Removal works: with Manage Messages the bot can
-  remove a member's reaction.
-- **History:** Discord's message data holds reaction counts, not who reacted, so
-  past reactions cannot be assigned to members without one extra Discord request
-  per emoji.
-
-This acts for the member, like ownership. It belongs in that discussion.
-
-## Decisions
-
-1. Show "(edited)" on copies whose Discord original was edited (3,215 copies)?
-   Recommendation: yes. It matches Discord.
-2. Downtime: Fluxer is down while the job runs. The length is unknown until the
-   rehearsal measures it.
-3. Rehearse on a restored copy first? Recommendation: yes.
-4. Avatars in name sync: research first, then decide.
-
-## Order of work
-
-1. Part B, names only. It is small and useful at once, and it fixes the wrong old
-   names before the rewrite.
-2. Part A, with the dry-run report first, then the rehearsal, then the live run.
-3. Avatars, after research.
+Use the [scoped role and approved target grants](../operations.md#enhanced-fluxer-access) for online maintenance. The offline job needs a separate administrative context. Never grant those privileges to the application. The bot represents reactions. Member reactions and [ownership changes](native-authors.md) remain unsupported.

@@ -27,7 +27,7 @@ import { channel, discordGuild } from '../guild-sync/fixtures';
  * beside the other integration tests, which reset the public schema.
  */
 const url = process.env.BF_TEST_POSTGRES_URL;
-const DATABASE = 'bifrost_test_guild_sync';
+const DATABASE = 'bananafederation_test_guild_sync';
 
 function databaseUrl(base: string, name: string): string {
     const parsed = new URL(base);

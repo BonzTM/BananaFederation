@@ -1,11 +1,24 @@
+# Supply a previously verified local image and a private .env. Use fresh storage.
+name: bananafederation
 services:
-    bifrost:
-        image: ghcr.io/bonztm/bifrost:latest
-        container_name: bifrost
-        restart: unless-stopped
-        #ports:
-        #    - '9092:9092'
-        env_file:
-            - .env
-        volumes:
-            - ./config:/config
+  bananafederation:
+    image: ${BF_IMAGE:-bananafederation:local}
+    pull_policy: never
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:size=32m
+    env_file: .env
+    environment:
+      BF_CONFIG_PATH: /config
+      BF_DB_DIALECT: postgres
+    volumes:
+      - bananafederation_config:/config
+    # If the dashboard is enabled, bind it to localhost.
+    # ports:
+    #   - '127.0.0.1:9092:9092'
+
+volumes:
+  bananafederation_config:

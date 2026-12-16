@@ -6,7 +6,7 @@ import { TABLES } from '../schema';
  * - `thread` joins the allowed object kinds in the object map and the
  *   audit log.
  * - `addon_thread_messages` pairs the two copies of a message relayed
- *   inside a thread. Upstream's `message_links` has no thread column, so
+ *   inside a thread. The relay's `message_links` has no thread column, so
  *   its edit and delete handlers cannot address a message in a thread.
  */
 

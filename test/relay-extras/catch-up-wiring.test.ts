@@ -30,11 +30,13 @@ import {
     NOW,
 } from './catch-up-fakes';
 
-/** Upstream's relay, loaded after the environment its logger reads. */
+/** The base relay, loaded after the environment its logger reads. */
 async function loadDiscordRelay() {
     process.env.BF_FLUXER_TOKEN ??= 'test-token';
     process.env.BF_DISCORD_TOKEN ??= 'test-token';
-    process.env.BF_CONFIG_PATH ??= mkdtempSync(join(tmpdir(), 'bifrost-'));
+    process.env.BF_CONFIG_PATH ??= mkdtempSync(
+        join(tmpdir(), 'bananafederation-')
+    );
     const module =
         await import('../../src/services/messageRelay/DiscordToFluxerMessageRelay');
     return module.default;
@@ -43,7 +45,7 @@ async function loadDiscordRelay() {
 const LINK = { ...makeLink(), guildLinkId: 'gl', fluxerWebhookToken: 't' };
 
 /** The real Discord-to-Fluxer relay over recording fakes. */
-async function upstreamRelay() {
+async function baseRelay() {
     const Relay = await loadDiscordRelay();
     const sent: string[] = [];
     const links: string[] = [];
@@ -118,8 +120,8 @@ const fluxerRef = {
 };
 
 describe('catch-up wiring', () => {
-    it('relays through the same upstream relay as live messages', async () => {
-        const { relay, sent, links } = await upstreamRelay();
+    it('relays through the same base relay as live messages', async () => {
+        const { relay, sent, links } = await baseRelay();
         const store = new FakeStore();
         const time = fakeClock();
         const catchUp = createRelayCatchUp({

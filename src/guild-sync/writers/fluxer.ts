@@ -162,7 +162,7 @@ const PINNED_FLAG = 1 << 1;
 /** Bound on members added to one new private thread. */
 const MAX_THREAD_MEMBERS = 100;
 
-/** Sends a relay payload through a Fluxer webhook (upstream's helper). */
+/** Sends a relay payload through a Fluxer webhook (the relay's helper). */
 export type FluxerWebhookSend = (
     webhook: Webhook,
     payload: RelayPayload
@@ -234,7 +234,7 @@ function createOptions(spec: ChannelSpec): CreateOptions {
 
 /** Writes a Fluxer server's structure over REST. */
 export class FluxerGuildWriter implements GuildWriter {
-    /** Takes the client ref, because upstream replaces the client on restart. */
+    /** Takes the client ref, because the relay replaces the client on restart. */
     constructor(
         private readonly clientRef: { readonly current: Client | null },
         /** Needed for forum posts, which start with a webhook message. */

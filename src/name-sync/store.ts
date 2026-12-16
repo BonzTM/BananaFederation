@@ -6,7 +6,7 @@ import type { DiscordNames } from './names';
 export interface CopyRef {
     readonly channelId: string;
     readonly messageId: string;
-    /** The webhook that posted it, when bifrost knows it. */
+    /** The webhook that posted it, when BananaFederation knows it. */
     readonly webhookId: string | null;
     readonly webhookToken: string | null;
 }
@@ -259,7 +259,7 @@ export class PostgresNameStore {
         };
     }
 
-    /** Every Fluxer copy bifrost made of this author's messages on a link. */
+    /** Every Fluxer copy BananaFederation made of this author's messages on a link. */
     async copies(
         guildLinkId: string,
         discordUserId: string

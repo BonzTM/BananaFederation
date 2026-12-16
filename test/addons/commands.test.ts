@@ -4,7 +4,7 @@ import type { Client } from 'discord.js';
 import type { Sequelize } from 'sequelize';
 import type { AddonConfig } from '../../src/addons/config';
 
-// Upstream's command base class loads src/utils/env.ts, which exits the
+// The relay's command base class loads src/utils/env.ts, which exits the
 // process without tokens. Dummy values let the module load in a test.
 process.env.BF_FLUXER_TOKEN ||= 'test-token';
 process.env.BF_DISCORD_TOKEN ||= 'test-token';

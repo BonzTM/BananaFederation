@@ -1,6 +1,6 @@
 /**
  * Fluxer's key format for rows in its `fluxer_kv` table, for the few
- * writes bifrost makes there directly (docs/design/history-rewrite.md).
+ * writes BananaFederation makes there directly (docs/design/history-rewrite.md).
  *
  * Source, Fluxer commit 58062ed2:
  * - Each key part is `JSON.stringify(encodeValue(part))`, joined with

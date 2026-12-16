@@ -9,7 +9,7 @@ import { createRecordingLogger } from '../addons/fakes';
 
 /** History store queries added with migration 00007, on real Postgres. */
 const url = process.env.BF_TEST_POSTGRES_URL;
-const DATABASE = 'bifrost_test_history_store';
+const DATABASE = 'bananafederation_test_history_store';
 
 function databaseUrl(base: string, name: string): string {
     const parsed = new URL(base);

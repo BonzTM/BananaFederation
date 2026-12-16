@@ -12,16 +12,16 @@ import { idAt, NOW } from '../relay-extras/catch-up-fakes';
 import {
     CHANNEL_LINK,
     GUILD_LINK,
-    prepareUpstream,
-    upstreamCases,
+    prepareRelay,
+    relayCases,
 } from '../relay-extras/catch-up-store-cases';
 
 /**
  * Catch-up's reads on a real Postgres (BF_TEST_POSTGRES_URL), in its own
- * database: upstream's tables, then the history add-on's.
+ * database: the relay's tables, then the history add-on's.
  */
 const url = process.env.BF_TEST_POSTGRES_URL;
-const DATABASE = 'bifrost_test_catch_up';
+const DATABASE = 'bananafederation_test_catch_up';
 
 function databaseUrl(base: string, name: string): string {
     const parsed = new URL(base);
@@ -59,14 +59,14 @@ describe('SqlCatchUpStore on Postgres', { skip: !url }, () => {
         db = new Sequelize(databaseUrl(url ?? '', DATABASE), {
             logging: false,
         });
-        await prepareUpstream(db);
+        await prepareRelay(db);
         await runAddonMigrations(db, createRecordingLogger());
         await seedHistory(db);
     });
 
     after(() => db.close());
 
-    upstreamCases(() => db);
+    relayCases(() => db);
 
     it('reads only the disposable database with a read-only PostgreSQL session', async () => {
         const parsed = new URL(url!);

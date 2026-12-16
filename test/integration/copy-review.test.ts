@@ -16,7 +16,7 @@ import { createRecordingLogger } from '../addons/fakes';
 import { attachment, rawMessage, progress } from '../archive/fakes';
 import { up as baseline } from '../../src/db/migrations/00001-baseline';
 
-const database = 'bifrost_test_copy_review';
+const database = 'bananafederation_test_copy_review';
 const url = process.env.BF_TEST_POSTGRES_URL;
 const guild = randomUUID();
 const link = randomUUID();

@@ -1,9 +1,9 @@
 import type { CopyFidelity, PingSpec } from './types';
 
 /**
- * Turns a payload's fork fields into the options each platform's webhook
- * call takes. Upstream's WebhookService spreads these into its calls, so
- * a payload without fork fields is sent exactly as before.
+ * Turns a payload's extended relay fields into the options each platform's webhook
+ * call takes. The relay's WebhookService spreads these into its calls, so
+ * a payload without extended relay fields is sent exactly as before.
  */
 
 /** Both platforms take at most 100 user and 100 role IDs. */

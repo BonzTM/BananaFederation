@@ -46,14 +46,14 @@ describe('add-on tables on Postgres', { skip: !url }, () => {
     before(async () => {
         db = new Sequelize(url ?? '', { logging: false });
         await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
-        // The upstream table the add-on tables reference.
+        // The relay table the add-on tables reference.
         await db.getQueryInterface().createTable('guild_links', {
             id: { type: DataTypes.UUID, primaryKey: true },
             discordGuildId: { type: DataTypes.STRING },
             fluxerGuildId: { type: DataTypes.STRING },
             createdAt: { type: DataTypes.DATE, allowNull: false },
         });
-        // Upstream's migrator registers its storage model on the same
+        // The relay's migrator registers its storage model on the same
         // instance at startup (src/db/migrator.ts). Mirror that here.
         await new SequelizeStorage({ sequelize: db }).executed();
         guildLinkId = randomUUID();
@@ -75,16 +75,18 @@ describe('add-on tables on Postgres', { skip: !url }, () => {
         }
     });
 
-    it('records add-on migrations apart from upstream', async () => {
+    it('records add-on migrations apart from the relay', async () => {
         const [addon] = await db.query(
             'SELECT name FROM addon_migrations ORDER BY name'
         );
-        const [upstream] = await db.query('SELECT name FROM "SequelizeMeta"');
+        const [baseRecords] = await db.query(
+            'SELECT name FROM "SequelizeMeta"'
+        );
         assert.deepEqual(
             addon,
             MIGRATIONS.map((name) => ({ name }))
         );
-        assert.deepEqual(upstream, []);
+        assert.deepEqual(baseRecords, []);
     });
 
     it('fills settings defaults from the design', async () => {

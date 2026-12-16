@@ -24,7 +24,7 @@ const QUIET = { everyone: false, users: [], roles: [], repliedUser: false };
 describe('fidelity mentions, Discord to Fluxer', () => {
     const transformer = new DiscordMessageTransformer();
 
-    it('keeps upstream flat text when fidelity is not installed', async () => {
+    it('keeps plain text when fidelity is not installed', async () => {
         const out = await transformer.transformMessage(
             discordMessage({ content: '<@101> <@&111> <#121>' })
         );
@@ -42,7 +42,7 @@ describe('fidelity mentions, Discord to Fluxer', () => {
         assert.equal(out.content, '<@201> <@&211> <#221> <#222>');
     });
 
-    it('falls back to upstream text for what does not map', async () => {
+    it('falls back to base text for what does not map', async () => {
         install();
         const out = await transformer.transformMessage(
             discordMessage({ content: '<@102> <@&112>' })
@@ -50,7 +50,7 @@ describe('fidelity mentions, Discord to Fluxer', () => {
         assert.equal(out.content, '@bob @Mods');
     });
 
-    it('maps a channel through upstream channel links', async () => {
+    it('maps a channel through base channel links', async () => {
         const ports = install();
         const out = await transformer.transformMessage(
             discordMessage({ content: 'see <#123>' })
@@ -68,7 +68,7 @@ describe('fidelity mentions, Discord to Fluxer', () => {
         assert.equal(out.content, '<:wave:231>');
     });
 
-    it('relays with upstream formatting when a lookup fails', async () => {
+    it('relays with base formatting when a lookup fails', async () => {
         const ports = new FakePorts();
         ports.failObjectMap = new Error('db down');
         install(ports);
@@ -102,7 +102,7 @@ describe('fidelity mentions, Discord to Fluxer', () => {
 describe('fidelity mentions, Fluxer to Discord', () => {
     const transformer = new FluxerMessageTransformer();
 
-    it('keeps upstream broken text when fidelity is not installed', async () => {
+    it('keeps escaped text when fidelity is not installed', async () => {
         const out = await transformer.transformMessage(
             fluxerMessage({ content: '<@201> @everyone' })
         );
@@ -128,7 +128,7 @@ describe('fidelity webhook fields', () => {
         repliedUser: true,
     };
 
-    it('sends nothing extra for a payload without fork fields', () => {
+    it('sends nothing extra for a payload without extended relay fields', () => {
         assert.deepEqual(fluxerSendFields(undefined), {});
         assert.deepEqual(fluxerEditFields(undefined), {});
         assert.deepEqual(discordSendFields(undefined), {});

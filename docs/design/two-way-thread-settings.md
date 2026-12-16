@@ -61,7 +61,7 @@ A write-back is a plan op like any other:
 
 ## Echo safety
 
-The base records what bifröst wrote. Its own writes on either side, the
+The base records what BananaFederation wrote. Its own writes on either side, the
 reopen and re-archive steps included, therefore never count as a person's
 edit.
 

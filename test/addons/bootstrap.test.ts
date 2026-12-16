@@ -3,15 +3,15 @@ import { describe, it } from 'node:test';
 import { GatewayIntentBits, Partials } from 'discord.js';
 import type { Sequelize } from 'sequelize';
 import {
-    createForkBootstrap,
+    createAddonBootstrap,
     type AddonLinkService,
     type AddonRuntime,
-    type ForkBootstrapDeps,
+    type AddonBootstrapDeps,
     type ProcessHooks,
 } from '../../src/addons/bootstrap';
 import type { DiscordCommandFactory } from '../../src/addons/commands';
 import type { AddonDeps } from '../../src/addons/index';
-import type { UpstreamServices } from '../../src/guild-sync/upstreamBridge';
+import type { RelayServices } from '../../src/guild-sync/relayBridge';
 import { createRecordingLogger } from './fakes';
 
 const GUILD_SYNC_ON = {
@@ -38,10 +38,10 @@ const services = {
     webhookService: {},
     discordEntityResolver: {},
     fluxerEntityResolver: {},
-} as unknown as UpstreamServices;
+} as unknown as RelayServices;
 
 interface Harness {
-    deps: ForkBootstrapDeps;
+    deps: AddonBootstrapDeps;
     calls: string[];
     signals: Map<string, () => void>;
     exits: number[];
@@ -70,8 +70,8 @@ function fakeRuntime(
             if (!config.guildSync) return {};
             return { sync: (): never => deps as never };
         },
-        createBridge: (upstream) => {
-            assert.equal(upstream, services);
+        createBridge: (provided) => {
+            assert.equal(provided, services);
             calls.push('bridge');
             return { bridge: true } as unknown as AddonDeps['bridge'];
         },
@@ -133,18 +133,18 @@ function harness(
 /** Lets the shutdown promise chain settle. */
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-describe('createForkBootstrap', () => {
+describe('createAddonBootstrap', () => {
     it('throws on a bad add-on setting before anything runs', () => {
         const h = harness({ BF_ADDONS_ENABLED: 'maybe' });
-        assert.throws(() => createForkBootstrap(h.deps));
+        assert.throws(() => createAddonBootstrap(h.deps));
         assert.deepEqual(h.calls, []);
     });
 
     it('adds nothing to the Discord client when add-ons are off', async () => {
         const h = harness({});
-        const fork = createForkBootstrap(h.deps);
-        await fork.initDatabase();
-        const extension = fork.discordExtension(linkService);
+        const bootstrap = createAddonBootstrap(h.deps);
+        await bootstrap.initDatabase();
+        const extension = bootstrap.discordExtension(linkService);
         assert.deepEqual(extension, {
             intents: [],
             partials: [],
@@ -154,8 +154,8 @@ describe('createForkBootstrap', () => {
     });
 
     it('adds guild-sync intents, partials and the sync command', () => {
-        const fork = createForkBootstrap(harness(GUILD_SYNC_ON).deps);
-        const extension = fork.discordExtension(linkService);
+        const bootstrap = createAddonBootstrap(harness(GUILD_SYNC_ON).deps);
+        const extension = bootstrap.discordExtension(linkService);
         assert.ok(
             extension.intents.includes(GatewayIntentBits.GuildMessageReactions)
         );
@@ -167,8 +167,8 @@ describe('createForkBootstrap', () => {
     });
 
     it('passes link lookups and settings to the command factory', async () => {
-        const fork = createForkBootstrap(harness(GUILD_SYNC_ON).deps);
-        const { commands } = fork.discordExtension(linkService);
+        const bootstrap = createAddonBootstrap(harness(GUILD_SYNC_ON).deps);
+        const { commands } = bootstrap.discordExtension(linkService);
         const deps = commands.sync(services.discordClient) as unknown as {
             discordOwnerId: string;
             isChannelLinked: (id: string) => Promise<boolean>;
@@ -179,10 +179,10 @@ describe('createForkBootstrap', () => {
     });
 });
 
-describe('ForkBootstrap.start', () => {
+describe('AddonBootstrap.start', () => {
     it('builds the bridge, then the factories, then starts', async () => {
         const h = harness(GUILD_SYNC_ON, { started: true });
-        await createForkBootstrap(h.deps).start(services);
+        await createAddonBootstrap(h.deps).start(services);
         assert.deepEqual(h.calls, ['bridge', 'factories', 'start']);
         const [deps] = h.factoryDeps;
         assert.equal(deps.discordClient, services.discordClient);
@@ -194,13 +194,13 @@ describe('ForkBootstrap.start', () => {
 
     it('registers no signal handlers when no add-ons started', async () => {
         const h = harness({}, { started: false });
-        await createForkBootstrap(h.deps).start(services);
+        await createAddonBootstrap(h.deps).start(services);
         assert.equal(h.signals.size, 0);
     });
 
     it('stops the add-ons, then ends by the same signal', async () => {
         const h = harness(GUILD_SYNC_ON, { started: true });
-        await createForkBootstrap(h.deps).start(services);
+        await createAddonBootstrap(h.deps).start(services);
         assert.deepEqual([...h.signals.keys()], ['SIGTERM', 'SIGINT']);
         h.signals.get('SIGTERM')?.();
         await settle();
@@ -221,7 +221,7 @@ describe('ForkBootstrap.start', () => {
                 throw failure;
             },
         });
-        await createForkBootstrap(h.deps).start(services);
+        await createAddonBootstrap(h.deps).start(services);
         h.signals.get('SIGINT')?.();
         await settle();
         assert.deepEqual(h.kills, ['SIGINT']);
@@ -235,7 +235,7 @@ describe('ForkBootstrap.start', () => {
         h.deps.runtime.startAddons = async () => {
             throw new Error('boom');
         };
-        await assert.rejects(createForkBootstrap(h.deps).start(services), {
+        await assert.rejects(createAddonBootstrap(h.deps).start(services), {
             message: 'boom',
         });
         assert.equal(h.signals.size, 0);

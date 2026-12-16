@@ -11,9 +11,9 @@ export const MAX_WEBHOOK_NAME = 80;
 const DISCORD_RESERVED = /discord|clyde/i;
 
 /**
- * The display name to post a copy under, or null to keep upstream's
+ * The display name to post a copy under, or null to keep the relay's
  * username: when there is none, or the target would refuse it. The
- * fallback is exactly what upstream sends today.
+ * fallback is exactly what the relay sends today.
  */
 export function webhookName(name: string | null, target: Side): string | null {
     const trimmed = name?.trim() ?? '';

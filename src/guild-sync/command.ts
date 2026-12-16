@@ -15,7 +15,7 @@ import type { ThreadResetLauncher } from './threadResetJob';
 
 /**
  * Parsing and wording for the `sync` admin command. Kept apart from the
- * Discord handler (commandHandler.ts) so it loads without upstream's
+ * Discord handler (commandHandler.ts) so it loads without the relay's
  * environment checks.
  */
 

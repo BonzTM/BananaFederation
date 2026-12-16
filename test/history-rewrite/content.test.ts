@@ -56,7 +56,7 @@ describe('reply quotes', () => {
         author: { name: 'Forwarded message ⏩' },
     };
 
-    it('knows the reply quote bifrost adds', () => {
+    it('knows the reply quote BananaFederation adds', () => {
         assert.equal(isReplyQuote(quote), true);
         assert.equal(isReplyQuote(forward), false);
         assert.equal(

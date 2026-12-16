@@ -1,3 +1,4 @@
+import { relayWebhookName } from '../../../utils/relayWebhookName';
 import {
     ChannelType,
     Client,
@@ -180,12 +181,12 @@ export default class AutolinkDiscordCommandHandler extends DiscordCommandHandler
                 const discordWebhook =
                     await this.webhookService.createDiscordWebhook(
                         proposal.discord.id,
-                        `Fluxer Bridge Webhook for channel ${proposal.discord.id}`
+                        relayWebhookName('discord', proposal.discord.id)
                     );
                 const fluxerWebhook =
                     await this.webhookService.createFluxerWebhook(
                         proposal.fluxer.id,
-                        `Discord Bridge Webhook for channel ${proposal.fluxer.id}`
+                        relayWebhookName('fluxer', proposal.fluxer.id)
                     );
                 await this.linkService.createChannelLink({
                     guildLinkId: guildLink.id,

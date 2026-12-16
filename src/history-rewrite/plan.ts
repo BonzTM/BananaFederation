@@ -9,7 +9,7 @@ import {
 } from '../fluxer-db/keys';
 import { nativeContent, withoutReplyQuote } from './content';
 
-/** One history copy, as bifrost recorded it. */
+/** One history copy, as BananaFederation recorded it. */
 export interface CopyRow {
     readonly discordMessageId: string;
     readonly fluxerMessageId: string;
@@ -158,7 +158,7 @@ function replyReference(
  * Plans the native form of one copy: its Discord ID as its Fluxer ID, no
  * date or reactions line, a Fluxer reply where the replied-to copy is in
  * the same channel, the original's edit time, and one bot reaction per
- * emoji. Refuses anything that is not exactly the copy bifrost posted.
+ * emoji. Refuses anything that is not exactly the copy BananaFederation posted.
  */
 export function planCopy(
     copy: CopyRow,

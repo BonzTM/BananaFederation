@@ -8,16 +8,16 @@ export interface DiscordChannelKinds {
 }
 
 /**
- * True for a Discord channel whose messages upstream's relay copies: text,
+ * True for a Discord channel whose messages the base relay copies: text,
  * announcement, voice and stage chat. Threads are left to guild-sync's
- * thread relay, so upstream must keep skipping them.
+ * thread relay, so the relay must keep skipping them.
  */
 export function isRelayedDiscordChannel(channel: DiscordChannelKinds): boolean {
     return channel.isTextBased() && !channel.isDMBased() && !channel.isThread();
 }
 
 /**
- * True for a Fluxer channel whose messages upstream's relay copies. An
+ * True for a Fluxer channel whose messages the base relay copies. An
  * announcement channel is a TextChannel; a voice channel is not, though its
  * chat works the same. Threads are neither.
  */

@@ -109,7 +109,7 @@ export default class DiscordToFluxerMessageRelay extends MessageRelay<
         if (message.type === MessageType.UserJoin) {
             msg = {
                 content: formatJoinMessage(message.author.username, 'discord'),
-                username: message.client.user?.username || 'Bifröst',
+                username: message.client.user?.username || 'BananaFederation',
                 avatarURL: message.client.user?.avatarURL() || '',
             };
         } else {
@@ -131,7 +131,7 @@ export default class DiscordToFluxerMessageRelay extends MessageRelay<
     ) {
         const webhookService = this.getWebhookService();
         const linkService = this.getLinkService();
-        // Fork: what is queued on failure; never a field Fluxer rejected.
+        // what is queued on failure; never a field Fluxer rejected.
         let queued = msg;
         let delivered: string | undefined;
         try {

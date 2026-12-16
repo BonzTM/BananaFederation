@@ -51,7 +51,7 @@ export function discordFacts(message: DiscordRelayMessage): Candidate {
 
 /**
  * `after` returns the messages right after the cursor: the history add-on
- * walks channels forward the same way (src/guild-sync/upstreamBridge.ts
+ * walks channels forward the same way (src/guild-sync/relayBridge.ts
  * :929-942, src/history/importer.ts:1358-1372).
  */
 async function fetchDiscordAfter(
@@ -133,7 +133,7 @@ async function fetchFluxerAfter(
 
 /**
  * Reads nothing while the Fluxer API has blocked this IP, and starts that
- * cooldown on a block error, as the upstream relay does
+ * cooldown on a block error, as the base relay does
  * (DiscordToFluxerMessageRelay :84, :125).
  */
 async function guardedFluxerFetch(

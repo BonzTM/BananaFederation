@@ -12,7 +12,7 @@ import { SqlCatchUpStore } from '../../src/relay-extras/catchUp/store';
 import { HOUR, idAt, NOW } from './catch-up-fakes';
 
 /**
- * SqlCatchUpStore cases over upstream's tables, shared by the SQLite unit
+ * SqlCatchUpStore cases over the relay's tables, shared by the SQLite unit
  * test and the Postgres integration test.
  */
 
@@ -67,8 +67,8 @@ async function insertMessageLink(
     );
 }
 
-/** Upstream's tables (baseline migration) and a few links. */
-export async function prepareUpstream(db: Sequelize): Promise<void> {
+/** The relay's tables (baseline migration) and a few links. */
+export async function prepareRelay(db: Sequelize): Promise<void> {
     await baseline({
         name: '00001-baseline',
         context: db.getQueryInterface(),
@@ -154,8 +154,8 @@ async function rehearseUpgrade(db: Sequelize) {
     await upgrade();
 }
 
-/** The cases that need only upstream's tables. */
-export function upstreamCases(db: () => Sequelize): void {
+/** The cases that need only the relay's tables. */
+export function relayCases(db: () => Sequelize): void {
     const store = () => new SqlCatchUpStore(db(), () => false);
 
     it('preserves a pre-upgrade queue row and prevents duplicate reservations', async () => {

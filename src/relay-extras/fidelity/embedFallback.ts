@@ -2,7 +2,7 @@ import WebhookEmbed from '../../services/WebhookEmbed';
 import type { WebhookMessageData } from '../../services/WebhookService';
 
 /**
- * Fork: a Fluxer copy whose embeds Fluxer cannot process. Fluxer fetches
+ * a Fluxer copy whose embeds Fluxer cannot process. Fluxer fetches
  * embed images through its media and unfurl services, and answers 503
  * when it cannot (NatsUnfurlerService, AttachmentUploadService). After a
  * 503 the same copy is tried once more; if Fluxer refuses it again, it

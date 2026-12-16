@@ -1,3 +1,4 @@
+import { relayWebhookName } from '../utils/relayWebhookName';
 import { validMessageId } from '../services/relayAttempt';
 import {
     ForumChannel as FluxerForumChannel,
@@ -50,7 +51,7 @@ import FluxerMessageTransformer from '../services/messageTransformer/FluxerMessa
 import type { WebhookService } from '../services/WebhookService';
 import {
     defuseContent,
-    upstreamCommandPrefix,
+    relayCommandPrefix,
 } from '../relay-extras/commandPrefix';
 import type {
     ChannelLinker,
@@ -79,25 +80,25 @@ import { NO_PINGS } from '../relay-extras/fidelity/view';
 import { withoutNativeReply } from '../relay-extras/fidelity';
 
 /**
- * Connects guild-sync to upstream Bifröst: its channel links, webhooks and
- * message formatting. This is the only guild-sync file that loads upstream
- * services, so the rest stays testable without Bifröst's environment.
+ * Connects guild-sync to the base relay: its channel links, webhooks and
+ * message formatting. This is the only guild-sync file that loads relay
+ * services, so the rest stays testable without BananaFederation's environment.
  */
 
-export interface UpstreamServices {
+export interface RelayServices {
     readonly discordClient: DiscordClient;
     readonly fluxerClientRef: { readonly current: FluxerClient | null };
     readonly linkService: LinkService;
     readonly webhookService: WebhookService;
     readonly discordEntityResolver: DiscordEntityResolver;
     readonly fluxerEntityResolver: FluxerEntityResolver;
-    /** Upstream's command prefix; read from the environment when unset. */
+    /** The relay's command prefix; read from the environment when unset. */
     readonly commandPrefix?: string;
     /** Logs a problem that does not stop the work, such as a member lookup. */
     readonly warn?: (detail: string) => void;
 }
 
-/** A Discord message, as upstream's transformer takes it. */
+/** A Discord message, as the relay's transformer takes it. */
 type DiscordMessage = Parameters<
     DiscordMessageTransformer['transformMessage']
 >[0];
@@ -115,9 +116,6 @@ function authorGuildMembers(message: DiscordMessage): GuildMembers | null {
         fetch: (userId) => guild.members.fetch({ user: userId, cache: true }),
     };
 }
-
-/** Upstream names its Discord bridge webhooks with this prefix. */
-const BRIDGE_HOOK_NAME = 'Fluxer Bridge Webhook for channel';
 
 /** A first message older than this is marked with its original time. */
 const BACKFILL_AGE_MS = 10 * 60_000;
@@ -139,7 +137,7 @@ function toLinked(link: ChannelLink): LinkedChannel {
     };
 }
 
-export class UpstreamBridge
+export class RelayBridge
     implements
         ChannelLinker,
         ThreadSource,
@@ -154,12 +152,12 @@ export class UpstreamBridge
 
     private readonly commandPrefix: string;
 
-    constructor(private readonly up: UpstreamServices) {
-        this.commandPrefix = up.commandPrefix ?? upstreamCommandPrefix();
+    constructor(private readonly up: RelayServices) {
+        this.commandPrefix = up.commandPrefix ?? relayCommandPrefix();
         this.authors = new AuthorMembers((detail) => up.warn?.(detail));
     }
 
-    /** For the Fluxer writer: upstream's webhook send, with its file handling. */
+    /** For the Fluxer writer: the relay's webhook send, with its file handling. */
     readonly sendViaFluxerWebhook: FluxerWebhookSend = (webhook, payload) =>
         this.up.webhookService.sendMessageViaFluxerWebhook(webhook, payload);
 
@@ -197,14 +195,14 @@ export class UpstreamBridge
         fluxerChannelId: string
     ): Promise<void> {
         const { discordClient, webhookService, linkService } = this.up;
-        // Upstream's helper takes text channels only. Forums and
+        // The relay's helper takes text channels only. Forums and
         // announcement channels have webhooks too.
         const channel = await discordClient.channels.fetch(discordChannelId);
         if (!channel || !('createWebhook' in channel)) {
             throw new Error('this Discord channel cannot have a webhook');
         }
         const discordHook = await channel.createWebhook({
-            name: `Fluxer Bridge Webhook for channel ${discordChannelId}`,
+            name: relayWebhookName('discord', discordChannelId),
         });
         if (!discordHook.token)
             throw new Error('Discord gave no webhook token');
@@ -213,7 +211,7 @@ export class UpstreamBridge
         try {
             fluxerWebhook = await webhookService.createFluxerWebhook(
                 fluxerChannelId,
-                `Discord Bridge Webhook for channel ${fluxerChannelId}`
+                relayWebhookName('fluxer', fluxerChannelId)
             );
             await linkService.createChannelLink({
                 guildLinkId,
@@ -326,7 +324,7 @@ export class UpstreamBridge
             return {
                 content:
                     '*The first message of this post is no longer available.*',
-                username: discordClient.user?.username ?? 'Bifröst',
+                username: discordClient.user?.username ?? 'BananaFederation',
                 avatarURL: discordClient.user?.avatarURL() ?? '',
             };
         }
@@ -556,13 +554,13 @@ export class UpstreamBridge
         }
         const ids: string[] = [];
         let after: string | undefined;
-        for (let page = 0; page < UpstreamBridge.MAX_MEMBER_PAGES; page++) {
+        for (let page = 0; page < RelayBridge.MAX_MEMBER_PAGES; page++) {
             const members = await thread.members.fetch({
                 after,
-                limit: UpstreamBridge.MEMBER_PAGE,
+                limit: RelayBridge.MEMBER_PAGE,
             });
             for (const m of members) if (m.userId) ids.push(m.userId);
-            if (members.length < UpstreamBridge.MEMBER_PAGE) break;
+            if (members.length < RelayBridge.MEMBER_PAGE) break;
             after = members[members.length - 1].userId ?? undefined;
             if (!after) break;
         }
@@ -579,7 +577,7 @@ export class UpstreamBridge
         const thread = await this.up.discordClient.channels.fetch(threadId);
         if (!thread?.isThread()) throw new Error(`${threadId} is not a thread`);
         const failed: string[] = [];
-        for (const id of userIds.slice(0, UpstreamBridge.MAX_ADDED_MEMBERS)) {
+        for (const id of userIds.slice(0, RelayBridge.MAX_ADDED_MEMBERS)) {
             // A linked account that left the server cannot be added.
             await thread.members.add(id).catch(() => failed.push(id));
         }
@@ -685,14 +683,14 @@ export class UpstreamBridge
         info: FluxerThreadInfo
     ): Promise<{ thread: AnyThreadChannel; refused: string[] }> {
         const refused: string[] = [];
-        const set = await UpstreamBridge.tryEdit(
+        const set = await RelayBridge.tryEdit(
             thread,
-            UpstreamBridge.settingChanges(thread, info),
+            RelayBridge.settingChanges(thread, info),
             refused
         );
-        const flagged = await UpstreamBridge.tryEdit(
+        const flagged = await RelayBridge.tryEdit(
             set,
-            UpstreamBridge.flagChanges(set, info),
+            RelayBridge.flagChanges(set, info),
             refused
         );
         return { thread: flagged, refused };
@@ -727,7 +725,7 @@ export class UpstreamBridge
         const me = this.up.discordClient.user;
         return {
             content: '*The first message of this post is no longer available.*',
-            username: me?.username ?? 'Bifröst',
+            username: me?.username ?? 'BananaFederation',
             avatarURL: me?.avatarURL() ?? '',
         };
     }
@@ -908,7 +906,7 @@ export class UpstreamBridge
 
     /**
      * Discord sets `application_id` on a message from an application-owned
-     * webhook; upstream's bridge webhooks are made by this bot.
+     * webhook; the relay's bridge webhooks are made by this bot.
      */
     private fromOwnApp(m: DiscordMessage): boolean {
         const { discordClient } = this.up;
@@ -929,7 +927,8 @@ export class UpstreamBridge
             [...hooks.values()]
                 .filter(
                     (h) =>
-                        h.name.startsWith(BRIDGE_HOOK_NAME) ||
+                        h.name ===
+                            relayWebhookName('discord', discordChannelId) ||
                         (me !== undefined && h.owner?.id === me)
                 )
                 .map((h) => h.id)
@@ -1005,10 +1004,10 @@ export class UpstreamBridge
         const channel = await this.discordHistory(discordId);
         const pins: { id: string; at: number }[] = [];
         let before: number | undefined;
-        for (let page = 0; page < UpstreamBridge.MAX_PIN_PAGES; page++) {
+        for (let page = 0; page < RelayBridge.MAX_PIN_PAGES; page++) {
             const result = await channel.messages.fetchPins({
                 before,
-                limit: UpstreamBridge.PIN_PAGE,
+                limit: RelayBridge.PIN_PAGE,
                 cache: false,
             });
             for (const pin of result.items) {
@@ -1083,7 +1082,7 @@ export class UpstreamBridge
     createImportWebhook(fluxerChannelId: string) {
         return this.up.webhookService.createFluxerWebhook(
             fluxerChannelId,
-            'Discord History Import'
+            'BananaFederation History Import'
         );
     }
 

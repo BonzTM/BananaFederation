@@ -273,7 +273,7 @@ function lockedPass(
 /**
  * The archive add-on: keeps a local copy of the linked Discord servers'
  * messages (as the API returns them), each author's name and avatars, and
- * the files messages carry. It only reads Discord and writes to bifrost's
+ * the files messages carry. It only reads Discord and writes to BananaFederation's
  * database and its volume, so it runs in every mode.
  */
 export function createArchiveAddon(deps: ArchiveDeps): Addon {

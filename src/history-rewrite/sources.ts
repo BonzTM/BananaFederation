@@ -7,7 +7,7 @@ export interface PendingCopy extends CopyRow {
     readonly raw: unknown;
 }
 
-/** A copy the job finished, for bifrost's own table. */
+/** A copy the job finished, for BananaFederation's own table. */
 export interface DoneCopy {
     readonly discordMessageId: string;
     readonly oldFluxerMessageId: string;
@@ -25,8 +25,8 @@ function text(row: Row, key: string): string {
     return value;
 }
 
-/** Bifrost's side of the rewrite: what to move, and recording it. */
-export class BifrostSource {
+/** BananaFederation's side of the rewrite: what to move, and recording it. */
+export class BridgeSource {
     constructor(private readonly db: Sequelize) {}
 
     /** Fluxer channels that still hold copies to rewrite. */
@@ -152,7 +152,7 @@ export class BifrostSource {
         );
     }
 
-    /** Other sessions on bifrost's database; the bot must be stopped. */
+    /** Other sessions on BananaFederation's database; the bot must be stopped. */
     async otherSessions(): Promise<string[]> {
         return otherSessions(this.db);
     }

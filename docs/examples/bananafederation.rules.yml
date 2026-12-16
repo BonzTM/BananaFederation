@@ -1,44 +1,44 @@
 # Example only. Match job and thresholds to the deployment before use.
 groups:
-  - name: bifrost
+  - name: bananafederation
     rules:
-      - alert: BifrostRelayUnavailable
-        expr: (up{job="bifrost"} == 0) or (bifrost_relay_ready{job="bifrost"} == 0) or (up{job="bifrost"} unless bifrost_relay_ready{job="bifrost"}) or absent(up{job="bifrost"})
+      - alert: BananaFederationRelayUnavailable
+        expr: (up{job="bananafederation"} == 0) or (bananafederation_relay_ready{job="bananafederation"} == 0) or (up{job="bananafederation"} unless bananafederation_relay_ready{job="bananafederation"}) or absent(up{job="bananafederation"})
         for: 2m
         labels: {owner: bridge-operator, severity: warning}
         annotations:
           runbook: "docs/operations.md#diagnostics"
           summary: "Check scrape access, gateway connections and database readiness. Preserve pending writes."
-      - alert: BifrostAddonDegraded
-        expr: bifrost_addons_degraded{job="bifrost"} == 1
+      - alert: BananaFederationAddonDegraded
+        expr: bananafederation_addons_degraded{job="bananafederation"} == 1
         for: 2m
         labels: {owner: bridge-operator, severity: warning}
         annotations:
           runbook: "docs/operations.md#diagnostics"
           summary: "Inspect migration and isolation failures, archive errors and failed imports before enabling writes."
-      - alert: BifrostDeliveryReview
-        expr: (bifrost_queue_review{job="bifrost"} > 0) or (bifrost_history_unfinished{job="bifrost"} > 0) or (bifrost_thread_unfinished{job="bifrost"} > 0)
+      - alert: BananaFederationDeliveryReview
+        expr: (bananafederation_queue_review{job="bananafederation"} > 0) or (bananafederation_history_unfinished{job="bananafederation"} > 0) or (bananafederation_thread_unfinished{job="bananafederation"} > 0)
         for: 5m
         labels: {owner: bridge-operator, severity: warning}
         annotations:
           runbook: "docs/operations.md#diagnostics"
           summary: "Inspect pending delivery evidence. Never retry solely because a reservation is old."
-      - alert: BifrostQueueStale
-        expr: (bifrost_queue_enabled{job="bifrost"} == 1) unless (time() - bifrost_queue_sample_timestamp_seconds{job="bifrost"} < 120)
+      - alert: BananaFederationQueueStale
+        expr: (bananafederation_queue_enabled{job="bananafederation"} == 1) unless (time() - bananafederation_queue_sample_timestamp_seconds{job="bananafederation"} < 120)
         for: 1m
         labels: {owner: bridge-operator, severity: warning}
         annotations:
           runbook: "docs/operations.md#diagnostics"
           summary: "Check the drain worker and database. Preserve source events before retry payloads expire."
-      - alert: BifrostQueueDelayed
-        expr: (bifrost_queue_enabled{job="bifrost"} == 1) and (bifrost_queue_oldest_seconds{job="bifrost"} > 120)
+      - alert: BananaFederationQueueDelayed
+        expr: (bananafederation_queue_enabled{job="bananafederation"} == 1) and (bananafederation_queue_oldest_seconds{job="bananafederation"} > 120)
         for: 1m
         labels: {owner: bridge-operator, severity: warning}
         annotations:
           runbook: "docs/operations.md#diagnostics"
           summary: "Check the oldest queued work against the configured TTL. Preserve source evidence now."
-      - alert: BifrostRecoveryIncomplete
-        expr: (bifrost_channel_recovery_enabled{job="bifrost"} == 1) unless ((time() - bifrost_channel_recovery_success_timestamp_seconds{job="bifrost"} < 1800) and (bifrost_channel_recovery_success_timestamp_seconds{job="bifrost"} > 0))
+      - alert: BananaFederationRecoveryIncomplete
+        expr: (bananafederation_channel_recovery_enabled{job="bananafederation"} == 1) unless ((time() - bananafederation_channel_recovery_success_timestamp_seconds{job="bananafederation"} < 1800) and (bananafederation_channel_recovery_success_timestamp_seconds{job="bananafederation"} > 0))
         for: 15m
         labels: {owner: bridge-operator, severity: warning}
         annotations:

@@ -4,7 +4,7 @@ import { HistoryRecovery } from '../history/recovery/service';
 import { fluxerReader } from '../relay-extras/copyReview/client';
 import { StatusSignal } from '../guild-sync/statusSignal';
 import { ThreadResetPort } from '../guild-sync/threadResetJob';
-import type { UpstreamServices } from '../guild-sync/upstreamBridge';
+import type { RelayServices } from '../guild-sync/relayBridge';
 import type { LinkService } from '../services/LinkService';
 import type { AddonCommandDeps, DiscordCommandFactory } from './commands';
 import {
@@ -19,16 +19,16 @@ import { registerAddonShutdown, type ShutdownProcess } from './shutdown';
 import type { AddonLogger } from './isolation';
 
 /**
- * Everything the fork adds to upstream's src/index.ts, behind four calls.
- * Upstream's file only creates the bootstrap, runs its database step, hands
+ * Add-on startup is split into four calls from src/index.ts.
+ * The relay's file only creates the bootstrap, runs its database step, hands
  * its Discord extension to startDiscordClient and starts it once both
- * clients run. src/addons/fork.ts wires the real dependencies; this file
- * takes them as arguments so it stays testable without Bifröst's env.
+ * clients run. src/addons/runtime.ts wires the real dependencies; this file
+ * takes them as arguments so it stays testable without BananaFederation's env.
  */
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-/** The link lookups the add-ons read from upstream's LinkService. */
+/** The link lookups the add-ons read from the relay's LinkService. */
 export type AddonLinkService = Pick<
     LinkService,
     | 'getAllGuildLinks'
@@ -36,7 +36,7 @@ export type AddonLinkService = Pick<
     | 'getChannelLinkByDiscordChannelId'
 >;
 
-/** What the enabled add-ons add to upstream's Discord client. */
+/** What the enabled add-ons add to the relay's Discord client. */
 export interface DiscordClientExtension {
     readonly intents: GatewayIntentBits[];
     readonly partials: Partials[];
@@ -54,7 +54,7 @@ export interface AddonRuntime {
         config: AddonConfig,
         deps: AddonCommandDeps
     ): Readonly<Record<string, DiscordCommandFactory>>;
-    createBridge(services: UpstreamServices): AddonDeps['bridge'];
+    createBridge(services: RelayServices): AddonDeps['bridge'];
     addonFactories(deps: AddonDeps, config: AddonConfig): AddonFactories;
     startAddons(
         config: AddonConfig,
@@ -67,7 +67,7 @@ export interface AddonRuntime {
 /** The process calls shutdown makes (see shutdown.ts); `process` fits. */
 export type ProcessHooks = ShutdownProcess;
 
-export interface ForkBootstrapDeps {
+export interface AddonBootstrapDeps {
     readonly env: Env;
     readonly sequelize: Sequelize;
     readonly logger: AddonLogger;
@@ -77,14 +77,14 @@ export interface ForkBootstrapDeps {
     readonly processHooks: ProcessHooks;
 }
 
-export interface ForkBootstrap {
+export interface AddonBootstrap {
     readonly config: AddonConfig;
     /** Prepares the add-on tables. A failed migration keeps add-ons off. */
     initDatabase(): Promise<void>;
     /** The intents, partials and commands for startDiscordClient. */
     discordExtension(linkService: AddonLinkService): DiscordClientExtension;
     /** Starts the add-ons and stops them on SIGTERM or SIGINT. */
-    start(services: UpstreamServices): Promise<AddonsHandle | null>;
+    start(services: RelayServices): Promise<AddonsHandle | null>;
 }
 
 /** True when the Discord channel is part of a channel link. */
@@ -103,7 +103,7 @@ interface SharedPorts {
 }
 
 function buildDiscordExtension(
-    deps: ForkBootstrapDeps,
+    deps: AddonBootstrapDeps,
     config: AddonConfig,
     linkService: AddonLinkService,
     shared: SharedPorts
@@ -123,10 +123,10 @@ function buildDiscordExtension(
     };
 }
 
-async function startForkAddons(
-    deps: ForkBootstrapDeps,
+async function startConfiguredAddons(
+    deps: AddonBootstrapDeps,
     config: AddonConfig,
-    services: UpstreamServices,
+    services: RelayServices,
     shared: SharedPorts
 ): Promise<AddonsHandle | null> {
     const { runtime, logger } = deps;
@@ -155,8 +155,8 @@ async function startForkAddons(
 }
 
 /**
- * BF_RELAY_CATCH_UP* for thread catch-up. Upstream's start already
- * refused a bad value (relay-extras/catchUp/fork.ts), so one here means
+ * BF_RELAY_CATCH_UP* for thread catch-up. The relay's start already
+ * refused a bad value (relay-extras/catchUp/runtime.ts), so one here means
  * off.
  */
 function threadCatchUpConfig(env: Env): CatchUpConfig | undefined {
@@ -168,7 +168,7 @@ function threadCatchUpConfig(env: Env): CatchUpConfig | undefined {
  * Reads the add-on settings. Throws on a bad setting, so call it before
  * anything else runs: startup then fails exactly as it did before.
  */
-export function createForkBootstrap(deps: ForkBootstrapDeps): ForkBootstrap {
+export function createAddonBootstrap(deps: AddonBootstrapDeps): AddonBootstrap {
     const config = requireAddonConfig(deps.env);
     // Shared by the `sync` command and the add-ons, which start later.
     const shared: SharedPorts = {
@@ -198,6 +198,7 @@ export function createForkBootstrap(deps: ForkBootstrapDeps): ForkBootstrap {
         },
         discordExtension: (linkService) =>
             buildDiscordExtension(deps, config, linkService, shared),
-        start: (services) => startForkAddons(deps, config, services, shared),
+        start: (services) =>
+            startConfiguredAddons(deps, config, services, shared),
     };
 }

@@ -1,8 +1,7 @@
 /**
  * Add-on configuration, parsed from the environment once at startup.
  *
- * Everything defaults to off, so a fresh deploy of the fork behaves exactly
- * like upstream Bifröst. The apply mode is never accepted from the
+ * Add-ons default to off. Apply mode is never accepted from the
  * environment: an admin switches it on per guild link (safety guard 9).
  * The environment only decides whether that switch is allowed at all.
  */
@@ -333,7 +332,9 @@ function parseFluxerDb(
             host,
             port,
             database: (env.BF_FLUXER_DB_NAME ?? '').trim() || 'fluxer',
-            user: (env.BF_FLUXER_DB_USER ?? '').trim() || 'bifrost_bridge',
+            user:
+                (env.BF_FLUXER_DB_USER ?? '').trim() ||
+                'bananafederation_bridge',
             password,
         },
     };

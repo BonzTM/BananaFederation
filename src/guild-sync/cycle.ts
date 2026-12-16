@@ -54,7 +54,7 @@ import { MapTooLargeError } from './store';
 import type { GuildSyncStore, SyncSettings } from './store';
 import type { GuildWriter } from './writers/writer';
 
-/** The upstream guild link a cycle syncs. */
+/** The base guild link a cycle syncs. */
 export interface LinkedGuild {
     readonly id: string;
     readonly discordGuildId: string;
@@ -86,7 +86,7 @@ export interface CycleDeps {
         readonly discord?: AssetSource;
         readonly fluxer?: AssetSource;
     };
-    /** Bifröst's channel links, or null when the relay is not wired in. */
+    /** BananaFederation's channel links, or null when the relay is not wired in. */
     readonly links: ChannelLinker | null;
     /** Discord channel or category IDs never synced (BF_ADDONS_EXCLUDE_CHANNELS). */
     readonly excludedChannels?: ReadonlySet<string>;
@@ -372,7 +372,7 @@ async function confirmedRemovals(
 /**
  * Which channels the relay bridges already, and which never may be: the
  * admin channel, so its notices are not copied to the other server. Links
- * are planned only from Discord, where upstream's link service is keyed.
+ * are planned only from Discord, where the relay's link service is keyed.
  */
 async function linkState(
     link: LinkedGuild,

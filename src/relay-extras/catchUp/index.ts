@@ -21,7 +21,7 @@ import type { CatchUpStore } from './store';
 
 /**
  * Relay catch-up: once both clients are up, copies what each bridged
- * channel missed while bifrost was down (docs/design/relay-catch-up.md).
+ * channel missed while BananaFederation was down (docs/design/relay-catch-up.md).
  */
 
 export const CATCH_UP_LIMITS: CatchUpLimits = {
@@ -40,7 +40,7 @@ const READY_POLL_MS = 1_000;
 export interface RelayCatchUpDeps {
     readonly config: CatchUpConfig;
     readonly store: CatchUpStore;
-    /** A message link exists for the message (upstream's LinkService). */
+    /** A message link exists for the message (the relay's LinkService). */
     readonly bridged: (side: Side, messageId: string) => Promise<boolean>;
     readonly listLinks: () => Promise<readonly CatchUpLink[]>;
     readonly commandPrefix: string;

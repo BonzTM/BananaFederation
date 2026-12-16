@@ -12,17 +12,17 @@ import {
 } from 'discord.js';
 import {
     isCommandMessage,
-    upstreamCommandPrefix,
+    relayCommandPrefix,
 } from '../relay-extras/commandPrefix';
 import { isContentEdit, type EditView } from '../relay-extras/edits';
 import type { ThreadMessageEvent, ThreadRelay } from './threadRelay';
 
 /**
  * Feeds the thread relay from both gateways. Only messages inside threads
- * are passed on; upstream's own handlers deal with channel messages.
+ * are passed on; the relay's own handlers deal with channel messages.
  *
- * A message that starts with upstream's command prefix is a command, and
- * upstream's channel relay never copies one; neither does the thread
+ * A message that starts with the relay's command prefix is a command, and
+ * the relay's channel relay never copies one; neither does the thread
  * relay (see src/relay-extras/commandPrefix.ts).
  */
 
@@ -77,7 +77,7 @@ export function listenToDiscordThreads(
     client: DiscordClient,
     relay: ThreadRelay,
     wrap: Wrap,
-    prefix: string = upstreamCommandPrefix()
+    prefix: string = relayCommandPrefix()
 ): () => void {
     const onCreate = wrap('thread-message', async (message: Message) => {
         const event = discordThreadMessage(message, client.user?.id, prefix);
@@ -178,7 +178,7 @@ export function listenToFluxerThreads(
     client: FluxerClient,
     relay: ThreadRelay,
     wrap: Wrap,
-    prefix: string = upstreamCommandPrefix()
+    prefix: string = relayCommandPrefix()
 ): () => void {
     const onCreate = wrap(
         'thread-message',
@@ -254,7 +254,7 @@ export function settingsChanged(old: unknown, next: object): boolean {
  * as Discord's ThreadUpdate does (index.ts SOURCE_EVENTS): the cycle
  * writes the edit back to Discord (threadSettings.ts). The library emits
  * ThreadUpdate for both CHANNEL_UPDATE and THREAD_UPDATE of a thread.
- * Bifröst's own writes schedule a cycle too, which finds nothing to do.
+ * BananaFederation's own writes schedule a cycle too, which finds nothing to do.
  * Returns a function that stops it.
  */
 export function listenToFluxerThreadSettings(
@@ -285,12 +285,12 @@ export const FLUXER_FALLBACK_WATCH_MS = 1_000;
 
 type ClientRef = { readonly current: FluxerClient | null };
 
-/** Callbacks run when upstream assigns `current`, per observed ref. */
+/** Callbacks run when the relay assigns `current`, per observed ref. */
 const refWatchers = new WeakMap<object, Set<() => void>>();
 
 function notify(watchers: ReadonlySet<() => void>): void {
     for (const watcher of [...watchers]) {
-        // Upstream assigns the ref inside its restart code; nothing the
+        // The relay assigns the ref inside its restart code; nothing the
         // add-ons do there may throw into it.
         try {
             watcher();
@@ -321,7 +321,7 @@ function makeObservable(ref: object): Set<() => void> | null {
 
 /**
  * Calls `onChange` right after each assignment to `ref.current`. Reads and
- * writes behave as before for upstream. Returns a function that stops it,
+ * writes behave as before for the relay. Returns a function that stops it,
  * or null when the property cannot be observed.
  */
 export function observeClientRef(
@@ -337,9 +337,9 @@ export function observeClientRef(
 }
 
 /**
- * Upstream replaces the Fluxer client when it restarts the connection, and
+ * The relay replaces the Fluxer client when it restarts the connection, and
  * listeners do not move with it. This re-attaches them to the new client
- * as soon as upstream assigns it to the ref, with a slow poll as a safety
+ * as soon as the relay assigns it to the ref, with a slow poll as a safety
  * net (a fast one when the ref cannot be observed). Returns a function
  * that stops watching and detaches.
  */

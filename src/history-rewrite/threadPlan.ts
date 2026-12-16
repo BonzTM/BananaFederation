@@ -25,7 +25,7 @@ import type { DoneCopy } from './sources';
  * forum post's first message shares the thread's ID on both platforms.
  */
 
-/** A history copy in the thread, from bifrost's table and the archive. */
+/** A history copy in the thread, from BananaFederation's table and the archive. */
 export interface ThreadCopy {
     readonly webhookId: string;
     readonly discordMessageId: string;

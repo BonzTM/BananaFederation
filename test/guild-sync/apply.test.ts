@@ -706,7 +706,7 @@ describe('channel links, forum tags and threads', () => {
         const post = s.guild.snapshot.threads.find((t) => t.name === 'Patch 2');
         assert.equal(post?.archived, true);
         assert.deepEqual(post?.tags, ['help']);
-        // Bifröst's own write is no Fluxer edit: nothing goes back.
+        // BananaFederation's own write is no Fluxer edit: nothing goes back.
         assert.deepEqual(s.discordThreads.calls, []);
         assert.equal(opCount((await s.cycle()).plan), 0);
     });

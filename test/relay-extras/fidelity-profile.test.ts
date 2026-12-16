@@ -22,14 +22,14 @@ describe('webhookName', () => {
         assert.equal(webhookName('  Ally  ', 'fluxer'), 'Ally');
     });
 
-    it('keeps upstream when the name is missing, blank or too long', () => {
+    it('keeps the relay when the name is missing, blank or too long', () => {
         assert.equal(webhookName(null, 'fluxer'), null);
         assert.equal(webhookName('   ', 'fluxer'), null);
         assert.equal(webhookName('x'.repeat(81), 'fluxer'), null);
         assert.equal(webhookName('x'.repeat(80), 'fluxer'), 'x'.repeat(80));
     });
 
-    it('keeps upstream for a name Discord refuses', () => {
+    it('keeps the relay for a name Discord refuses', () => {
         assert.equal(webhookName('Discord fan', 'discord'), null);
         assert.equal(webhookName('clyde', 'discord'), null);
         assert.equal(webhookName('Discord fan', 'fluxer'), 'Discord fan');
@@ -39,7 +39,7 @@ describe('webhookName', () => {
 describe('fidelity names and avatars, Discord to Fluxer', () => {
     const transformer = new DiscordMessageTransformer();
 
-    it('keeps upstream username and avatar when not installed', async () => {
+    it('keeps the relay username and avatar when not installed', async () => {
         const out = await transformer.transformMessage(
             discordMessage({ member: member('Ally', 'https://cdn/server.png') })
         );

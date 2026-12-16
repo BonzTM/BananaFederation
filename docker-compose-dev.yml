@@ -1,14 +1,16 @@
+# Isolated base relay development. Uses separate storage with add-ons disabled.
+name: bananafederation-dev
 services:
-  bifrost:
+  bananafederation:
+    extends:
+      file: docker-compose.yml
+      service: bananafederation
+    image: bananafederation:development
     build:
       context: .
-      dockerfile: Dockerfile
-      args:
-        GIT_COMMIT: abc1234
-        APP_VERSION: 1.2.3
-    container_name: bifrost
-    restart: unless-stopped
-    env_file:
-      - .env
-    volumes:
-      - ./config:/config
+    restart: "no"
+    environment:
+      BF_DB_DIALECT: sqlite
+      BF_ADDONS_ENABLED: "false"
+volumes:
+  bananafederation_config:

@@ -1,9 +1,9 @@
 import type { WebhookMessageData } from '../services/WebhookService';
 
 /**
- * The seams between guild-sync and Bifröst's relay: channel links with
+ * The seams between guild-sync and BananaFederation's relay: channel links with
  * their webhooks, and the first message of a thread or forum post. The
- * implementations (upstreamBridge.ts) call upstream's services.
+ * implementations (relayBridge.ts) call the relay's services.
  */
 
 /** What the relay sends through a webhook: text, author name and avatar. */
@@ -14,7 +14,7 @@ export interface WebhookRef {
     readonly token: string;
 }
 
-/** One bridged channel pair, as upstream's `channel_links` stores it. */
+/** One bridged channel pair, as the relay's `channel_links` stores it. */
 export interface LinkedChannel {
     readonly id: string;
     readonly guildLinkId: string;

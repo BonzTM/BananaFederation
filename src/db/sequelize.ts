@@ -29,7 +29,7 @@ if (DB_DIALECT === 'postgres') {
 } else {
     sequelize = new Sequelize({
         dialect: 'sqlite',
-        storage: path.join(CONFIG_PATH, 'data.sqlite'),
+        storage: path.join(CONFIG_PATH, 'bananafederation.sqlite'),
         logging: false,
     });
     logger.info('Using SQLite database');

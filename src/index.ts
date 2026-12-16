@@ -35,30 +35,28 @@ import {
     generateFluxerBotInviteLink,
 } from './utils/generateBotInvite';
 import logger from './utils/logging/logger';
-// Fork hook: the add-on bootstrap (src/addons/fork.ts).
-import { forkInit, monitorRelay } from './addons/fork';
+// the add-on bootstrap (src/addons/runtime.ts).
+import { configureAddons, monitorRelay } from './addons/runtime';
 import DiscordStatsService from './services/statsService/DiscordStatsService';
 import FluxerStatsService from './services/statsService/FluxerStatsService';
-// Fork hook: relay catch-up after downtime (src/relay-extras/catchUp).
-import { forkCatchUp } from './relay-extras/catchUp/fork';
+// relay catch-up after downtime (src/relay-extras/catchUp).
+import { configureCatchUp } from './relay-extras/catchUp/runtime';
 
 process.on('unhandledRejection', (reason) => {
     logger.error('Unhandled promise rejection:', reason);
 });
 
 const main = async () => {
-    // Fork hook: fail startup on bad add-on settings, before anything runs.
-    const fork = forkInit();
+    // fail startup on bad add-on settings, before anything runs.
+    const bootstrap = configureAddons();
 
     await initDatabase();
-    // Fork hook: add-on tables, only when add-ons are on.
-    await fork.initDatabase();
+    // add-on tables, only when add-ons are on.
+    await bootstrap.initDatabase();
 
+    logger.debug(`GIT_COMMIT: ${GIT_COMMIT ?? 'unset — stats will show N/A'}`);
     logger.debug(
-        `GIT_COMMIT: ${GIT_COMMIT ?? 'not resolved — stats will show N/A'}`
-    );
-    logger.debug(
-        `REPO_URL: ${REPO_URL ?? 'not resolved — build link will be hash only'}`
+        `REPO_URL: ${REPO_URL ?? 'unset — build link will be hash only'}`
     );
 
     const metricsService = new MetricsService(METRICS_PORT);
@@ -94,9 +92,9 @@ const main = async () => {
         cachedChannelLinkRepo,
         cachedMessageLinkRepo
     );
-    // Fork hook: reads BF_RELAY_CATCH_UP* and notes the start time, before
+    // reads BF_RELAY_CATCH_UP* and notes the start time, before
     // either client can relay a live message.
-    const catchUp = forkCatchUp(linkService, metricsService);
+    const catchUp = configureCatchUp(linkService, metricsService);
     const webhookService = new WebhookService();
     const discordEntityResolver = new DiscordEntityResolver();
     const fluxerEntityResolver = new FluxerEntityResolver();
@@ -122,7 +120,7 @@ const main = async () => {
         discordStatsService,
         fluxerStatsService,
         dbStatsService,
-        // Fork hook: live copies wait behind a channel's catch-up.
+        // live copies wait behind a channel's catch-up.
         catchUp: catchUp.hooks,
     };
 
@@ -235,16 +233,16 @@ const main = async () => {
             discordStatsService,
             fluxerStatsService,
             dbStatsService,
-            // Fork hook: add-on intents, partials and commands.
-            extend: fork.discordExtension(linkService),
-            // Fork hook: live copies wait behind a channel's catch-up.
+            // add-on intents, partials and commands.
+            extend: bootstrap.discordExtension(linkService),
+            // live copies wait behind a channel's catch-up.
             catchUp: catchUp.hooks,
         }),
         connectFluxer(),
     ]);
 
-    // Fork hook: add-ons start after both clients and stop on shutdown.
-    const addons = await fork.start({
+    // add-ons start after both clients and stop on shutdown.
+    const addons = await bootstrap.start({
         discordClient,
         fluxerClientRef,
         linkService,
@@ -256,7 +254,7 @@ const main = async () => {
     monitorRelay(
         metricsService.health,
         healthCheckService,
-        fork.config.enabled,
+        bootstrap.config.enabled,
         addons,
         () => fluxerClientRef.current !== null
     );
@@ -264,12 +262,12 @@ const main = async () => {
         'Startup complete. Gateway and database readiness are reported on /readyz.'
     );
 
-    // Fork hook: after the add-ons, so caught-up copies get the same message
+    // after the add-ons, so caught-up copies get the same message
     // fidelity as live ones. Runs in the background and never rejects.
     void catchUp.start({ discordClient, fluxerClientRef });
 
     if (ENABLE_WEB_DASHBOARD) {
-        const webApp = createWebApp({
+        const webApp = await createWebApp({
             linkService,
             webhookService,
             discordClient,

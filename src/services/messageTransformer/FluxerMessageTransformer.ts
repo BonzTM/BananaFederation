@@ -1,12 +1,12 @@
 import { Message, MessageAttachmentFlags } from '@fluxerjs/core';
 import MessageTransformer from './MessageTransformer';
 import { WebhookMessageData } from '../WebhookService';
-// Fork: breakMentions runs through the fidelity view.
+// breakMentions runs through the fidelity view.
 import { sanitizeMentions } from '../../utils/sanitizeMentions';
 import { buildFluxerStickerUrl } from '../../utils/buildStickerUrl';
 import WebhookEmbed from '../WebhookEmbed';
 import { GeneralEmoji } from '../../utils/emojis';
-// Fork: mentions, pings and names (src/relay-extras/fidelity).
+// mentions, pings and names (src/relay-extras/fidelity).
 import {
     fluxerFidelity,
     NO_FIDELITY,
@@ -19,12 +19,12 @@ export default class FluxerMessageTransformer extends MessageTransformer<
 > {
     private sanitizeContent(
         message: Message,
-        fidelity: FidelityView = NO_FIDELITY // Fork
+        fidelity: FidelityView = NO_FIDELITY
     ): string {
-        // Fork: spares the mentions fidelity lets ping.
+        // spares the mentions fidelity lets ping.
         return fidelity.breakMentions(
             sanitizeMentions(message.content, {
-                mapMention: fidelity.mention, // Fork
+                mapMention: fidelity.mention,
                 resolveUser: (id) => {
                     const user = message.client.users.get(id);
                     return user ? user.username : null;
@@ -46,10 +46,10 @@ export default class FluxerMessageTransformer extends MessageTransformer<
         message: Message,
         discordEmojis: GeneralEmoji[] = []
     ): Promise<WebhookMessageData> {
-        const fidelity = await fluxerFidelity(message); // Fork
+        const fidelity = await fluxerFidelity(message);
         const sanitizedContent = this.sanitizeContent(message, fidelity);
         const emojiReplacedContent = this.replaceEmojis(
-            fidelity.emojis(sanitizedContent, discordEmojis), // Fork
+            fidelity.emojis(sanitizedContent, discordEmojis),
             discordEmojis
         );
 
@@ -110,6 +110,6 @@ export default class FluxerMessageTransformer extends MessageTransformer<
             avatarURL: message.author.avatarURL() || '',
             attachments: attachments,
             embeds,
-        }); // Fork
+        });
     }
 }

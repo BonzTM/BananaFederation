@@ -34,15 +34,15 @@ import FluxerStatsService from './services/statsService/FluxerStatsService';
 import DiscordStatsService from './services/statsService/DiscordStatsService';
 import StatsDiscordCommandHandler from './commands/discord/handlers/StatsDiscordCommandHandler';
 import { DbStatsService } from './services/DbStatsService';
-// Fork: the relay's channel check (src/relay-extras/channels.ts).
+// the relay's channel check (src/relay-extras/channels.ts).
 import { isRelayedDiscordChannel } from './relay-extras/channels';
-// Fork hook: the add-on extension type (src/addons/bootstrap.ts).
+// the add-on extension type (src/addons/bootstrap.ts).
 import type { DiscordClientExtension } from './addons/bootstrap';
-// Fork: tells real edits from pin and preview updates.
+// tells real edits from pin and preview updates.
 import { isContentEdit } from './relay-extras/edits';
-// Fork: keeps upstream commands out of DMs (src/addons/intents.ts).
-import { upstreamCommandAllowed } from './addons/intents';
-// Fork hook: relay catch-up (src/relay-extras/catchUp).
+// keeps base commands out of DMs (src/addons/intents.ts).
+import { relayCommandAllowed } from './addons/intents';
+// relay catch-up (src/relay-extras/catchUp).
 import { orderedChange, type CatchUpHooks } from './relay-extras/catchUp/gate';
 
 const startDiscordClient = async ({
@@ -56,9 +56,9 @@ const startDiscordClient = async ({
     discordStatsService,
     fluxerStatsService,
     dbStatsService,
-    // Fork hook: what the enabled add-ons add (src/addons/bootstrap.ts).
+    // what the enabled add-ons add (src/addons/bootstrap.ts).
     extend = {},
-    // Fork hook: relay catch-up (src/relay-extras/catchUp).
+    // relay catch-up (src/relay-extras/catchUp).
     catchUp,
 }: {
     linkService: LinkService;
@@ -71,7 +71,7 @@ const startDiscordClient = async ({
     discordStatsService: DiscordStatsService;
     fluxerStatsService: FluxerStatsService;
     dbStatsService: DbStatsService;
-    // Fork hook: add-on intents, partials and commands.
+    // add-on intents, partials and commands.
     extend?: Partial<DiscordClientExtension>;
     catchUp?: CatchUpHooks;
 }): Promise<Client> => {
@@ -112,7 +112,7 @@ const startDiscordClient = async ({
         queueService,
         fluxerEntityResolver,
     });
-    // Fork: catch-up relays through this same relay; live copies wait
+    // catch-up relays through this same relay; live copies wait
     // behind a running catch-up of their channel (src/relay-extras/catchUp).
     const relayLive = catchUp
         ? catchUp.discord.bind(messageRelay)
@@ -236,7 +236,7 @@ const startDiscordClient = async ({
             logger,
             async (receivedAt) => {
                 if (newMessage.webhookId) return;
-                // Fork: a pin or link preview is not an edit; relaying it marks the
+                // a pin or link preview is not an edit; relaying it marks the
                 // copy "(edited)" (src/relay-extras/edits.ts).
                 if (!isContentEdit(_oldMessage, newMessage, receivedAt)) return;
 
@@ -318,15 +318,15 @@ const startDiscordClient = async ({
         if (
             isCommandString(message.content, COMMAND_PREFIX) &&
             !message.author.bot &&
-            // Fork: add-on DM intents never open upstream commands to DMs.
-            upstreamCommandAllowed(message.inGuild(), extend.intents ?? [])
+            // add-on DM intents never open base commands to DMs.
+            relayCommandAllowed(message.inGuild(), extend.intents ?? [])
         ) {
             await handleCommand(message);
         }
 
         if (
             message.inGuild() &&
-            // Fork: announcement and voice-channel chat relay like text
+            // announcement and voice-channel chat relay like text
             // channels; neither is a TextChannel. Threads stay with the
             // guild-sync add-on's thread relay.
             isRelayedDiscordChannel(message.channel) &&

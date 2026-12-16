@@ -38,7 +38,11 @@ import {
     useInviteLink,
     useMe,
 } from '@/api/client';
-import type { GuildSummary } from '../../../src/web/types';
+import type {
+    GuildSummary,
+    GuildPair,
+    GuildsResponse,
+} from '../../../src/web/types';
 import GuildIcon from '../components/GuildIcon';
 import { Layout } from '../components/Layout';
 import {
@@ -69,7 +73,7 @@ function GuildOptionRow({ guild }: { guild: GuildSummary }) {
             <span className="min-w-0 flex-1 truncate">{guild.name}</span>
             {!guild.botPresent && (
                 <PackageX
-                    aria-label="Bifröst not installed"
+                    aria-label="BananaFederation not installed"
                     className="text-muted-foreground size-3.5 shrink-0"
                 />
             )}
@@ -106,7 +110,7 @@ function InviteHint({
         <Alert variant="warning" className="mt-1.5">
             <PackageX />
             <AlertDescription className="gap-2">
-                <span>Bifröst isn't in {guild.name} yet.</span>
+                <span>BananaFederation isn't in {guild.name} yet.</span>
                 <Button
                     size="xs"
                     className="self-start"
@@ -335,194 +339,177 @@ function CreateGuildLinkDialog({
     );
 }
 
+type RemoveLink = ReturnType<typeof useDeleteGuildLink>;
+
+function UnlinkServers({
+    pair,
+    remove,
+}: {
+    pair: GuildPair;
+    remove: RemoveLink;
+}) {
+    const unlink = () =>
+        remove.mutate(pair.guildLinkId, {
+            onError: (err) =>
+                toastManager.add({
+                    title: 'Could not unlink servers',
+                    description: err.message,
+                }),
+        });
+    return (
+        <AlertDialog>
+            <AlertDialogTrigger
+                render={
+                    <Button
+                        aria-label="Unlink servers"
+                        variant="destructive-outline"
+                        disabled={remove.isPending}
+                    />
+                }
+            >
+                <Trash aria-hidden="true" />
+            </AlertDialogTrigger>
+            <AlertDialogPopup>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>Unlink these servers?</AlertDialogTitle>
+                    <AlertDialogDescription className="wrap-anywhere">
+                        This removes the bridge between {pair.discord.name} and{' '}
+                        {pair.fluxer.name}, including all channel links between
+                        them.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogClose render={<Button variant="ghost" />}>
+                        Cancel
+                    </AlertDialogClose>
+                    <AlertDialogClose
+                        render={
+                            <Button
+                                variant="destructive"
+                                disabled={remove.isPending}
+                            />
+                        }
+                        onClick={unlink}
+                    >
+                        Unlink servers
+                    </AlertDialogClose>
+                </AlertDialogFooter>
+            </AlertDialogPopup>
+        </AlertDialog>
+    );
+}
+
+function ServerLabel({ guild }: { guild: GuildSummary }) {
+    return (
+        <span className="flex min-w-0 items-center gap-2">
+            <GuildIcon guild={guild} />
+            <span className="truncate" title={guild.name}>
+                {guild.name}
+            </span>
+            {!guild.botPresent && <Badge variant="warning">Bot missing</Badge>}
+        </span>
+    );
+}
+
+function ServerPair({ pair, remove }: { pair: GuildPair; remove: RemoveLink }) {
+    return (
+        <Card>
+            <CardPanel className="flex items-center justify-between gap-4 p-4">
+                <Link
+                    to={`/guilds/${pair.guildLinkId}`}
+                    className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:gap-6"
+                >
+                    <ServerLabel guild={pair.discord} />
+                    <span
+                        aria-hidden="true"
+                        className="hidden text-muted-foreground sm:inline"
+                    >
+                        &harr;
+                    </span>
+                    <ServerLabel guild={pair.fluxer} />
+                </Link>
+                <UnlinkServers pair={pair} remove={remove} />
+            </CardPanel>
+        </Card>
+    );
+}
+
+function ServerList({
+    guilds,
+    connected,
+}: {
+    guilds: GuildsResponse;
+    connected: boolean;
+}) {
+    const remove = useDeleteGuildLink();
+    const { linkedPairs, unlinkedDiscordGuilds, unlinkedFluxerGuilds } = guilds;
+    const action =
+        connected &&
+        unlinkedDiscordGuilds.length > 0 &&
+        unlinkedFluxerGuilds.length > 0 ? (
+            <CreateGuildLinkDialog
+                discordGuilds={unlinkedDiscordGuilds}
+                fluxerGuilds={unlinkedFluxerGuilds}
+            />
+        ) : null;
+    return (
+        <div className="flex flex-col gap-8">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-xl font-semibold">Bridged servers</h1>
+                {linkedPairs.length > 0 && action}
+            </div>
+            <section className="flex flex-col gap-3">
+                {linkedPairs.length === 0 && (
+                    <Empty>
+                        <EmptyHeader>
+                            <EmptyMedia variant="icon">
+                                <PackageOpen />
+                            </EmptyMedia>
+                            <EmptyTitle>No bridged servers</EmptyTitle>
+                            <EmptyDescription>
+                                {connected
+                                    ? "You haven't linked any Discord and Fluxer servers yet."
+                                    : 'Connect your other account to link servers.'}
+                            </EmptyDescription>
+                        </EmptyHeader>
+                        {action && <EmptyContent>{action}</EmptyContent>}
+                    </Empty>
+                )}
+                {linkedPairs.map((pair) => (
+                    <ServerPair
+                        key={pair.guildLinkId}
+                        pair={pair}
+                        remove={remove}
+                    />
+                ))}
+            </section>
+        </div>
+    );
+}
+
 export function Home() {
     const { data: me } = useMe();
-    const { data: guilds, isLoading } = useGuilds();
-    const deleteGuildLink = useDeleteGuildLink();
-
-    if (isLoading || !guilds) {
-        return (
-            <Layout requiredAuth="either">
-                <div className="flex flex-col gap-8">
-                    <div className="flex items-center justify-between">
-                        <Skeleton className="h-7 w-40 rounded-md" />
-                        <Skeleton className="h-9 w-36 rounded-lg" />
-                    </div>
-                    <section className="flex flex-col gap-3">
-                        {[0, 1, 2].map((i) => (
-                            <Card key={i}>
-                                <CardPanel className="flex items-center justify-between gap-4 p-4">
-                                    <div className="flex flex-1 items-center gap-6">
-                                        <div className="flex items-center gap-2">
-                                            <Skeleton className="size-8 rounded-full" />
-                                            <Skeleton className="h-4 w-28 rounded-md" />
-                                        </div>
-                                        <Skeleton className="h-4 w-4 rounded-md" />
-                                        <div className="flex items-center gap-2">
-                                            <Skeleton className="size-8 rounded-full" />
-                                            <Skeleton className="h-4 w-28 rounded-md" />
-                                        </div>
-                                    </div>
-                                    <Skeleton className="size-9 rounded-lg" />
-                                </CardPanel>
-                            </Card>
-                        ))}
-                    </section>
-                </div>
-            </Layout>
-        );
-    }
-
-    const canCreateLink =
-        me?.discord &&
-        me?.fluxer &&
-        guilds.unlinkedDiscordGuilds.length > 0 &&
-        guilds.unlinkedFluxerGuilds.length > 0;
-
+    const { data, isError, refetch } = useGuilds(
+        Boolean(me?.discord || me?.fluxer)
+    );
     return (
         <Layout requiredAuth="either">
-            <div className="flex flex-col gap-8">
-                <div className="flex items-center justify-between">
-                    <h1 className="text-xl font-semibold">Bridged servers</h1>
-                    {canCreateLink && (
-                        <CreateGuildLinkDialog
-                            discordGuilds={guilds.unlinkedDiscordGuilds}
-                            fluxerGuilds={guilds.unlinkedFluxerGuilds}
-                        />
-                    )}
+            {isError ? (
+                <div className="grid justify-items-start gap-3">
+                    <p role="alert">Could not load your servers.</p>
+                    <Button onClick={() => void refetch()}>Try again</Button>
                 </div>
-
-                <section className="flex flex-col gap-3">
-                    {guilds.linkedPairs.length === 0 && (
-                        <Empty>
-                            <EmptyHeader>
-                                <EmptyMedia variant="icon">
-                                    <PackageOpen />
-                                </EmptyMedia>
-                                <EmptyTitle>No bridged servers</EmptyTitle>
-                                <EmptyDescription>
-                                    You haven't linked any Discord servers to
-                                    Fluxer guilds yet.
-                                </EmptyDescription>
-                            </EmptyHeader>
-                            <EmptyContent>
-                                <div className="flex gap-2">
-                                    {canCreateLink && (
-                                        <CreateGuildLinkDialog
-                                            discordGuilds={
-                                                guilds.unlinkedDiscordGuilds
-                                            }
-                                            fluxerGuilds={
-                                                guilds.unlinkedFluxerGuilds
-                                            }
-                                        />
-                                    )}
-                                </div>
-                            </EmptyContent>
-                        </Empty>
-                    )}
-                    {guilds.linkedPairs.map((pair) => (
-                        <Card key={pair.guildLinkId}>
-                            <CardPanel className="flex items-center justify-between gap-4 p-4">
-                                <Link
-                                    to={`/guilds/${pair.guildLinkId}`}
-                                    className="flex flex-1 items-center gap-6"
-                                >
-                                    <div className="flex items-center gap-2">
-                                        <GuildIcon guild={pair.discord} />
-                                        <span>{pair.discord.name}</span>
-                                        {!pair.discord.botPresent && (
-                                            <Badge variant="warning">
-                                                Bot missing
-                                            </Badge>
-                                        )}
-                                    </div>
-                                    <span className="text-muted-foreground">
-                                        &harr;
-                                    </span>
-                                    <div className="flex items-center gap-2">
-                                        <GuildIcon guild={pair.fluxer} />
-                                        <span>{pair.fluxer.name}</span>
-                                        {!pair.fluxer.botPresent && (
-                                            <Badge variant="warning">
-                                                Bot missing
-                                            </Badge>
-                                        )}
-                                    </div>
-                                </Link>
-                                <AlertDialog>
-                                    <AlertDialogTrigger
-                                        render={
-                                            <Button
-                                                aria-label="Unlink servers"
-                                                variant="destructive-outline"
-                                                disabled={
-                                                    deleteGuildLink.isPending
-                                                }
-                                            />
-                                        }
-                                    >
-                                        <Trash aria-hidden="true" />
-                                    </AlertDialogTrigger>
-                                    <AlertDialogPopup>
-                                        <AlertDialogHeader>
-                                            <AlertDialogTitle>
-                                                Are you sure you want to unlink
-                                                these servers?
-                                            </AlertDialogTitle>
-                                            <AlertDialogDescription>
-                                                This will remove the bridge
-                                                between {pair.discord.name}
-                                                and {pair.fluxer.name}. And all
-                                                channel links between them will
-                                                be unlinked as well.
-                                            </AlertDialogDescription>
-                                        </AlertDialogHeader>
-                                        <AlertDialogFooter>
-                                            <AlertDialogClose
-                                                render={
-                                                    <Button variant="ghost" />
-                                                }
-                                            >
-                                                Cancel
-                                            </AlertDialogClose>
-                                            <AlertDialogClose
-                                                render={
-                                                    <Button
-                                                        variant="destructive"
-                                                        loading={
-                                                            deleteGuildLink.isPending &&
-                                                            deleteGuildLink.variables ===
-                                                                pair.guildLinkId
-                                                        }
-                                                    />
-                                                }
-                                                onClick={() =>
-                                                    deleteGuildLink.mutate(
-                                                        pair.guildLinkId,
-                                                        {
-                                                            onError: (err) =>
-                                                                toastManager.add(
-                                                                    {
-                                                                        title: 'Could not unlink servers',
-                                                                        description:
-                                                                            err.message,
-                                                                    }
-                                                                ),
-                                                        }
-                                                    )
-                                                }
-                                            >
-                                                Unlink Servers
-                                            </AlertDialogClose>
-                                        </AlertDialogFooter>
-                                    </AlertDialogPopup>
-                                </AlertDialog>
-                            </CardPanel>
-                        </Card>
-                    ))}
-                </section>
-            </div>
+            ) : data ? (
+                <ServerList
+                    guilds={data}
+                    connected={!!me?.discord && !!me.fluxer}
+                />
+            ) : (
+                <Skeleton
+                    className="h-24 w-full rounded-lg"
+                    aria-label="Loading servers"
+                />
+            )}
         </Layout>
     );
 }

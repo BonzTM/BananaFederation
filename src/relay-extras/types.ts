@@ -2,7 +2,7 @@ import type { SnapshotSide } from '../addons/db/schema';
 import type { AddonLogger } from '../addons/isolation';
 
 /**
- * Live reactions and pins for relayed messages. Upstream Bifröst relays
+ * Live reactions and pins for relayed messages. The base relay relays
  * message text only; this module mirrors what people do to a message after
  * it was relayed.
  */
@@ -33,8 +33,8 @@ export interface ReactionEmoji {
 }
 
 /**
- * Lookups in upstream's data, implemented by the ReactionPorts section of
- * src/guild-sync/upstreamBridge.ts.
+ * Lookups in the relay's data, implemented by the ReactionPorts section of
+ * src/guild-sync/relayBridge.ts.
  */
 export interface RelayLookupPorts {
     /** The message_links pair of a message relayed in a bridged channel. */

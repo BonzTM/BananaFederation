@@ -6,13 +6,13 @@ import type {
 import type { CopyFidelity, PlainEmbed } from './types';
 
 /**
- * Upstream's rendering for a Fluxer copy that cannot carry a native reply
+ * The relay's rendering for a Fluxer copy that cannot carry a native reply
  * or sticker. Fluxer rejects the whole send when the replied-to message is
  * gone or a sticker is unknown, and a webhook edit can neither add nor
  * drop a message_reference or a sticker.
  */
 
-/** A fork field Fluxer can reject on its own. */
+/** A optional field Fluxer can reject on its own. */
 export type RejectedField = 'replyTo' | 'stickerIds';
 
 /** Each fallback drops one field, so a send needs at most this many. */
@@ -79,7 +79,7 @@ function rejectsStickers(error: ApiErrorShape): boolean {
 }
 
 /**
- * The fork field a failed Fluxer send was rejected for, or null when the
+ * The optional field a failed Fluxer send was rejected for, or null when the
  * failure is not about one: a 5xx, a network error, or another 4xx.
  */
 export function rejectedField(
@@ -111,7 +111,7 @@ function withImages(
     return [...(attachments ?? []), ...images];
 }
 
-/** The payload without the native reply, with upstream's quote back. */
+/** The payload without the native reply, with the relay's quote back. */
 function withoutReply(data: WebhookMessageData): WebhookMessageData {
     const fidelity = data.fidelity ?? {};
     const pings = fidelity.pings
@@ -130,7 +130,7 @@ function withoutReply(data: WebhookMessageData): WebhookMessageData {
     };
 }
 
-/** The payload without native stickers, with upstream's images back. */
+/** The payload without native stickers, with the relay's images back. */
 function withoutStickers(data: WebhookMessageData): WebhookMessageData {
     const fidelity = data.fidelity ?? {};
     return {

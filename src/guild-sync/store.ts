@@ -302,7 +302,7 @@ export interface GuildSyncStore {
     ): Promise<RestoreCleared>;
 }
 
-/** Arbitrary constant: 'bfsg' in ASCII. Shared by every fork instance. */
+/** Arbitrary constant: 'bfsg' in ASCII. Shared by every bridge instance. */
 export const LEADER_LOCK_KEY = 0x62667367;
 /** 'bfhi': the history import loop. */
 export const HISTORY_LOCK_KEY = 0x62666869;
@@ -410,7 +410,7 @@ export function parseMapRow(row: Row): MapRow {
     };
 }
 
-/** `appliedFields` is NULL or a JSON object. Only the fork writes it. */
+/** `appliedFields` is NULL or a JSON object. Only the bridge writes it. */
 function parseApplied(value: unknown): AppliedFields | null {
     if (value === null || value === undefined) return null;
     if (typeof value !== 'object' || Array.isArray(value)) {
@@ -450,7 +450,7 @@ export function parsePlan(row: Row): Plan {
 const SNAPSHOT_ARRAYS = ['roles', 'channels', 'emojis', 'stickers'] as const;
 
 /**
- * Checks the top-level shape of a stored snapshot. Only the fork writes
+ * Checks the top-level shape of a stored snapshot. Only the bridge writes
  * this column, so a shallow check catches corruption and old formats.
  */
 export function parseSnapshot(payload: unknown): GuildSnapshot {
@@ -715,7 +715,7 @@ export const THREAD_RESET_OP = 'reset-delete';
  */
 export const RESTORE_OP = 'restore';
 
-/** {@link GuildSyncStore} on the fork's Postgres database. */
+/** {@link GuildSyncStore} on the bridge's Postgres database. */
 export class PostgresGuildSyncStore
     implements GuildSyncStore, ThreadRelayStore
 {

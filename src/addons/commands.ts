@@ -16,7 +16,7 @@ import type { AddonConfig } from './config';
 import type { AddonDatabaseState } from './db/migrator';
 import { addonDatabaseState } from './state';
 
-/** Builds a command handler once upstream has created the Discord client. */
+/** Builds a command handler once the relay has created the Discord client. */
 export type DiscordCommandFactory = (client: Client) => DiscordCommandHandler;
 
 export interface AddonCommandDeps {
@@ -54,7 +54,7 @@ export class AddonsOffCommandHandler extends DiscordCommandHandler {
 
 /**
  * Extra Discord commands the enabled add-ons need, by command name.
- * Empty when add-ons are off, so upstream's command list is unchanged.
+ * Empty when add-ons are off, so the relay's command list is unchanged.
  */
 export function addonDiscordCommands(
     config: AddonConfig,

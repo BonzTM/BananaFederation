@@ -6,7 +6,7 @@ body:
     - type: checkboxes
       attributes:
           label: Is there an existing bug report for this?
-          description: Please [search here](https://github.com/KartoffelChipss/bifrost/issues?q=is%3Aissue) to see if someone else has already reported this bug.
+          description: Please [search here](https://github.com/BonzTM/BananaFederation/issues?q=is%3Aissue) to see if someone else has already reported this bug.
           options:
               - label: I have searched the existing issues before opening this bug report.
                 required: true
@@ -41,21 +41,11 @@ body:
       validations:
           required: true
 
-    - type: dropdown
-      id: selfhosting
-      attributes:
-          label: Are you self hosting Bifröst?
-          options:
-              - 'Yes'
-              - 'No'
-      validations:
-          required: true
-
     - type: input
-      id: bifrost-version
+      id: bananafederation-version
       attributes:
-          label: Bifröst Version
-          placeholder: e.g. 1.4.0 (Leave this empty if using the hosted instance)
+          label: BananaFederation Version
+          placeholder: Version or full commit ID
       validations:
           required: false
 
@@ -73,6 +63,6 @@ body:
       id: additional-context
       attributes:
           label: Additional Context
-          description: Add any other context or screenshots about the problem here.
+          description: Remove tokens, private messages, links and identifying details before sharing logs or screenshots.
       validations:
           required: false

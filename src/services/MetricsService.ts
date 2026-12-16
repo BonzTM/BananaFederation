@@ -8,88 +8,88 @@ export default class MetricsService {
 
     public readonly health = new RelayHealth();
     private readonly ready = this.gauge(
-        'bifrost_relay_ready',
+        'bananafederation_relay_ready',
         '1 when base relay dependencies are ready'
     );
     private readonly database = this.gauge(
-        'bifrost_database_ready',
+        'bananafederation_database_ready',
         '1 when the base database probe is fresh and available'
     );
     private readonly databaseAt = this.gauge(
-        'bifrost_database_success_timestamp_seconds',
+        'bananafederation_database_success_timestamp_seconds',
         'Last successful base database sample'
     );
     private readonly addons = this.gauge(
-        'bifrost_addons_enabled',
+        'bananafederation_addons_enabled',
         '1 when add-ons are configured'
     );
     private readonly migrations = this.gauge(
-        'bifrost_addons_database_ready',
+        'bananafederation_addons_database_ready',
         '1 if add-on startup migrations succeeded'
     );
     private readonly degraded = this.gauge(
-        'bifrost_addons_degraded',
+        'bananafederation_addons_degraded',
         '1 on add-on startup, isolation, sampling, history or archive problems'
     );
     private readonly countsAt = this.gauge(
-        'bifrost_addons_sample_timestamp_seconds',
+        'bananafederation_addons_sample_timestamp_seconds',
         'Last successful add-on recovery sample'
     );
     private readonly history = this.gauge(
-        'bifrost_history_unfinished',
+        'bananafederation_history_unfinished',
         'Unfinished history reservations including in-flight sends, -1 unknown'
     );
     private readonly failed = this.gauge(
-        'bifrost_history_failed',
+        'bananafederation_history_failed',
         'Failed history jobs, -1 unknown'
     );
     private readonly threads = this.gauge(
-        'bifrost_thread_unfinished',
+        'bananafederation_thread_unfinished',
         'Unresolved thread reservations including in-flight sends, -1 unknown'
     );
     private readonly archive = this.gauge(
-        'bifrost_archive_blocked',
+        'bananafederation_archive_blocked',
         'Failed or forbidden archive channels, -1 unknown'
     );
     private readonly files = this.gauge(
-        'bifrost_archive_file_problems',
+        'bananafederation_archive_file_problems',
         'Failed or unavailable archive files, -1 unknown'
     );
     public readonly queueEnabled = this.gauge(
-        'bifrost_queue_enabled',
+        'bananafederation_queue_enabled',
         '1 if the retry queue is enabled'
     );
     public readonly queueAt = this.gauge(
-        'bifrost_queue_sample_timestamp_seconds',
+        'bananafederation_queue_sample_timestamp_seconds',
         'Last successful queue sample'
     );
     public readonly recoveryEnabled = this.gauge(
-        'bifrost_channel_recovery_enabled',
+        'bananafederation_channel_recovery_enabled',
         '1 if channel catch-up is enabled'
     );
     public readonly recoveryAt = this.gauge(
-        'bifrost_channel_recovery_sample_timestamp_seconds',
+        'bananafederation_channel_recovery_sample_timestamp_seconds',
         'Last channel catch-up result'
     );
 
     public readonly queueAge = this.gauge(
-        'bifrost_queue_oldest_seconds',
+        'bananafederation_queue_oldest_seconds',
         'Age of oldest unresolved queue entry, -1 before sampling'
     );
     public readonly queueReview = this.gauge(
-        'bifrost_queue_review',
+        'bananafederation_queue_review',
         'Uncertain, rejected, expired or exhausted queue entries, -1 before sampling'
     );
     public readonly recoveryFailures = this.gauge(
-        'bifrost_channel_recovery_failures',
+        'bananafederation_channel_recovery_failures',
         'Failed reads and deliveries in the last channel scan'
     );
     public readonly recoveryPending = this.gauge(
-        'bifrost_channel_recovery_pending',
+        'bananafederation_channel_recovery_pending',
         'Incomplete channel directions in the last scan, -1 when unavailable'
     );
     public readonly recoverySuccess = this.gauge(
-        'bifrost_channel_recovery_success_timestamp_seconds',
+        'bananafederation_channel_recovery_success_timestamp_seconds',
         'Time of last complete channel scan'
     );
     public readonly discordUp: Gauge;
@@ -106,33 +106,33 @@ export default class MetricsService {
         this.recoveryPending.set(-1);
         this.recoveryFailures.set(-1);
         this.discordUp = new Gauge({
-            name: 'bifrost_discord_up',
+            name: 'bananafederation_discord_up',
             help: '1 if Discord bot is healthy, 0 otherwise',
             registers: [this.registry],
         });
 
         this.fluxerUp = new Gauge({
-            name: 'bifrost_fluxer_up',
+            name: 'bananafederation_fluxer_up',
             help: '1 if Fluxer bot is healthy, 0 otherwise',
             registers: [this.registry],
         });
 
         this.healthPingMs = new Gauge({
-            name: 'bifrost_health_ping_ms',
+            name: 'bananafederation_health_ping_ms',
             help: 'Health check round-trip ping in milliseconds',
             labelNames: ['bot'],
             registers: [this.registry],
         });
 
         this.messagesRelayed = new Counter({
-            name: 'bifrost_messages_relayed_total',
+            name: 'bananafederation_messages_relayed_total',
             help: 'Total number of messages successfully relayed',
             labelNames: ['direction'],
             registers: [this.registry],
         });
 
         this.messageRelayErrors = new Counter({
-            name: 'bifrost_message_relay_errors_total',
+            name: 'bananafederation_message_relay_errors_total',
             help: 'Total number of message relay errors',
             labelNames: ['direction'],
             registers: [this.registry],

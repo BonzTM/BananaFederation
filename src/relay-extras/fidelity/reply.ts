@@ -2,7 +2,7 @@ import { otherSide } from '../types';
 import type { FidelityPorts, SourceFacts, TargetMessageRef } from './types';
 
 /**
- * The counterpart a copy can natively reply to, or null to keep upstream's
+ * The counterpart a copy can natively reply to, or null to keep the relay's
  * quote embed.
  *
  * Only Fluxer webhooks take a reply: Discord's execute-webhook body has no

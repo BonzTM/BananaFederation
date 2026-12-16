@@ -15,8 +15,8 @@ import { createRecordingLogger } from '../addons/fakes';
 
 /** Name sync's SQL on Postgres: its store, and the Fluxer-side function. */
 const url = process.env.BF_TEST_POSTGRES_URL;
-const BIFROST = 'bifrost_test_names_bifrost';
-const FLUXER = 'bifrost_test_names_fluxer';
+const BRIDGE = 'bananafederation_test_names_bridge';
+const FLUXER = 'bananafederation_test_names_fluxer';
 const GUILD_LINK = '00000000-0000-4000-8000-000000000001';
 const JOB = '00000000-0000-4000-8000-000000000002';
 const CHANNEL_LINK = '00000000-0000-4000-8000-000000000003';
@@ -32,7 +32,7 @@ async function freshDatabase(name: string): Promise<Sequelize> {
     await admin.query(`DROP DATABASE IF EXISTS ${name}`);
     await admin.query(`CREATE DATABASE ${name}`);
     await admin.query(
-        `DO $$ BEGIN CREATE ROLE bifrost_bridge NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$`
+        `DO $$ BEGIN CREATE ROLE bananafederation_bridge NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$`
     );
     await admin.close();
     return new Sequelize(databaseUrl(url ?? '', name), { logging: false });
@@ -45,12 +45,12 @@ function bridgeFunctions(): string {
 }
 
 describe('name sync on Postgres', { skip: !url }, () => {
-    let bifrost: Sequelize;
+    let bridgeDb: Sequelize;
     let fluxer: Sequelize;
 
     before(async () => {
-        bifrost = await freshDatabase(BIFROST);
-        const qi = bifrost.getQueryInterface();
+        bridgeDb = await freshDatabase(BRIDGE);
+        const qi = bridgeDb.getQueryInterface();
         await qi.createTable('guild_links', {
             id: { type: DataTypes.UUID, primaryKey: true },
             createdAt: { type: DataTypes.DATE, allowNull: false },
@@ -69,32 +69,32 @@ describe('name sync on Postgres', { skip: !url }, () => {
             discordMessageId: { type: DataTypes.STRING },
             fluxerMessageId: { type: DataTypes.STRING },
         });
-        await bifrost.query(
+        await bridgeDb.query(
             `INSERT INTO guild_links (id, "createdAt") VALUES ($1, now())`,
             { bind: [GUILD_LINK] }
         );
-        await runAddonMigrations(bifrost, createRecordingLogger());
-        await bifrost.query(
+        await runAddonMigrations(bridgeDb, createRecordingLogger());
+        await bridgeDb.query(
             `INSERT INTO channel_links (id, "guildLinkId", "fluxerChannelId", "fluxerWebhookId", "fluxerWebhookToken")
              VALUES ($1, $2, '300', '7', 'bridge-token')`,
             { bind: [CHANNEL_LINK, GUILD_LINK] }
         );
-        await bifrost.query(
+        await bridgeDb.query(
             `INSERT INTO ${TABLES.historyJobs} (id, "guildLinkId", kind, "discordId", status, "importWebhookId", "importWebhookToken", "createdAt", "updatedAt")
              VALUES ($1, $2, 'channel', '200', 'done', '8', 'import-token', now(), now())`,
             { bind: [JOB, GUILD_LINK] }
         );
-        await bifrost.query(
+        await bridgeDb.query(
             `INSERT INTO ${TABLES.historyMessages} ("discordMessageId", "jobId", "discordAuthorId", "fluxerMessageId", "fluxerTargetId", "inThread", "webhookId", "createdAt")
              VALUES ('11', $1, '500', '1011', '300', false, '8', now()), ('12', $1, '500', '1012', '300', false, '7', now())`,
             { bind: [JOB] }
         );
-        await bifrost.query(
+        await bridgeDb.query(
             `INSERT INTO message_links (id, "guildLinkId", "channelLinkId", "discordMessageId", "fluxerMessageId")
              VALUES ('00000000-0000-4000-8000-000000000004', $1, $2, '13', '1013')`,
             { bind: [GUILD_LINK, CHANNEL_LINK] }
         );
-        await bifrost.query(
+        await bridgeDb.query(
             `INSERT INTO ${TABLES.archiveMessages} ("messageId", "channelId", "guildId", "authorId", "createdAt", raw, redacted, "fetchedAt")
              VALUES ('13', '200', '100', '500', now(), '{}'::jsonb, false, now())`
         );
@@ -107,7 +107,7 @@ describe('name sync on Postgres', { skip: !url }, () => {
                 expires_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now(),
                 sort_id bigint, PRIMARY KEY (table_name, row_key))`);
         await fluxer.query(bridgeFunctions());
-        await fluxer.query(`INSERT INTO bifrost.allowed_targets
+        await fluxer.query(`INSERT INTO bananafederation.allowed_targets
             (guild_id, channel_id, hook_id, rename, bot_id, oldest_bucket) VALUES
             ('100','300','8',true,null,null), ('100','300','7',true,null,null),
             ('100','901','7',false,'1565044763378319360',null),
@@ -116,7 +116,7 @@ describe('name sync on Postgres', { skip: !url }, () => {
 
     it('allows the bridge role to run probes without allowing direct writes', async () => {
         await fluxer.transaction(async (transaction) => {
-            await fluxer.query('SET LOCAL ROLE bifrost_bridge', {
+            await fluxer.query('SET LOCAL ROLE bananafederation_bridge', {
                 transaction,
             });
             const [rights] = await fluxer.query<{
@@ -125,7 +125,7 @@ describe('name sync on Postgres', { skip: !url }, () => {
             }>(
                 `SELECT
                 has_table_privilege('public.fluxer_kv','UPDATE') AS direct,
-                has_table_privilege('bifrost.allowed_targets','INSERT') AS scope`,
+                has_table_privilege('bananafederation.allowed_targets','INSERT') AS scope`,
                 { transaction, type: QueryTypes.SELECT }
             );
             assert.deepEqual(rights, { direct: false, scope: false });
@@ -145,13 +145,13 @@ describe('name sync on Postgres', { skip: !url }, () => {
     });
 
     it('limits name maintenance to active, sync-created threads on this link', async () => {
-        await bifrost.query(
+        await bridgeDb.query(
             `INSERT INTO ${TABLES.objectMap} (id, "guildLinkId", kind, "discordId", "fluxerId", state, "missingCount", "createdBySync", "createdAt", "updatedAt")
          VALUES (gen_random_uuid(), $1, 'thread', '101', '301', 'active', 0, true, now(), now()),
                 (gen_random_uuid(), $1, 'thread', '102', '302', 'active', 0, false, now(), now())`,
             { bind: [GUILD_LINK] }
         );
-        const store = new PostgresNameStore(bifrost);
+        const store = new PostgresNameStore(bridgeDb);
         assert.deepEqual(await store.threadScope(GUILD_LINK), {
             threads: ['301'],
             hooks: ['7'],
@@ -164,12 +164,12 @@ describe('name sync on Postgres', { skip: !url }, () => {
     });
 
     after(async () => {
-        await bifrost.close();
+        await bridgeDb.close();
         await fluxer.close();
     });
 
     it('finds every copy of an author, with the token of the webhook that sent it', async () => {
-        const store = new PostgresNameStore(bifrost);
+        const store = new PostgresNameStore(bridgeDb);
         const copies = await store.copies(GUILD_LINK, '500');
         const byId = Object.fromEntries(
             copies.map((c) => [c.messageId, c.webhookToken])
@@ -182,8 +182,8 @@ describe('name sync on Postgres', { skip: !url }, () => {
     });
 
     it('finds the archived names of a member', async () => {
-        const store = new PostgresNameStore(bifrost);
-        await bifrost.query(
+        const store = new PostgresNameStore(bridgeDb);
+        await bridgeDb.query(
             `INSERT INTO ${TABLES.archiveMembers} ("guildId", "userId", username, "globalName", nick, avatar, "serverAvatar", "inGuild", "seenAt")
              VALUES ('100', '600', 'old', 'Old Name', null, null, null, false, now())`
         );
@@ -193,7 +193,7 @@ describe('name sync on Postgres', { skip: !url }, () => {
             username: 'old',
         });
         assert.equal(await store.archivedNames('100', '601'), null);
-        await bifrost.query(
+        await bridgeDb.query(
             `INSERT INTO ${TABLES.archiveMessages} ("messageId", "channelId", "guildId", "authorId", "createdAt", raw, redacted, "fetchedAt")
              VALUES ('14', '200', '100', '602', now(), $1::jsonb, false, now())`,
             {
@@ -265,33 +265,36 @@ describe('name sync on Postgres', { skip: !url }, () => {
     });
 
     it("retries authors that ran out of tries, and finds each channel's oldest moved copy", async () => {
-        const store = new PostgresNameStore(bifrost);
-        await bifrost.query(
+        const store = new PostgresNameStore(bridgeDb);
+        await bridgeDb.query(
             `INSERT INTO ${TABLES.nameSync} ("guildId", "discordUserId", dirty, failures) VALUES ('100', '700', false, 5)`
         );
         await store.retryFailed();
-        const [row] = await bifrost.query<{ dirty: boolean; failures: number }>(
+        const [row] = await bridgeDb.query<{
+            dirty: boolean;
+            failures: number;
+        }>(
             `SELECT dirty, failures FROM ${TABLES.nameSync} WHERE "discordUserId" = '700'`,
             { type: QueryTypes.SELECT }
         );
         assert.deepEqual(row, { dirty: true, failures: 0 });
-        await bifrost.query(
+        await bridgeDb.query(
             `UPDATE ${TABLES.historyMessages} SET native = true WHERE "discordMessageId" IN ('11', '12')`
         );
         assert.deepEqual(
             [...(await store.oldestNative(GUILD_LINK, 10))],
             [['300', '11']]
         );
-        await bifrost.query(
+        await bridgeDb.query(
             `DELETE FROM ${TABLES.nameSync} WHERE "discordUserId" = '700'`
         );
-        await bifrost.query(
+        await bridgeDb.query(
             `UPDATE ${TABLES.historyMessages} SET native = false`
         );
     });
 
     it('seeds authors once, and tracks what was applied', async () => {
-        const store = new PostgresNameStore(bifrost);
+        const store = new PostgresNameStore(bridgeDb);
         await store.seed('100', GUILD_LINK);
         await store.seed('100', GUILD_LINK);
         assert.deepEqual(await store.due('100', 10), [

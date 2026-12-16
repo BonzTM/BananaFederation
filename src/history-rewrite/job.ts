@@ -21,7 +21,7 @@ import {
     type CopyPlan,
     type PlanContext,
 } from './plan';
-import type { BifrostSource, DoneCopy, PendingCopy } from './sources';
+import type { BridgeSource, DoneCopy, PendingCopy } from './sources';
 
 /** Copies planned and written together, in one Fluxer transaction. */
 export const BATCH_SIZE = 1_000;
@@ -41,8 +41,8 @@ export interface FluxerSide {
 }
 
 export interface JobDeps {
-    readonly bifrost: Pick<
-        BifrostSource,
+    readonly bridge: Pick<
+        BridgeSource,
         'channels' | 'batch' | 'replyTargets' | 'emojis' | 'recordDone'
     >;
     readonly fluxer: FluxerSide;
@@ -107,15 +107,15 @@ export class RewriteJob {
     constructor(private readonly deps: JobDeps) {}
 
     async run(): Promise<JobReport> {
-        const { bifrost, fluxer } = this.deps;
+        const { bridge, fluxer } = this.deps;
         const threads = await fluxer.threadIds();
-        const targets = await bifrost.replyTargets(threads);
+        const targets = await bridge.replyTargets(threads);
         const context: PlanContext = {
             botUserId: this.deps.botUserId,
-            emojis: await bifrost.emojis(),
+            emojis: await bridge.emojis(),
             replyTarget: (id) => targets.get(id) ?? null,
         };
-        const channels = await bifrost.channels(MAX_CHANNELS);
+        const channels = await bridge.channels(MAX_CHANNELS);
         for (const channelId of channels) {
             await this.channel(channelId, threads, context);
         }
@@ -132,7 +132,7 @@ export class RewriteJob {
         else this.report.channels++;
         let after = '0';
         for (let i = 0; i < MAX_BATCHES; i++) {
-            const batch = await this.deps.bifrost.batch(
+            const batch = await this.deps.bridge.batch(
                 channelId,
                 after,
                 BATCH_SIZE
@@ -177,10 +177,7 @@ export class RewriteJob {
         this.report.recovered += recovered.length;
         if (!this.deps.apply) return;
         if (plans.length > 0) await this.write(channelId, plans);
-        await this.deps.bifrost.recordDone([
-            ...recovered,
-            ...plans.map(doneOf),
-        ]);
+        await this.deps.bridge.recordDone([...recovered, ...plans.map(doneOf)]);
         this.report.written += plans.length;
         this.deps.log(`channel ${channelId}: ${plans.length} written`);
     }

@@ -51,13 +51,13 @@ describe('fidelity emojis', () => {
         assert.equal(mapEmojis('<:wave:111>', synced, []), '<:wave:222>');
     });
 
-    it('leaves unsynced emojis for upstream to match by name', () => {
+    it('leaves unsynced emojis for the relay to match by name', () => {
         assert.equal(mapEmojis('<:other:333>', synced, []), '<:other:333>');
     });
 });
 
 describe('fidelity breakMentions', () => {
-    it('breaks every @ like upstream, except mention tokens', () => {
+    it('breaks every @ like the relay, except mention tokens', () => {
         assert.equal(
             breakUnpinged('@bob <@10> <@&20> a@b.c', false),
             '@​bob <@10> <@&20> a@​b.c'

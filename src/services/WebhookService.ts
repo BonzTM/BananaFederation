@@ -26,7 +26,7 @@ import {
 } from 'discord.js';
 import logger from '../utils/logging/logger';
 import WebhookEmbed from './WebhookEmbed';
-// Fork: pings, native replies and stickers (src/relay-extras/fidelity).
+// pings, native replies and stickers (src/relay-extras/fidelity).
 import {
     discordSendFields,
     fluxerEditFields,
@@ -48,7 +48,7 @@ export type WebhookAttachment = {
     url: string;
     name: string;
     spoiler?: boolean;
-    /** Fork: bytes, when the source said (fluxerFiles.ts). */
+    /** bytes, when the source said (fluxerFiles.ts). */
     size?: number;
 };
 
@@ -58,14 +58,14 @@ export type WebhookMessageData = {
     avatarURL: string;
     attachments?: WebhookAttachment[];
     embeds?: WebhookEmbed[];
-    fidelity?: CopyFidelity; // Fork
+    fidelity?: CopyFidelity;
 };
 
 export class WebhookService {
     private discordClient: DiscordClient | null = null;
     private fluxerClient: FluxerClient | null = null;
 
-    /** Fork: downloads a copy's files (fluxerFiles.ts); tests replace it. */
+    /** downloads a copy's files (fluxerFiles.ts); tests replace it. */
     constructor(private readonly fetchFiles: FetchFile = fetchFile) {}
 
     setDiscordClient(client: DiscordClient) {
@@ -86,7 +86,7 @@ export class WebhookService {
 
         try {
             const channel = await this.discordClient.channels.fetch(channelId);
-            // Fork: announcement and voice channels take webhooks too, so
+            // announcement and voice channels take webhooks too, so
             // they can be linked. Threads and DMs cannot.
             if (
                 !channel?.isTextBased() ||
@@ -152,7 +152,7 @@ export class WebhookService {
                 files,
                 embeds:
                     data.embeds?.map((embed) => embed.toDiscordEmbed()) || [],
-                ...discordSendFields(data.fidelity), // Fork
+                ...discordSendFields(data.fidelity),
             });
 
             return { messageId: id };
@@ -181,7 +181,7 @@ export class WebhookService {
                 files,
                 embeds:
                     data.embeds?.map((embed) => embed.toDiscordEmbed()) || [],
-                ...discordSendFields(data.fidelity), // Fork
+                ...discordSendFields(data.fidelity),
             });
         } catch (error: unknown) {
             logger.error('Error editing message via Discord webhook');
@@ -269,14 +269,14 @@ export class WebhookService {
         webhook: FluxerWebhook,
         data: WebhookMessageData
     ): Promise<{ messageId: string }> {
-        // Fork: retries without a native reply or sticker Fluxer rejected.
+        // retries without a native reply or sticker Fluxer rejected.
         const sent = await this.sendCopyViaFluxerWebhook(webhook, data);
         if (!sent.ok) throw sent.error;
         return { messageId: sent.messageId };
     }
 
     /**
-     * Fork: the copy to try next after a failed send, or null when no
+     * the copy to try next after a failed send, or null when no
      * fallback applies: a rejected reply or sticker (fallback.ts), then
      * embed images and embeds after a 503 (embedFallback.ts).
      */
@@ -306,8 +306,8 @@ export class WebhookService {
     }
 
     /**
-     * Fork: sends a copy, and on a rejection of its native reply or
-     * stickers sends it again with upstream's quote or sticker images
+     * sends a copy, and on a rejection of its native reply or
+     * stickers sends it again with the relay's quote or sticker images
      * (src/relay-extras/fidelity/fallback.ts). `payload` is the last
      * payload tried, so a failed send is queued without a rejected field.
      */
@@ -357,7 +357,7 @@ export class WebhookService {
         webhook: FluxerWebhook,
         data: WebhookMessageData
     ) {
-        // Fork: download files with a longer limit and list those too
+        // download files with a longer limit and list those too
         // large for Fluxer in the text, so the message still arrives.
         const prepared = await prepareFiles(
             data.attachments ?? [],
@@ -371,7 +371,7 @@ export class WebhookService {
             {
                 content: sentContent,
                 username: data.username,
-                // Fork: Fluxer rejects an avatar_url that is not a URL,
+                // Fluxer rejects an avatar_url that is not a URL,
                 // such as '' (URLType in WebhookRequestSchemas.ts).
                 avatarUrl: data.avatarURL || undefined,
                 files: prepared.files,
@@ -385,7 +385,7 @@ export class WebhookService {
                 })),
                 embeds:
                     data.embeds?.map((embed) => embed.toFluxerEmbed()) || [],
-                ...fluxerSendFields(data.fidelity), // Fork
+                ...fluxerSendFields(data.fidelity),
             },
             true
         );
@@ -413,7 +413,7 @@ export class WebhookService {
             const route =
                 FluxerRoutes.webhookExecute(webhook.id, webhook.token!) +
                 `/messages/${messageId}`;
-            // Fork: keeps the quote or sticker images the copy was sent with.
+            // keeps the quote or sticker images the copy was sent with.
             const data = await this.fluxerEditData(webhook, route, payload);
             await webhook.client.rest.patch(route, {
                 body: {
@@ -430,7 +430,7 @@ export class WebhookService {
                     embeds:
                         data.embeds?.map((embed) => embed.toFluxerEmbed()) ||
                         [],
-                    ...fluxerEditFields(data.fidelity), // Fork
+                    ...fluxerEditFields(data.fidelity),
                 },
                 auth: false,
             });
@@ -441,7 +441,7 @@ export class WebhookService {
     }
 
     /**
-     * Fork: an edit cannot add or drop a native reply, so a payload that
+     * an edit cannot add or drop a native reply, so a payload that
      * replies natively asks the copy whether it does. When that fails the
      * quote stays: a quote too many beats a reply without context.
      */
@@ -465,7 +465,7 @@ export class WebhookService {
     }
 }
 
-/** Fork: a Fluxer send and the payload last tried (sendCopyViaFluxerWebhook). */
+/** a Fluxer send and the payload last tried (sendCopyViaFluxerWebhook). */
 export type FluxerCopyResult =
     | {
           readonly ok: true;
@@ -482,7 +482,7 @@ export type FluxerCopyResult =
       };
 
 /**
- * Fork: which fields Fluxer refused and the copy's shape, for the log.
+ * which fields Fluxer refused and the copy's shape, for the log.
  * Never the text itself: only lengths and counts.
  */
 export function describeRejection(

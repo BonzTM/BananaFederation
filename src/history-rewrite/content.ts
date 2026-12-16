@@ -1,6 +1,6 @@
 import { dateNote } from '../history/format';
 
-/** The quote embed bifrost puts first on a reply copy (DiscordMessageTransformer buildQuoteEmbed). */
+/** The quote embed BananaFederation puts first on a reply copy (DiscordMessageTransformer buildQuoteEmbed). */
 const QUOTE_COLOR = 0x0b0d0e;
 const REPLY_MARK = ' ↩️';
 const ATTACHMENTS_NOTE = /^\*Attachments not copied: .*\*$/;
@@ -41,7 +41,7 @@ interface StoredEmbed {
     readonly author?: { readonly name?: unknown } | null;
 }
 
-/** True for the reply quote bifrost adds as a copy's first embed. */
+/** True for the reply quote BananaFederation adds as a copy's first embed. */
 export function isReplyQuote(embed: unknown): boolean {
     if (typeof embed !== 'object' || embed === null) return false;
     const { color, author } = embed as StoredEmbed;

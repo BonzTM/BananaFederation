@@ -44,7 +44,7 @@ export interface AddonsHandle {
     stop(): Promise<void>;
 }
 
-/** What the add-ons need from Bifröst. Built once in src/index.ts. */
+/** What the add-ons need from BananaFederation. Built once in src/index.ts. */
 export type AddonDeps = Omit<
     GuildSyncDeps,
     'historyEnabled' | 'identityEnabled' | 'bridge' | 'excludedChannels'
@@ -172,7 +172,7 @@ function storageFactories(deps: AddonDeps, config: AddonConfig) {
 
 /**
  * Starts the enabled add-ons. Returns null when add-ons are off, so the
- * caller leaves Bifröst's behaviour untouched.
+ * caller leaves BananaFederation's behaviour untouched.
  */
 export async function startAddons(
     config: AddonConfig,
