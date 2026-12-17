@@ -19,14 +19,17 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY tsconfig.json ./
 COPY src ./src
 COPY dashboard ./dashboard
-RUN pnpm run build && pnpm --dir dashboard build
+# Vite preserves mode bits on public assets from private checkouts.
+RUN pnpm run build && pnpm --dir dashboard build \
+    && chmod -R u=rwX,go=rX dashboard/dist
 
 FROM base AS runtime
 COPY --from=production /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/dashboard/dist ./dashboard/dist
 COPY package.json LICENSE PROVENANCE.md ./
-RUN mkdir -p /config && chown 1000:1000 /config
+RUN chmod 0644 package.json LICENSE PROVENANCE.md \
+    && mkdir -p /config && chown 1000:1000 /config
 USER 1000:1000
 
 ARG GIT_COMMIT
