@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after, before, afterEach, describe, it } from 'node:test';
 import { Webhook as FluxerWebhook, type Client } from '@fluxerjs/core';
 import { MessageType } from 'discord.js';
-import { installFidelity } from '../../../src/modules/relay/fidelity/install';
+import type { FidelityRef } from '../../../src/modules/relay/fidelity/hooks';
 import { rejectedField } from '../../../src/modules/relay/fidelity/fallback';
 import { fluxerEditFields } from '../../../src/modules/relay/fidelity/send';
 import { FidelityService } from '../../../src/modules/relay/fidelity/service';
@@ -45,7 +45,10 @@ after(async () => {
     await Row.sequelize?.close();
     await rm(work, { recursive: true, force: true });
 });
-afterEach(() => installFidelity(null));
+const fidelityRef: FidelityRef = { current: null };
+afterEach(() => {
+    fidelityRef.current = null;
+});
 
 const descriptions = (embeds: unknown) =>
     (embeds as { toJSON(): { description?: string } }[]).map(
@@ -398,9 +401,11 @@ describe("Fluxer edits keep the copy's rendering", () => {
             fluxer: { channelId: '221', messageId: '401' },
         };
         fake.pairs = [pair];
-        installFidelity(new FidelityService(fake));
+        fidelityRef.current = new FidelityService(fake);
         const author = { id: '102', username: 'bob', avatarURL: () => null };
-        const out = await new DiscordMessageTransformer().transformMessage(
+        const out = await new DiscordMessageTransformer(
+            fidelityRef
+        ).transformMessage(
             discordMessage({
                 type: MessageType.Reply,
                 flags: { has: () => false },

@@ -1,3 +1,4 @@
+import type { FidelityRef } from '../../../src/modules/relay';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { it, type TestContext } from 'node:test';
@@ -26,7 +27,14 @@ class Connection extends EventEmitter {
     }
 }
 
+type StarterArgs = {
+    healthCheckService: HealthCheckService;
+    fidelityRef: FidelityRef;
+};
+
 function connections(replace: Replace, failInitial: boolean) {
+    let discordRef: FidelityRef | undefined;
+    const fluxerRefs: FidelityRef[] = [];
     const discord = {
         ws: { status: 1 },
         isReady: () => true,
@@ -34,11 +42,8 @@ function connections(replace: Replace, failInitial: boolean) {
     };
     replace(
         root + 'wiring/discordEvents',
-        async ({
-            healthCheckService,
-        }: {
-            healthCheckService: HealthCheckService;
-        }) => {
+        async ({ healthCheckService, fidelityRef }: StarterArgs) => {
+            discordRef = fidelityRef;
             healthCheckService.setDiscordClient(
                 discord as unknown as import('discord.js').Client
             );
@@ -54,18 +59,14 @@ function connections(replace: Replace, failInitial: boolean) {
             drain = drain;
         }
     );
-    replace(
-        root + 'wiring/fluxerEvents',
-        async (args: { healthCheckService: HealthCheckService }) => {
-            const client = new Connection();
-            args.healthCheckService.setFluxerClient(
-                client as unknown as Client
-            );
-            await login(args);
-            return client;
-        }
-    );
-    return { login, drain, discord };
+    replace(root + 'wiring/fluxerEvents', async (args: StarterArgs) => {
+        fluxerRefs.push(args.fidelityRef);
+        const client = new Connection();
+        args.healthCheckService.setFluxerClient(client as unknown as Client);
+        await login(args);
+        return client;
+    });
+    return { login, drain, discord, discordRef: () => discordRef, fluxerRefs };
 }
 
 function bootstrap({ replace, logger }: ReturnType<typeof modules>) {
@@ -79,11 +80,13 @@ function bootstrap({ replace, logger }: ReturnType<typeof modules>) {
         finish = resolve;
     });
     const stop = () => stopping;
+    let moduleRef: FidelityRef | undefined;
     const bootstrap = {
         config: { enabled: true },
         initDatabase: async () => {},
         discordExtension: () => ({}),
-        start: async () => {
+        start: async ({ fidelityRef }: { fidelityRef: FidelityRef }) => {
+            moduleRef = fidelityRef;
             registerModuleShutdown({ stop }, logger, signals);
             return { stop };
         },
@@ -104,6 +107,7 @@ function bootstrap({ replace, logger }: ReturnType<typeof modules>) {
         }),
     });
     return {
+        moduleRef: () => moduleRef,
         signals,
         finish,
         checkDiscord: () => health.pushDiscordHealthStatus(),
@@ -323,4 +327,20 @@ it('requires five new down checks after a successful restart without an interven
     await f.check();
     assert.deepEqual(replacement.destroy.calls, [[]]);
     assert.equal(f.current(), null);
+});
+
+it('shares the rendering reference across both starters, bootstrap and a Fluxer restart', async (t) => {
+    const f = await boot(t);
+    const ref = f.discordRef();
+    assert.ok(ref);
+    assert.equal(ref.current, null);
+    assert.strictEqual(f.fluxerRefs[0], ref);
+    assert.strictEqual(f.moduleRef(), ref);
+    const initial = f.current();
+    assert.ok(initial);
+    await f.down();
+    await f.advance(3000);
+    assert.ok(f.current());
+    assert.notEqual(f.current(), initial);
+    assert.strictEqual(f.fluxerRefs[1], ref);
 });

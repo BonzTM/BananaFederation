@@ -10,11 +10,14 @@ import {
     type RelayServices,
 } from '../../../src/wiring/relayPayloads';
 import { RelayHistoryPorts } from '../../../src/wiring/historyPorts';
-import { installFidelity } from '../../../src/modules/relay/fidelity/install';
+import type { FidelityRef } from '../../../src/modules/relay/fidelity/hooks';
 import { FidelityService } from '../../../src/modules/relay/fidelity/service';
 import { discordMessage, FakePorts, LINK } from './fidelity-fakes';
 
-afterEach(() => installFidelity(null));
+const fidelityRef: FidelityRef = { current: null };
+afterEach(() => {
+    fidelityRef.current = null;
+});
 
 const notFound = () =>
     Object.assign(new Error('Unknown Member'), { status: 404 });
@@ -136,13 +139,14 @@ describe('history payload author', () => {
     }
 
     const services = {
+        fidelityRef,
         linkService: { getGuildLinkById: async () => LINK },
         fluxerEntityResolver: { fetchEmojis: async () => [] },
         commandPrefix: '!',
     } as unknown as RelayServices;
 
     it('uses the server nickname of an author who was not cached', async () => {
-        installFidelity(new FidelityService(new FakePorts()));
+        fidelityRef.current = new FidelityService(new FakePorts());
         const { message, fetched } = uncachedAuthor();
         const payload = await new RelayHistoryPorts(
             new RelayPayloads(services)

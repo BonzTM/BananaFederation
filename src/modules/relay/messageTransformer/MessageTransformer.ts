@@ -1,6 +1,9 @@
+import type { FidelityRef } from '../fidelity/hooks';
 import { emojiToString, GeneralEmoji, replaceEmojis } from './emojis';
 
 export default abstract class MessageTransformer<SourceMessage, TargetMessage> {
+    constructor(protected readonly fidelityRef: Readonly<FidelityRef>) {}
+
     abstract transformMessage(
         message: SourceMessage,
         otherEmojis?: GeneralEmoji[]

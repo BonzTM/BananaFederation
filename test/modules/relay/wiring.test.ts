@@ -20,7 +20,10 @@ import {
     withRelayExtras,
     type RelayExtras,
 } from '../../../src/modules/relay/module';
-import { FakePorts } from './fidelity-fakes';
+import type { FidelityRef } from '../../../src/modules/relay';
+import DiscordMessageTransformer from '../../../src/modules/relay/messageTransformer/DiscordMessageTransformer';
+import FluxerMessageTransformer from '../../../src/modules/relay/messageTransformer/FluxerMessageTransformer';
+import { discordMessage, FakePorts, fluxerMessage } from './fidelity-fakes';
 import { createRecordingLogger } from '../../support/fakes';
 
 const OFF: ModulesConfig = {
@@ -132,6 +135,7 @@ describe('createRelayExtras', () => {
         const factory = t.mock.fn(() => new FakePorts());
         const extras = createRelayExtras(
             {
+                fidelityRef: { current: null },
                 discordClient: discord as unknown as DiscordClient,
                 fluxerClientRef: { current: null },
                 sequelize: {} as Sequelize,
@@ -156,4 +160,57 @@ describe('createRelayExtras', () => {
         await extras.stop();
         assert.equal(discord.eventNames().length, 0);
     });
+});
+
+function renderingExtras(fidelityRef: FidelityRef) {
+    return createRelayExtras(
+        {
+            fidelityRef,
+            discordClient: new EventEmitter() as unknown as DiscordClient,
+            fluxerClientRef: { current: null },
+            sequelize: {} as Sequelize,
+            lookups: {
+                bridgedMessage: async () => null,
+                guildEmoji: async () => null,
+            },
+        },
+        () => new FakePorts()
+    );
+}
+
+it('switches both live transformers only for the running bridge', async () => {
+    const ref: FidelityRef = { current: null };
+    const extras = renderingExtras(ref);
+    const discord = new DiscordMessageTransformer(ref);
+    const fluxer = new FluxerMessageTransformer(ref);
+    const other = new DiscordMessageTransformer({ current: null });
+    const d = discordMessage({ content: '<@101>' });
+    const f = fluxerMessage({ content: '<@201>' });
+    const render = async () => [
+        (await discord.transformMessage(d)).content,
+        (await fluxer.transformMessage(f)).content,
+        (await other.transformMessage(d)).content,
+    ];
+    const plain = ['@alice', '@\u200balice', '@alice'];
+    assert.deepEqual(await render(), plain);
+    await extras.start(context());
+    assert.deepEqual(await render(), ['<@201>', '<@101>', '@alice']);
+    await extras.stop();
+    assert.deepEqual(await render(), plain);
+});
+
+it('a new Fluxer transformer sees active fidelity in read-only mode until extras stop', async () => {
+    const ref: FidelityRef = { current: null };
+    const extras = renderingExtras(ref);
+    const ctx = context();
+    ctx.mode.tripReadOnly('test');
+    await extras.start(ctx);
+    const restarted = new FluxerMessageTransformer(ref);
+    const message = fluxerMessage({ content: '<@201>' });
+    assert.equal((await restarted.transformMessage(message)).content, '<@101>');
+    await extras.stop();
+    assert.equal(
+        (await restarted.transformMessage(message)).content,
+        '@\u200balice'
+    );
 });

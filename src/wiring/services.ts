@@ -1,3 +1,4 @@
+import type { FidelityRef } from '../modules/relay';
 import { CachedChannelLinkRepository } from '../modules/links';
 import { CachedGuildLinkRepository } from '../modules/links';
 import { CachedMessageLinkRepository } from '../modules/links';
@@ -66,6 +67,7 @@ function createLinks() {
 }
 
 export function createServices() {
+    const fidelityRef: FidelityRef = { current: null };
     const { metricsService, queueService, healthCheckService } =
         createHealthServices();
     const { linkService, cachedChannelLinkRepo, cachedMessageLinkRepo } =
@@ -94,5 +96,6 @@ export function createServices() {
         fluxerStatsService,
         dbStatsService,
         catchUp,
+        fidelityRef,
     };
 }

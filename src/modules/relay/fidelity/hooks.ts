@@ -9,18 +9,16 @@ import type { FidelityView, SourceFacts } from './types';
 import { NO_FIDELITY, NO_PINGS, plainView } from './view';
 
 /**
- * The hooks the relay's message transformers call. The relay builds its
- * transformers in src/wiring/discordEvents.ts, src/wiring/fluxerEvents.ts and src/wiring/relayPayloads.ts
- * without a way to pass dependencies, so the service is installed here
- * when the relay extras start and removed when they stop. Without it, or
- * when a lookup fails, every hook returns the relay's formatting with
- * explicit pings (src/modules/relay/fidelity/view.ts plainView).
+ * Live and copied messages share one reference per bridge. Relay extras
+ * supply the service while running. Missing services and failed lookups
+ * keep the relay's plain formatting and explicit ping rules.
  */
+export interface FidelityRef {
+    current: FidelityService | null;
+}
 
 export type { FidelityView } from './types';
 export { NO_FIDELITY } from './view';
-
-let installed: FidelityService | null = null;
 
 const NO_NATIVE_REPLY = Symbol('fidelity: no native reply');
 
@@ -36,16 +34,12 @@ export function withoutNativeReply<M extends object>(message: M): M {
     }) as M;
 }
 
-/** Sets or clears the service the transformer hooks use. */
-export function installFidelity(service: FidelityService | null): void {
-    installed = service;
-}
-
 async function viewFor<M extends object>(
+    fidelityRef: Readonly<FidelityRef>,
     message: M,
     facts: (message: M) => SourceFacts
 ): Promise<FidelityView> {
-    const service = installed;
+    const service = fidelityRef.current;
     if (!service) return NO_FIDELITY;
     let read: SourceFacts;
     try {
@@ -65,9 +59,10 @@ async function viewFor<M extends object>(
  * thread relay (RelayPayloads.toFluxerPayload), nothing else pings.
  */
 export async function discordFidelity(
+    fidelityRef: Readonly<FidelityRef>,
     message: DiscordSource
 ): Promise<FidelityView> {
-    const view = await viewFor(message, discordFacts);
+    const view = await viewFor(fidelityRef, message, discordFacts);
     if (view !== NO_FIDELITY) return view;
     const everyone = message.mentions?.everyone === true;
     return plainView({ ...NO_PINGS, everyone });
@@ -78,8 +73,9 @@ export async function discordFidelity(
  * breaks every `@` in the text, and the copy pings no one.
  */
 export async function fluxerFidelity(
+    fidelityRef: Readonly<FidelityRef>,
     message: FluxerSource
 ): Promise<FidelityView> {
-    const view = await viewFor(message, fluxerFacts);
+    const view = await viewFor(fidelityRef, message, fluxerFacts);
     return view === NO_FIDELITY ? plainView(NO_PINGS) : view;
 }

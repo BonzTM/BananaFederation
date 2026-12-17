@@ -17,7 +17,7 @@ import {
     discordFidelity,
     NO_FIDELITY,
     type FidelityView,
-} from '../fidelity/install';
+} from '../fidelity/hooks';
 
 type DiscordMessage = OmitPartialGroupDMChannel<Message<boolean>>;
 
@@ -173,7 +173,7 @@ export default class DiscordMessageTransformer extends MessageTransformer<
         message: DiscordMessage,
         fluxerEmojis: GeneralEmoji[] = []
     ): Promise<WebhookMessageData> {
-        const fidelity = await discordFidelity(message);
+        const fidelity = await discordFidelity(this.fidelityRef, message);
         const sanitizedContent = this.sanitizeContent(message, fidelity);
         const emojiReplacedContent = this.replaceEmojis(
             fidelity.emojis(sanitizedContent, fluxerEmojis),

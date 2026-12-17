@@ -1,4 +1,4 @@
-import { validMessageId } from '../modules/relay';
+import { validMessageId, type FidelityRef } from '../modules/relay';
 import {
     type Client as FluxerClient,
     type Message as FluxerMessage,
@@ -22,6 +22,7 @@ import { fluxerAllowedMentions } from '../modules/threads';
 import { NO_PINGS } from '../modules/relay';
 
 export interface RelayServices {
+    readonly fidelityRef: Readonly<FidelityRef>;
     readonly discordClient: DiscordClient;
     readonly fluxerClientRef: { readonly current: FluxerClient | null };
     readonly linkService: LinkService;
@@ -77,8 +78,12 @@ export function historyCopy(value: unknown, target: string): FluxerCopy {
 export const BACKFILL_AGE_MS = 10 * 60_000;
 
 export class RelayPayloads {
-    private readonly fromDiscord = new DiscordMessageTransformer();
-    private readonly fromFluxer = new FluxerMessageTransformer();
+    private readonly fromDiscord = new DiscordMessageTransformer(
+        this.up.fidelityRef
+    );
+    private readonly fromFluxer = new FluxerMessageTransformer(
+        this.up.fidelityRef
+    );
     readonly authors: AuthorMembers;
 
     private readonly commandPrefix: string;

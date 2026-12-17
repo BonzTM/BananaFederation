@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { installFidelity } from '../../../src/modules/relay/fidelity/install';
+import type { FidelityRef } from '../../../src/modules/relay/fidelity/hooks';
 import {
     discordSendFields,
     fluxerEditFields,
@@ -12,17 +12,20 @@ import FluxerMessageTransformer from '../../../src/modules/relay/messageTransfor
 import { discordMessage, FakePorts, fluxerMessage } from './fidelity-fakes';
 
 function install(ports = new FakePorts()) {
-    installFidelity(new FidelityService(ports));
+    fidelityRef.current = new FidelityService(ports);
     return ports;
 }
 
-afterEach(() => installFidelity(null));
+const fidelityRef: FidelityRef = { current: null };
+afterEach(() => {
+    fidelityRef.current = null;
+});
 
 /** The pings of a copy fidelity could not resolve: none. */
 const QUIET = { everyone: false, users: [], roles: [], repliedUser: false };
 
 describe('fidelity mentions, Discord to Fluxer', () => {
-    const transformer = new DiscordMessageTransformer();
+    const transformer = new DiscordMessageTransformer(fidelityRef);
 
     it('keeps plain text when fidelity is not installed', async () => {
         const out = await transformer.transformMessage(
@@ -100,7 +103,7 @@ describe('fidelity mentions, Discord to Fluxer', () => {
 });
 
 describe('fidelity mentions, Fluxer to Discord', () => {
-    const transformer = new FluxerMessageTransformer();
+    const transformer = new FluxerMessageTransformer(fidelityRef);
 
     it('keeps escaped text when fidelity is not installed', async () => {
         const out = await transformer.transformMessage(

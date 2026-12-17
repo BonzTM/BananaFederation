@@ -82,6 +82,7 @@ function bridgeWith(refuse: (changes: ThreadEditOptions) => boolean) {
         threads: { create: async () => fakeThread(fresh, refuse, edits) },
     };
     const services = {
+        fidelityRef: { current: null },
         discordClient: {
             channels: {
                 fetch: async (id: string) => (id === 'dc' ? parent : null),

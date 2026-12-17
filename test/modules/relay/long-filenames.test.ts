@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
-import { afterEach, describe, it } from 'node:test';
-import { installFidelity } from '../../../src/modules/relay/fidelity/install';
+import { describe, it } from 'node:test';
 import { FLUXER_MAX_FILENAME_LENGTH } from '../../../src/modules/relay/fluxerFiles';
 import DiscordMessageTransformer from '../../../src/modules/relay/messageTransformer/DiscordMessageTransformer';
 import { discordMessage } from './fidelity-fakes';
-
-afterEach(() => installFidelity(null));
 
 describe('Discord attachments relayed to Fluxer', () => {
     it('shortens a filename Fluxer would refuse, keeping its extension', async () => {
@@ -21,9 +18,9 @@ describe('Discord attachments relayed to Fluxer', () => {
                 },
             ],
         });
-        const out = await new DiscordMessageTransformer().transformMessage(
-            message
-        );
+        const out = await new DiscordMessageTransformer({
+            current: null,
+        }).transformMessage(message);
         const names = (out.attachments ?? []).map((a) => a.name);
         assert.equal(names[0]?.length, FLUXER_MAX_FILENAME_LENGTH);
         assert.ok(names[0]?.endsWith('.png'));
@@ -36,9 +33,9 @@ describe('Discord attachments relayed to Fluxer', () => {
                 { url: 'https://cdn/a', name: '', spoiler: false, size: 10 },
             ],
         });
-        const out = await new DiscordMessageTransformer().transformMessage(
-            message
-        );
+        const out = await new DiscordMessageTransformer({
+            current: null,
+        }).transformMessage(message);
         assert.equal(out.attachments?.[0]?.name, 'attachment');
     });
 });

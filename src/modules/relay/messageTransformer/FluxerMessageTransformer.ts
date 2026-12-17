@@ -11,7 +11,7 @@ import {
     fluxerFidelity,
     NO_FIDELITY,
     type FidelityView,
-} from '../fidelity/install';
+} from '../fidelity/hooks';
 
 export default class FluxerMessageTransformer extends MessageTransformer<
     Message,
@@ -46,7 +46,7 @@ export default class FluxerMessageTransformer extends MessageTransformer<
         message: Message,
         discordEmojis: GeneralEmoji[] = []
     ): Promise<WebhookMessageData> {
-        const fidelity = await fluxerFidelity(message);
+        const fidelity = await fluxerFidelity(this.fidelityRef, message);
         const sanitizedContent = this.sanitizeContent(message, fidelity);
         const emojiReplacedContent = this.replaceEmojis(
             fidelity.emojis(sanitizedContent, discordEmojis),

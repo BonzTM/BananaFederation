@@ -7,7 +7,7 @@ import {
     type RelayServices,
 } from '../../../src/wiring/relayPayloads';
 import { RelayHistoryPorts } from '../../../src/wiring/historyPorts';
-import { installFidelity } from '../../../src/modules/relay/fidelity/install';
+import type { FidelityRef } from '../../../src/modules/relay/fidelity/hooks';
 import { replyTarget } from '../../../src/modules/relay/fidelity/reply';
 import { FidelityService } from '../../../src/modules/relay/fidelity/service';
 import type { SourceFacts } from '../../../src/modules/relay/fidelity/types';
@@ -20,7 +20,10 @@ import {
     loadWebhookService,
 } from './fidelity-fakes';
 
-afterEach(() => installFidelity(null));
+const fidelityRef: FidelityRef = { current: null };
+afterEach(() => {
+    fidelityRef.current = null;
+});
 
 /** The replied-to Discord message 301 and its Fluxer copy 401 in 221. */
 const PAIR: MessagePair = {
@@ -99,10 +102,10 @@ function reply(pinged: boolean) {
 }
 
 describe('fidelity native replies, Discord to Fluxer', () => {
-    const transformer = new DiscordMessageTransformer();
+    const transformer = new DiscordMessageTransformer(fidelityRef);
 
     it('replies natively and leaves out the quote', async () => {
-        installFidelity(new FidelityService(ports()));
+        fidelityRef.current = new FidelityService(ports());
         const out = await transformer.transformMessage(reply(true));
         assert.deepEqual(out.fidelity?.replyTo, {
             channelId: '221',
@@ -113,7 +116,7 @@ describe('fidelity native replies, Discord to Fluxer', () => {
     });
 
     it('does not ping the replied author when the reply did not', async () => {
-        installFidelity(new FidelityService(ports()));
+        fidelityRef.current = new FidelityService(ports());
         const out = await transformer.transformMessage(reply(false));
         assert.equal(out.fidelity?.pings?.repliedUser, false);
     });
@@ -121,7 +124,7 @@ describe('fidelity native replies, Discord to Fluxer', () => {
     it('quotes as before when the counterpart is unknown', async () => {
         const fake = ports();
         fake.pairs = [];
-        installFidelity(new FidelityService(fake));
+        fidelityRef.current = new FidelityService(fake);
         const out = await transformer.transformMessage(reply(true));
         assert.equal(out.fidelity?.replyTo, undefined);
         assert.equal(out.fidelity?.pings?.repliedUser, false);
@@ -132,7 +135,7 @@ describe('fidelity native replies, Discord to Fluxer', () => {
     it('quotes, and keeps the rest, when the lookup fails', async () => {
         const fake = ports();
         fake.failExists = new Error('fluxer down');
-        installFidelity(new FidelityService(fake));
+        fidelityRef.current = new FidelityService(fake);
         const out = await transformer.transformMessage(reply(true));
         assert.equal(out.fidelity?.replyTo, undefined);
         assert.equal(out.embeds?.length, 1);
@@ -143,8 +146,9 @@ describe('fidelity native replies, Discord to Fluxer', () => {
 
 describe('history copies keep the quote', () => {
     it('never replies natively in a history payload', async () => {
-        installFidelity(new FidelityService(ports()));
+        fidelityRef.current = new FidelityService(ports());
         const services = {
+            fidelityRef,
             linkService: { getGuildLinkById: async () => LINK },
             fluxerEntityResolver: { fetchEmojis: async () => [] },
             commandPrefix: '!',

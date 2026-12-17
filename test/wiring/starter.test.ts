@@ -21,6 +21,7 @@ function bridge(authorId: string) {
         fetchStarterMessage: async () => starter,
     };
     const services = {
+        fidelityRef: { current: null },
         discordClient: { channels: { fetch: async () => thread } },
         linkService: {
             getGuildLinkForDiscordGuild: async () => {

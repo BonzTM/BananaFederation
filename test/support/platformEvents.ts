@@ -1,3 +1,10 @@
+import type { FidelityRef } from '../../src/modules/relay';
+import { FidelityService } from '../../src/modules/relay/fidelity/service';
+import {
+    discordMessage,
+    fluxerMessage,
+    FakePorts,
+} from '../modules/relay/fidelity-fakes';
 import assert from 'node:assert/strict';
 import { it, type TestContext } from 'node:test';
 import {
@@ -115,6 +122,7 @@ function services() {
         discordEntityResolver: resolver(),
         fluxerEntityResolver: resolver(),
         queueService: {
+            submit: recorder(undefined),
             drain: recorder(undefined),
             startDrainInterval: recorder(undefined),
             beforeChange: recorder(false),
@@ -175,7 +183,7 @@ function collaborators(
         'relayMessage',
         relay
     );
-    spy(
+    const transformSpy = spy(
         root + '/relay/messageTransformer/' + name + 'MessageTransformer',
         'transformMessage',
         transform
@@ -189,6 +197,7 @@ function collaborators(
         relay,
         transform,
         help,
+        useRealTransformer: () => transformSpy.mock.restore(),
         useRealRelay: () => relaySpy.mock.restore(),
     };
 }
@@ -196,7 +205,12 @@ function collaborators(
 export async function start(
     t: TestContext,
     platform: Platform,
-    options: { extend?: object; gated?: boolean; domain?: string } = {}
+    options: {
+        extend?: object;
+        gated?: boolean;
+        domain?: string;
+        fidelityRef?: FidelityRef;
+    } = {}
 ) {
     const { side } = platform;
     t.mock.timers.enable({
@@ -211,6 +225,7 @@ export async function start(
     const entry = load('../../src/wiring/' + side + 'Events').default;
     const client = await entry({
         ...deps,
+        fidelityRef: options.fidelityRef ?? { current: null },
         extend: options.extend,
         catchUp: options.gated ? createCatchUpHooks(gate) : undefined,
     });
@@ -220,8 +235,30 @@ export async function start(
     return { client, ...deps, ...calls, logs, logger, gate, copied, discovery };
 }
 
+function liveRenderingCase(platform: Platform) {
+    const { side, message } = platform;
+    it('uses the supplied rendering reference for live copies', async (t) => {
+        const fidelityRef: FidelityRef = { current: null };
+        const f = await start(t, platform, { fidelityRef });
+        f.useRealRelay();
+        f.useRealTransformer();
+        const source =
+            side === 'discord'
+                ? discordMessage({ content: '<@101>' })
+                : fluxerMessage({ content: '<@201>' });
+        fidelityRef.current = new FidelityService(new FakePorts());
+        await f.client.send('messageCreate', { ...message(), ...source });
+        assert.equal(f.queueService.submit.calls.length, 1);
+        const [copy] = f.queueService.submit.calls[0];
+        assert.partialDeepStrictEqual(copy, {
+            payload: { content: side === 'discord' ? '<@201>' : '<@101>' },
+        });
+    });
+}
+
 export function eventCases(platform: Platform) {
     const { name, side, hook, message, setter } = platform;
+    liveRenderingCase(platform);
     commandCases(platform);
     changeCases(platform);
     it('registers only the five gateway handlers and shares the logged-in client', async (t) => {

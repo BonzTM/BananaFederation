@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import type { Webhook as FluxerWebhook } from '@fluxerjs/core';
-import { installFidelity } from '../../../src/modules/relay/fidelity/install';
+import type { FidelityRef } from '../../../src/modules/relay/fidelity/hooks';
 import { FidelityService } from '../../../src/modules/relay/fidelity/service';
 import { swapStickers } from '../../../src/modules/relay/fidelity/stickers';
 import DiscordMessageTransformer from '../../../src/modules/relay/messageTransformer/DiscordMessageTransformer';
@@ -15,7 +15,10 @@ import {
     loadWebhookService,
 } from './fidelity-fakes';
 
-afterEach(() => installFidelity(null));
+const fidelityRef: FidelityRef = { current: null };
+afterEach(() => {
+    fidelityRef.current = null;
+});
 
 const url = (id: string) => buildDiscordStickerUrl(id, 160);
 
@@ -54,7 +57,7 @@ function withSticker(id: string) {
 }
 
 describe('fidelity stickers, Discord to Fluxer', () => {
-    const transformer = new DiscordMessageTransformer();
+    const transformer = new DiscordMessageTransformer(fidelityRef);
 
     it('keeps the image when fidelity is not installed', async () => {
         const out = await transformer.transformMessage(withSticker('141'));
@@ -65,7 +68,7 @@ describe('fidelity stickers, Discord to Fluxer', () => {
     });
 
     it('sends a synced sticker natively instead of its image', async () => {
-        installFidelity(new FidelityService(new FakePorts()));
+        fidelityRef.current = new FidelityService(new FakePorts());
         const out = await transformer.transformMessage(withSticker('141'));
         assert.deepEqual(out.fidelity?.stickerIds, ['241']);
         assert.deepEqual(out.attachments, []);
@@ -74,7 +77,7 @@ describe('fidelity stickers, Discord to Fluxer', () => {
     it('keeps the image of an unsynced or deleted sticker', async () => {
         const ports = new FakePorts();
         ports.stickers.set(LINK.fluxerGuildId, new Set());
-        installFidelity(new FidelityService(ports));
+        fidelityRef.current = new FidelityService(ports);
         const deleted = await transformer.transformMessage(withSticker('141'));
         assert.equal(deleted.fidelity?.stickerIds, undefined);
         assert.equal(deleted.attachments?.length, 1);
@@ -84,7 +87,7 @@ describe('fidelity stickers, Discord to Fluxer', () => {
 
     it('does not look up stickers for a message without any', async () => {
         const ports = new FakePorts();
-        installFidelity(new FidelityService(ports));
+        fidelityRef.current = new FidelityService(ports);
         await transformer.transformMessage(discordMessage());
         assert.equal(
             ports.calls.some((c) => c.startsWith('stickers')),
@@ -95,8 +98,10 @@ describe('fidelity stickers, Discord to Fluxer', () => {
 
 describe('fidelity stickers, Fluxer to Discord', () => {
     it('keeps the image: Discord webhooks cannot send stickers', async () => {
-        installFidelity(new FidelityService(new FakePorts()));
-        const out = await new FluxerMessageTransformer().transformMessage(
+        fidelityRef.current = new FidelityService(new FakePorts());
+        const out = await new FluxerMessageTransformer(
+            fidelityRef
+        ).transformMessage(
             fluxerMessage({
                 stickers: [{ id: '241', name: 'cat', animated: false }],
             })

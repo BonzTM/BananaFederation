@@ -54,6 +54,7 @@ export function configureModules(): ModuleBootstrap {
                     threadPorts: new RelayThreadPorts(shared),
                     historyPorts: new RelayHistoryPorts(shared),
                     identityPorts: new RelayIdentityPorts(shared),
+                    fidelityRef: services.fidelityRef,
                     relayLookups: new RelayLookups(shared.up),
                 };
             },

@@ -26,11 +26,12 @@ import {
 import { createNameSyncModule } from '../modules/name-sync';
 import { fidelityPorts } from './fidelityPorts';
 import { createRelayExtras, withRelayExtras } from '../modules/relay';
-import type { RelayLookupPorts } from '../modules/relay';
+import type { FidelityRef, RelayLookupPorts } from '../modules/relay';
 
 export type BridgePorts = Pick<GuildSyncDeps, 'links' | 'threadPorts'> & {
     readonly historyPorts: HistoryPorts;
     readonly identityPorts: IdentityPorts;
+    readonly fidelityRef: FidelityRef;
     readonly relayLookups: RelayLookupPorts;
 };
 
@@ -174,6 +175,7 @@ function guildAddon(deps: ModuleDeps, config: ModulesConfig) {
                 discordClient: deps.discordClient,
                 fluxerClientRef: deps.fluxerClientRef,
                 sequelize: deps.sequelize,
+                fidelityRef: deps.fidelityRef,
                 lookups: deps.relayLookups,
                 excludedChannels: config.excludedChannels,
             },

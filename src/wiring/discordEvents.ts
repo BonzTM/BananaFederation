@@ -1,3 +1,4 @@
+import type { FidelityRef } from '../modules/relay';
 import { applyEdit } from '../modules/relay';
 import {
     Client,
@@ -52,6 +53,7 @@ import { orderedChange, type CatchUpHooks } from '../modules/relay';
 import { connectDiscordClient } from '../core/platforms/discordClient';
 
 type Services = {
+    fidelityRef: Readonly<FidelityRef>;
     linkService: LinkService;
     webhookService: WebhookService;
     healthCheckService: HealthCheckService;
@@ -114,8 +116,9 @@ function createRelay({
     queueService,
     fluxerEntityResolver,
     catchUp,
+    fidelityRef,
 }: Services) {
-    const messageTransformer = new DiscordMessageTransformer();
+    const messageTransformer = new DiscordMessageTransformer(fidelityRef);
     const messageRelay = new DiscordToFluxerMessageRelay({
         linkService,
         webhookService,

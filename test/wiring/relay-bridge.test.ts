@@ -1,3 +1,10 @@
+import type { FidelityRef } from '../../src/modules/relay';
+import { FidelityService } from '../../src/modules/relay/fidelity/service';
+import {
+    discordMessage as discordSource,
+    fluxerMessage,
+    FakePorts,
+} from '../modules/relay/fidelity-fakes';
 import assert from 'node:assert/strict';
 import { Collection } from 'discord.js';
 import { relayWebhookName } from '../../src/core/platforms/relayWebhookName';
@@ -38,6 +45,7 @@ function bridge(
         { id: `${guild}-2`, name: null, animated: false },
     ];
     const services = {
+        fidelityRef: { current: null },
         linkService,
         discordEntityResolver: { fetchEmojis: async (g: string) => emojis(g) },
         fluxerEntityResolver: { fetchEmojis: async (g: string) => emojis(g) },
@@ -108,6 +116,7 @@ function discordMessage(content: string) {
 describe('History Fluxer copies', () => {
     function withPrefix(commandPrefix: string) {
         const services = {
+            fidelityRef: { current: null },
             linkService: { getGuildLinkById: async () => null },
             commandPrefix,
         } as unknown as RelayServices;
@@ -147,6 +156,7 @@ it('keeps unrelated webhook posts in history when display names match the bridge
     };
     const instance = new RelayHistoryPorts(
         new RelayPayloads({
+            fidelityRef: { current: null },
             discordClient,
         } as unknown as RelayServices)
     );
@@ -154,4 +164,23 @@ it('keeps unrelated webhook posts in history when display names match the bridge
         await instance.bridgeWebhookIds('123'),
         new Set(['renamed', 'prior'])
     );
+});
+
+it('uses the services rendering reference for payloads in both directions', async () => {
+    const fidelityRef: FidelityRef = { current: null };
+    const payloads = new RelayPayloads({
+        fidelityRef,
+        linkService: { getGuildLinkById: async () => null },
+    } as unknown as RelayServices);
+    fidelityRef.current = new FidelityService(new FakePorts());
+    const fluxer = await payloads.toFluxerPayload(
+        discordSource({ content: '<@101>' }),
+        'gl'
+    );
+    const discord = await payloads.toDiscordPayload(
+        fluxerMessage({ content: '<@201>' }),
+        'gl'
+    );
+    assert.equal(fluxer.content, '<@201>');
+    assert.equal(discord.content, '<@101>');
 });

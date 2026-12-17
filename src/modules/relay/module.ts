@@ -7,7 +7,7 @@ import { PostgresObjectMap } from '../../core/mapping/objectMap';
 import { followFluxerClient } from '../../core/platforms/followFluxerClient';
 import { EmojiTranslator } from './emojiMap';
 import { listenToDiscord, listenToFluxer, type Wrap } from './events';
-import { installFidelity } from './fidelity/install';
+import type { FidelityRef } from './fidelity/hooks';
 import { FidelityService } from './fidelity/service';
 import type { FidelityPorts } from './fidelity/types';
 import { PostgresHistoryPairs } from './historyPairs';
@@ -23,9 +23,8 @@ import type { FindPair } from './pairs';
  * mirrored on every message pair the bridge knows: channel relay copies,
  * thread relay copies and imported history copies (src/modules/relay/pairs.ts).
  *
- * Message fidelity (src/modules/relay/fidelity/) starts and stops with them: the relay's
- * transformers map mentions, emojis, pings, names, replies and stickers
- * while it is installed.
+ * Live and copy transformers read the shared fidelity reference while
+ * these extras run. Read-only mode gates reactions and pins independently.
  *
  * Mode: like guild-sync's thread relay, this runs in dry-run and apply and
  * stops in read-only. Dry-run governs structure plans, not live relaying;
@@ -41,6 +40,7 @@ import type { FindPair } from './pairs';
 export const RELAY_EXTRAS_NAME = 'relay-extras';
 
 export interface RelayExtrasDeps {
+    readonly fidelityRef: FidelityRef;
     readonly discordClient: DiscordClient;
     readonly fluxerClientRef: { readonly current: FluxerClient | null };
     readonly sequelize: Sequelize;
@@ -133,9 +133,9 @@ export function createRelayExtras(
                 deps.fluxerClientRef,
                 (client) => listenToFluxer(client, relays, wrap)
             );
-            installFidelity(relays.fidelity);
+            deps.fidelityRef.current = relays.fidelity;
             stopListening = () => {
-                installFidelity(null);
+                deps.fidelityRef.current = null;
                 stopDiscord();
                 stopFluxer();
             };

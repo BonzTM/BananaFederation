@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { installFidelity } from '../../../src/modules/relay/fidelity/install';
+import type { FidelityRef } from '../../../src/modules/relay/fidelity/hooks';
 import { webhookName } from '../../../src/modules/relay/fidelity/profile';
 import { FidelityService } from '../../../src/modules/relay/fidelity/service';
 import DiscordMessageTransformer from '../../../src/modules/relay/messageTransformer/DiscordMessageTransformer';
 import FluxerMessageTransformer from '../../../src/modules/relay/messageTransformer/FluxerMessageTransformer';
 import { discordMessage, FakePorts, fluxerMessage } from './fidelity-fakes';
 
-afterEach(() => installFidelity(null));
+const fidelityRef: FidelityRef = { current: null };
+afterEach(() => {
+    fidelityRef.current = null;
+});
 
 function install() {
-    installFidelity(new FidelityService(new FakePorts()));
+    fidelityRef.current = new FidelityService(new FakePorts());
 }
 
 function member(displayName: string, avatar: string | null) {
@@ -37,7 +40,7 @@ describe('webhookName', () => {
 });
 
 describe('fidelity names and avatars, Discord to Fluxer', () => {
-    const transformer = new DiscordMessageTransformer();
+    const transformer = new DiscordMessageTransformer(fidelityRef);
 
     it('keeps the relay username and avatar when not installed', async () => {
         const out = await transformer.transformMessage(
@@ -74,7 +77,7 @@ describe('fidelity names and avatars, Discord to Fluxer', () => {
 });
 
 describe('fidelity names and avatars, Fluxer to Discord', () => {
-    const transformer = new FluxerMessageTransformer();
+    const transformer = new FluxerMessageTransformer(fidelityRef);
 
     it('uses the Fluxer nickname and server avatar', async () => {
         install();

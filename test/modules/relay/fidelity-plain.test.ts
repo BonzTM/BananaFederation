@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 import { Webhook as FluxerWebhook, type Client } from '@fluxerjs/core';
 import type { WebhookClient } from 'discord.js';
-import { installFidelity } from '../../../src/modules/relay/fidelity/install';
+import type { FidelityRef } from '../../../src/modules/relay/fidelity/hooks';
 import { FidelityService } from '../../../src/modules/relay/fidelity/service';
 import type { WebhookMessageData } from '../../../src/modules/relay/WebhookService';
 import DiscordMessageTransformer from '../../../src/modules/relay/messageTransformer/DiscordMessageTransformer';
@@ -14,7 +14,10 @@ import {
     loadWebhookService,
 } from './fidelity-fakes';
 
-afterEach(() => installFidelity(null));
+const fidelityRef: FidelityRef = { current: null };
+afterEach(() => {
+    fidelityRef.current = null;
+});
 
 type Options = Record<string, unknown>;
 
@@ -59,7 +62,7 @@ async function sentMentions(data: WebhookMessageData) {
 }
 
 describe('relay without fidelity data', () => {
-    const transformer = new DiscordMessageTransformer();
+    const transformer = new DiscordMessageTransformer(fidelityRef);
 
     it('does not let a Discord @here ping Fluxer with the add-ons off', async () => {
         const out = await transformer.transformMessage(hereMessage(false));
@@ -78,16 +81,16 @@ describe('relay without fidelity data', () => {
     it('pings no one when a fidelity lookup fails', async () => {
         const ports = new FakePorts();
         ports.failObjectMap = new Error('db down');
-        installFidelity(new FidelityService(ports));
+        fidelityRef.current = new FidelityService(ports);
         const out = await transformer.transformMessage(hereMessage(false));
         const [send] = await sentMentions(out);
         assert.deepEqual(send, { parse: [], replied_user: false });
     });
 
     it('pings no one on Discord for a Fluxer message', async () => {
-        const out = await new FluxerMessageTransformer().transformMessage(
-            fluxerMessage({ content: '@everyone' })
-        );
+        const out = await new FluxerMessageTransformer(
+            fidelityRef
+        ).transformMessage(fluxerMessage({ content: '@everyone' }));
         const calls: Options[] = [];
         const webhook = {
             send: async (options: Options) => {

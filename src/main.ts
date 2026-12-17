@@ -155,6 +155,7 @@ const main = async () => {
     const addons = await bootstrap.start({
         discordClient,
         fluxerClientRef,
+        fidelityRef: services.fidelityRef,
         linkService: services.linkService,
         webhookService: services.webhookService,
         discordEntityResolver: services.discordEntityResolver,

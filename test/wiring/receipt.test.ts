@@ -37,6 +37,7 @@ async function sender(
     };
     return new RelayHistoryPorts(
         new RelayPayloads({
+            fidelityRef: { current: null },
             webhookService: new Service(),
             fluxerClientRef: { current: client },
         } as unknown as RelayServices)
@@ -115,6 +116,7 @@ it('scans the destination newest first and rejects an unrelated page', async () 
     let page = [response, { ...response, id: '811' }];
     const bridge = new RelayHistoryPorts(
         new RelayPayloads({
+            fidelityRef: { current: null },
             fluxerClientRef: {
                 current: {
                     isReady: () => true,

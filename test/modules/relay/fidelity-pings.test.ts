@@ -8,7 +8,7 @@ import {
 } from '../../../src/wiring/relayPayloads';
 import { RelayThreadPorts } from '../../../src/wiring/threadPorts';
 import type { LinkedChannel } from '../../../src/modules/relay/channelLinks';
-import { installFidelity } from '../../../src/modules/relay/fidelity/install';
+import type { FidelityRef } from '../../../src/modules/relay/fidelity/hooks';
 import { FidelityService } from '../../../src/modules/relay/fidelity/service';
 import type { WebhookMessageData } from '../../../src/modules/relay/WebhookService';
 import DiscordMessageTransformer from '../../../src/modules/relay/messageTransformer/DiscordMessageTransformer';
@@ -21,10 +21,13 @@ import {
     loadWebhookService,
 } from './fidelity-fakes';
 
-afterEach(() => installFidelity(null));
+const fidelityRef: FidelityRef = { current: null };
+afterEach(() => {
+    fidelityRef.current = null;
+});
 
 function install() {
-    installFidelity(new FidelityService(new FakePorts()));
+    fidelityRef.current = new FidelityService(new FakePorts());
 }
 
 const users = (...ids: string[]) => new Map(ids.map((id) => [id, {}]));
@@ -53,7 +56,7 @@ function pinging(fields: Record<string, unknown>) {
 }
 
 describe('fidelity pings, Discord to Fluxer', () => {
-    const transformer = new DiscordMessageTransformer();
+    const transformer = new DiscordMessageTransformer(fidelityRef);
 
     it('pings mapped users and roles the source pinged', async () => {
         install();
@@ -102,7 +105,7 @@ describe('fidelity pings, Discord to Fluxer', () => {
 });
 
 describe('fidelity pings, Fluxer to Discord', () => {
-    const transformer = new FluxerMessageTransformer();
+    const transformer = new FluxerMessageTransformer(fidelityRef);
 
     it('keeps @everyone whole and pinging only when it was real', async () => {
         install();
@@ -233,6 +236,7 @@ const THREAD_LINK: LinkedChannel = {
 
 function bridgeRecording(sent: WebhookMessageData[], starter?: unknown) {
     const services = {
+        fidelityRef,
         discordClient: {
             user: null,
             channels: {

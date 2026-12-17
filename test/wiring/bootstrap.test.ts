@@ -33,6 +33,7 @@ const linkService: ModuleLinkService = {
 };
 
 const services = {
+    fidelityRef: { current: null },
     discordClient: { name: 'discord' },
     fluxerClientRef: { current: null },
     linkService,
