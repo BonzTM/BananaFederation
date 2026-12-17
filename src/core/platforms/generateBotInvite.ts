@@ -7,7 +7,7 @@ export const generateDiscordBotInviteLink = (
 ) => {
     let url = `https://discord.com/oauth2/authorize?client_id=${clientId}&permissions=${permissions}&integration_type=0&scope=bot`;
     if (guildId) {
-        url += `&guild_id=${guildId}&disable_guild_select=true`;
+        url += `&guild_id=${encodeURIComponent(guildId)}&disable_guild_select=true`;
     }
     return url;
 };
@@ -22,7 +22,7 @@ export const generateFluxerBotInviteLink = (
 ) => {
     let url = `${fluxerWebBase}/oauth2/authorize?client_id=${clientId}&scope=bot&permissions=${permissions}`;
     if (guildId) {
-        url += `&guild_id=${guildId}&disable_guild_select=true`;
+        url += `&guild_id=${encodeURIComponent(guildId)}&disable_guild_select=true`;
     }
     return url;
 };

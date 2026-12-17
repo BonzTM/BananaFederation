@@ -1,21 +1,11 @@
 import type Logger from '../../../core/logger/logger';
 import type { LinkWebhooks } from '../linkWebhooks';
 import type { LinkService } from '../LinkService';
-import { linkChannel } from './linkChannel';
+import { executeProposals as linkProposals } from '../autolink';
 import type { ChannelInfo, MatchProposal } from '../channelMatcher';
 import type { GuildLink } from '../db/entities/GuildLink';
-import type { ChannelLink } from '../db/entities/ChannelLink';
+export { linkedIds } from '../autolink';
 import { chunkDescriptionLines } from '../../../core/commands/embeds';
-
-export function linkedIds(existingLinks: ChannelLink[]) {
-    const linkedDiscordIds = new Set(
-        existingLinks.map((l) => l.discordChannelId)
-    );
-    const linkedFluxerIds = new Set(
-        existingLinks.map((l) => l.fluxerChannelId)
-    );
-    return { linkedDiscordIds, linkedFluxerIds };
-}
 
 export function proposalPages(
     proposals: MatchProposal[],
@@ -55,34 +45,22 @@ export async function executeProposals(
     proposals: MatchProposal[],
     logger: Pick<typeof Logger, 'error'>
 ) {
-    // Execute all proposed links
-    let successCount = 0;
-    const errors: string[] = [];
-
-    for (const proposal of proposals) {
-        try {
-            await linkChannel(
-                webhookService,
-                linkService,
-                {
-                    guildLinkId: guildLink.id,
-                    discordChannelId: proposal.discord.id,
-                    fluxerChannelId: proposal.fluxer.id,
-                },
-                logger
-            );
-            successCount++;
-        } catch (err: unknown) {
+    const results = await linkProposals(
+        webhookService,
+        linkService,
+        guildLink,
+        proposals,
+        logger,
+        (proposal, err) => {
             logger.error(
                 `Autolink failed for #${proposal.discord.name} ↔ #${proposal.fluxer.name}:`,
                 err
             );
-            errors.push(
-                `\`#${proposal.discord.name}\` ↔ \`#${proposal.fluxer.name}\`: ${(err as Error).message}`
-            );
+            return `\`#${proposal.discord.name}\` ↔ \`#${proposal.fluxer.name}\`: ${(err as Error).message}`;
         }
-    }
-
+    );
+    const errors = results.flatMap((r) => (r.error ? [r.error] : []));
+    const successCount = results.length - errors.length;
     const summaryLine = `Successfully linked **${successCount}** of **${proposals.length}** proposed channel pair${proposals.length !== 1 ? 's' : ''}.`;
     return { summaryLine, errors };
 }

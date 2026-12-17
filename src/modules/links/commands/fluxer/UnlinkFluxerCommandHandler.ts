@@ -12,7 +12,7 @@ import logger from '../../../../core/logger/logger';
 import { EmbedColors } from '../../../../core/commands/embeds';
 import { PendingActions } from '../pendingActions';
 import type { ChannelLink } from '../../db/entities/ChannelLink';
-import { deleteGuildWebhooks, deleteChannelWebhooks } from '../unlinkWebhooks';
+import { unlinkGuild, unlinkChannel } from '../../unlinkWebhooks';
 
 type Footer = ReturnType<UnlinkFluxerCommandHandler['footer']>;
 
@@ -108,15 +108,13 @@ export default class UnlinkFluxerCommandHandler extends FluxerCommandHandler {
         )
             return;
         try {
-            const channelLinks =
-                await this.linkService.removeGuildLinkFromFluxer(
-                    message.guildId!,
-                    guildLinkId
-                );
-            await deleteGuildWebhooks(
+            await unlinkGuild(
+                this.linkService,
                 this.webhookService,
-                channelLinks,
-                logger
+                logger,
+                'Fluxer',
+                message.guildId!,
+                guildLinkId
             );
             await message.reply({
                 embeds: [
@@ -167,12 +165,15 @@ export default class UnlinkFluxerCommandHandler extends FluxerCommandHandler {
         )
             return;
         try {
-            const removed = await this.linkService.removeChannelLinkForFluxer(
+            await unlinkChannel(
+                this.linkService,
+                this.webhookService,
+                logger,
+                'Fluxer',
                 message.guildId!,
                 pending.linkId,
                 pending.rowId
             );
-            await deleteChannelWebhooks(this.webhookService, removed, logger);
             await message.reply({
                 embeds: [
                     new EmbedBuilder()

@@ -25,11 +25,15 @@
 
 ### Fixed
 
+- Apply the same availability checks, rollback and database-first unlink order to dashboard actions and chat commands.
+- Return the required-fields response for missing or non-object link requests.
 - Check both channels before creating webhooks. If linking or autolinking fails, try to remove only the webhooks created for that pair.
 - Stop guild unlink if channel listing fails. Remove all guild link rows in one transaction. Clean up webhooks only after guild or channel removal succeeds.
 
 ### Security
 
+- Hide link existence from unauthorized dashboard users. Restrict the owner check to the stats route.
+- Validate invite guild IDs and keep internal link errors out of dashboard responses.
 - Prevent cross-server unlink requests from revealing or deleting another server’s links or webhooks.
 - Bind link and unlink confirmations to the originating server, platform, command and author.
 - Hide the names of servers that belong to another bridge during link previews.

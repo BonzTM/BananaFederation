@@ -7,9 +7,9 @@ import type { ModulesConfig } from './modules';
 type Env = Readonly<NodeJS.ProcessEnv>;
 const text = z.string().default('');
 const trimmed = text.transform((value) => value.trim());
-const id = /^\d{15,25}$/;
+export const platformId = /^\d{15,25}$/;
 const identifier = text.refine(
-    (value) => !value || id.test(value),
+    (value) => !value || platformId.test(value),
     'must contain 15 to 25 digits'
 );
 const truth = ['true', '1', 'yes'];
@@ -119,16 +119,17 @@ const moduleFields = {
             }
         ),
     BF_ADDONS_EXCLUDE_CHANNELS: ids.refine(
-        (values) => [...values].every((value) => id.test(value)),
+        (values) => [...values].every((value) => platformId.test(value)),
         'must contain only IDs of 15 to 25 digits'
     ),
     BF_ARCHIVE_RECONCILE_CHANNELS: ids.refine(
         (values) =>
-            values.size <= 50 && [...values].every((value) => id.test(value)),
+            values.size <= 50 &&
+            [...values].every((value) => platformId.test(value)),
         reviewError
     ),
     BF_ADDONS_RESET_USER_ID: trimmed.refine(
-        (value) => !value || id.test(value),
+        (value) => !value || platformId.test(value),
         'must contain 15 to 25 digits'
     ),
     BF_HISTORY_INLINE_MAX: numberSetting(integer(0, 10000000), 0),

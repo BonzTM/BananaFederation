@@ -1,4 +1,4 @@
-export { LinkService } from './LinkService';
+export { LinkService, conflictMessage } from './LinkService';
 export { DbStatsService } from './DbStatsService';
 export { default as StatsService } from './stats/StatsService';
 export { default as DiscordStatsService } from './stats/DiscordStatsService';
@@ -11,3 +11,6 @@ export { CachedChannelLinkRepository } from './db/cachedrepos/CachedChannelLinkR
 export { CachedGuildLinkRepository } from './db/cachedrepos/CachedGuildLinkRepository';
 export { CachedMessageLinkRepository } from './db/cachedrepos/CachedMessageLinkRepository';
 export type { LinkWebhooks } from './linkWebhooks';
+export { linkChannel } from './linkChannel';
+export { unlinkGuild, unlinkChannel } from './unlinkWebhooks';
+export { linkedIds, executeProposals } from './autolink';

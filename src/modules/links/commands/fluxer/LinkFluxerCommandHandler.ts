@@ -13,7 +13,7 @@ import logger from '../../../../core/logger/logger';
 import { EmbedColors } from '../../../../core/commands/embeds';
 import { PendingActions } from '../pendingActions';
 import type { GuildLink } from '../../db/entities/GuildLink';
-import { linkChannel } from '../linkChannel';
+import { linkChannel } from '../../linkChannel';
 
 type Footer = ReturnType<LinkFluxerCommandHandler['footer']>;
 

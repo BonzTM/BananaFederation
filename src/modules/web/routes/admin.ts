@@ -10,13 +10,7 @@ import type { FluxerClientRef } from '../clientRefs';
 import { requireOwner } from '../middleware/auth';
 import type { AdminStatsResponse } from '../types';
 
-export function createAdminRouter({
-    discordClient,
-    fluxerClientRef,
-    discordStatsService,
-    fluxerStatsService,
-    dbStatsService,
-}: {
+type Dependencies = {
     linkService: LinkService;
     webhookService: WebhookService;
     discordClient: DiscordClient;
@@ -26,46 +20,51 @@ export function createAdminRouter({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     fluxerStatsService: StatsService<any>;
     dbStatsService: DbStatsService;
-}): Router {
+};
+export function createAdminRouter(deps: Dependencies): Router {
     const router = Router();
 
-    router.use(requireOwner);
-
-    router.get('/admin/stats', async (_req, res) => {
-        const discordGuildCount = discordStatsService.getGuildCount();
-        const fluxerGuildCount = fluxerStatsService.getGuildCount();
-        const discordUserCount = discordStatsService.getUserCount();
-        const fluxerUserCount = fluxerStatsService.getUserCount();
-        const discordPingMs = await discordStatsService.getPing();
-        const fluxerPingMs = await fluxerStatsService.getPing();
-        const dbStats = await dbStatsService.getStats();
-
-        const response: AdminStatsResponse = {
-            discordGuildCount: Number.isNaN(discordGuildCount)
-                ? null
-                : discordGuildCount,
-            fluxerGuildCount: Number.isNaN(fluxerGuildCount)
-                ? null
-                : fluxerGuildCount,
-            discordUserCount: Number.isNaN(discordUserCount)
-                ? null
-                : discordUserCount,
-            fluxerUserCount: Number.isNaN(fluxerUserCount)
-                ? null
-                : fluxerUserCount,
-            discordPingMs: Number.isNaN(discordPingMs) ? null : discordPingMs,
-            fluxerPingMs: Number.isNaN(fluxerPingMs) ? null : fluxerPingMs,
-            channelLinksCount: dbStats.channelLinksCount,
-            messageLinksCount: dbStats.messageLinksCount,
-            uptimeSeconds: process.uptime(),
-            memoryUsageMB: Number(getHeapUsageMB()),
-            gitCommit: GIT_COMMIT,
-            repoUrl: REPO_URL,
-            discordHealthy: discordClient.ws.status === 0,
-            fluxerHealthy: fluxerClientRef.current?.isReady() ?? false,
-        };
-        res.json(response);
+    router.get('/admin/stats', requireOwner, async (_req, res) => {
+        res.json(await stats(deps));
     });
-
     return router;
+}
+
+async function stats({
+    discordStatsService,
+    fluxerStatsService,
+    dbStatsService,
+    discordClient,
+    fluxerClientRef,
+}: Dependencies): Promise<AdminStatsResponse> {
+    const discordGuildCount = discordStatsService.getGuildCount();
+    const fluxerGuildCount = fluxerStatsService.getGuildCount();
+    const discordUserCount = discordStatsService.getUserCount();
+    const fluxerUserCount = fluxerStatsService.getUserCount();
+    const discordPingMs = await discordStatsService.getPing();
+    const fluxerPingMs = await fluxerStatsService.getPing();
+    const dbStats = await dbStatsService.getStats();
+
+    return {
+        discordGuildCount: Number.isNaN(discordGuildCount)
+            ? null
+            : discordGuildCount,
+        fluxerGuildCount: Number.isNaN(fluxerGuildCount)
+            ? null
+            : fluxerGuildCount,
+        discordUserCount: Number.isNaN(discordUserCount)
+            ? null
+            : discordUserCount,
+        fluxerUserCount: Number.isNaN(fluxerUserCount) ? null : fluxerUserCount,
+        discordPingMs: Number.isNaN(discordPingMs) ? null : discordPingMs,
+        fluxerPingMs: Number.isNaN(fluxerPingMs) ? null : fluxerPingMs,
+        channelLinksCount: dbStats.channelLinksCount,
+        messageLinksCount: dbStats.messageLinksCount,
+        uptimeSeconds: process.uptime(),
+        memoryUsageMB: Number(getHeapUsageMB()),
+        gitCommit: GIT_COMMIT,
+        repoUrl: REPO_URL,
+        discordHealthy: discordClient.ws.status === 0,
+        fluxerHealthy: fluxerClientRef.current?.isReady() ?? false,
+    };
 }

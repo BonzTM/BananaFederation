@@ -1,6 +1,7 @@
-import type Logger from '../../../core/logger/logger';
-import type { LinkWebhooks } from '../linkWebhooks';
-import type { ChannelLink } from '../db/entities/ChannelLink';
+import type { LinkService } from './LinkService';
+import type Logger from '../../core/logger/logger';
+import type { LinkWebhooks } from './linkWebhooks';
+import type { ChannelLink } from './db/entities/ChannelLink';
 
 type ErrorLogger = Pick<typeof Logger, 'error'>;
 type Cleanup = 'guild unlink' | 'channel unlink' | 'link rollback';
@@ -39,7 +40,7 @@ export async function deleteWebhook(
     }
 }
 
-export async function deleteGuildWebhooks(
+async function deleteGuildWebhooks(
     service: LinkWebhooks,
     links: ChannelLink[],
     logger: ErrorLogger
@@ -49,7 +50,7 @@ export async function deleteGuildWebhooks(
     }
 }
 
-export async function deleteChannelWebhooks(
+async function deleteChannelWebhooks(
     service: LinkWebhooks,
     link: ChannelLink,
     logger: ErrorLogger,
@@ -71,4 +72,43 @@ export async function deleteChannelWebhooks(
         link.fluxerChannelId,
         { id: link.fluxerWebhookId, token: link.fluxerWebhookToken }
     );
+}
+
+export async function unlinkGuild(
+    service: LinkService,
+    hooks: LinkWebhooks,
+    logger: ErrorLogger,
+    platform: 'Discord' | 'Fluxer',
+    guildId: string,
+    expectedId: string
+) {
+    const removed =
+        platform === 'Discord'
+            ? await service.removeGuildLinkFromDiscord(guildId, expectedId)
+            : await service.removeGuildLinkFromFluxer(guildId, expectedId);
+    await deleteGuildWebhooks(hooks, removed, logger);
+}
+
+export async function unlinkChannel(
+    service: LinkService,
+    hooks: LinkWebhooks,
+    logger: ErrorLogger,
+    platform: 'Discord' | 'Fluxer',
+    guildId: string,
+    linkId: string,
+    expectedId: string
+) {
+    const removed =
+        platform === 'Discord'
+            ? await service.removeChannelLinkForDiscord(
+                  guildId,
+                  linkId,
+                  expectedId
+              )
+            : await service.removeChannelLinkForFluxer(
+                  guildId,
+                  linkId,
+                  expectedId
+              );
+    await deleteChannelWebhooks(hooks, removed, logger);
 }

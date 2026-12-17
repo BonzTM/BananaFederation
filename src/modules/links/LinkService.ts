@@ -3,6 +3,23 @@ import { MessageLinkRepository } from './db/repositories/MessageLinkRepository';
 import { ChannelLinkRepository } from './db/repositories/ChannelLinkRepository';
 import { GuildLinkRepository } from './db/repositories/GuildLinkRepository';
 
+type Conflict = `${'Discord' | 'Fluxer'} ${'guild' | 'channel'} already linked`;
+// Preserve the plain Error logged by chat. Only messages issued here are public.
+const conflicts = new WeakMap<Error, Conflict>();
+export function alreadyLinked(
+    platform: 'Discord' | 'Fluxer',
+    resource: 'guild' | 'channel'
+) {
+    const message: Conflict = `${platform} ${resource} already linked`;
+    const error = new Error(message);
+    conflicts.set(error, message);
+    return error;
+}
+
+export function conflictMessage(error: unknown): Conflict | undefined {
+    return error instanceof Error ? conflicts.get(error) : undefined;
+}
+
 export class LinkService {
     constructor(
         private guildRepo: GuildLinkRepository,
@@ -45,13 +62,13 @@ export class LinkService {
         const existingDiscordLink =
             await this.guildRepo.findByDiscordGuildId(discordGuildId);
         if (existingDiscordLink) {
-            throw new Error('Discord guild already linked');
+            throw alreadyLinked('Discord', 'guild');
         }
 
         const existingFluxerLink =
             await this.guildRepo.findByFluxerGuildId(fluxerGuildId);
         if (existingFluxerLink) {
-            throw new Error('Fluxer guild already linked');
+            throw alreadyLinked('Fluxer', 'guild');
         }
 
         return this.guildRepo.create(discordGuildId, fluxerGuildId);
@@ -89,13 +106,13 @@ export class LinkService {
         const existingDiscordChannelLink =
             await this.channelRepo.findByDiscordChannelId(discordChannelId);
         if (existingDiscordChannelLink) {
-            throw new Error('Discord channel already linked');
+            throw alreadyLinked('Discord', 'channel');
         }
 
         const existingFluxerChannelLink =
             await this.channelRepo.findByFluxerChannelId(fluxerChannelId);
         if (existingFluxerChannelLink) {
-            throw new Error('Fluxer channel already linked');
+            throw alreadyLinked('Fluxer', 'channel');
         }
     }
 

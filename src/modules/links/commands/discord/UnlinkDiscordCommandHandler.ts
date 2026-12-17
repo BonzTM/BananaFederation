@@ -9,7 +9,7 @@ import logger from '../../../../core/logger/logger';
 import { EmbedColors } from '../../../../core/commands/embeds';
 import { PendingActions } from '../pendingActions';
 import type { ChannelLink } from '../../db/entities/ChannelLink';
-import { deleteGuildWebhooks, deleteChannelWebhooks } from '../unlinkWebhooks';
+import { unlinkGuild, unlinkChannel } from '../../unlinkWebhooks';
 
 type Footer = ReturnType<UnlinkDiscordCommandHandler['footer']>;
 
@@ -111,15 +111,13 @@ export default class UnlinkDiscordCommandHandler extends DiscordCommandHandler {
         )
             return;
         try {
-            const channelLinks =
-                await this.linkService.removeGuildLinkFromDiscord(
-                    message.guildId!,
-                    guildLinkId
-                );
-            await deleteGuildWebhooks(
+            await unlinkGuild(
+                this.linkService,
                 this.webhookService,
-                channelLinks,
-                logger
+                logger,
+                'Discord',
+                message.guildId!,
+                guildLinkId
             );
             await message.reply({
                 embeds: [
@@ -170,12 +168,15 @@ export default class UnlinkDiscordCommandHandler extends DiscordCommandHandler {
         )
             return;
         try {
-            const removed = await this.linkService.removeChannelLinkForDiscord(
+            await unlinkChannel(
+                this.linkService,
+                this.webhookService,
+                logger,
+                'Discord',
                 message.guildId!,
                 pending.linkId,
                 pending.rowId
             );
-            await deleteChannelWebhooks(this.webhookService, removed, logger);
             await message.reply({
                 embeds: [
                     new EmbedBuilder()

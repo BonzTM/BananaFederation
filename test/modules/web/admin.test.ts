@@ -36,5 +36,6 @@ check(
     calls
 );
 check(path, { user: 'ownerD', fail: 'stats' }, 500, internal, calls);
-check('GET /api/unknown', {}, 403, { error: 'Bot owner only' });
+check('GET /api/unknown', {}, 404, { error: 'Not found' });
 check('GET /api/unknown', { user: 'ownerF' }, 404, { error: 'Not found' });
+check('GET /api/admin/unknown', { user: 'guest' }, 404, { error: 'Not found' });

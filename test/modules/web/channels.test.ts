@@ -7,7 +7,6 @@ import {
     orphanId,
     check,
     deletes,
-    internal,
 } from '../../support/dashboard';
 
 const guild = [['guild', guildId]];
@@ -15,7 +14,13 @@ const reads = [...guild, ['list', '11'], ['fetch', '22']];
 const denied = {
     error: 'You do not have Manage Webhooks on either linked guild',
 };
-const missing = { error: 'Guild link not found' };
+const errors = [
+    'Failed to list channels',
+    'Failed to preview automatic links',
+    'Failed to link channels',
+];
+const createError = { error: 'Failed to create channel link' };
+const removeError = { error: 'Failed to remove channel link' };
 const create = 'POST /api/channel-links';
 const body = {
     guildLinkId: guildId,
@@ -24,7 +29,7 @@ const body = {
 };
 const remove = 'DELETE /api/channel-links/';
 const lookup = [['channel', channelId], ...guild];
-const deletion = [...lookup, ...deletes, ['removeChannel', '11', 'short']];
+const deletion = [...lookup, ['removeChannel', channelId], ...deletes];
 const auto = 'POST /api/guild-links/' + guildId + '/autolink';
 const summary = {
     categoryId: null,
@@ -55,6 +60,7 @@ const preview = {
 const success = { linkedCount: 1, results: [match] };
 function writes(discordChannelId: string, fluxerChannelId: string) {
     return [
+        ['available', discordChannelId, fluxerChannelId],
         [
             'createD',
             discordChannelId,
@@ -104,22 +110,19 @@ for (const user of [
     check(remove + channelId, { user }, 204, '', deletion);
 }
 for (const id of ['!', unknownId, foreignGuild]) {
-    const status = id === foreignGuild ? 403 : 404;
-    const error = id === foreignGuild ? denied : missing;
     const calls = [['guild', id]];
     for (const [path] of routes)
-        check(path.replace(guildId, id), {}, status, error, calls);
-    check(create, { body: { ...body, guildLinkId: id } }, status, error, calls);
+        check(path.replace(guildId, id), {}, 403, denied, calls);
+    check(create, { body: { ...body, guildLinkId: id } }, 403, denied, calls);
 }
+const missingGuild = ['guild', '00000000-0000-0000-0000-000000000000'];
 for (const id of ['!', unknownId])
-    check(remove + id, {}, 404, { error: 'Channel link not found' }, [
-        ['channel', id],
-    ]);
+    check(remove + id, {}, 403, denied, [['channel', id], missingGuild]);
 check(remove + foreignChannel, {}, 403, denied, [
     ['channel', foreignChannel],
     ['guild', foreignGuild],
 ]);
-check(remove + orphanId, {}, 404, missing, [
+check(remove + orphanId, {}, 403, denied, [
     ['channel', orphanId],
     ['guild', 'missing'],
 ]);
@@ -127,7 +130,10 @@ for (const field of Object.keys(body))
     check(create, { body: { ...body, [field]: '' } }, 400, {
         error: 'guildLinkId, discordChannelId and fluxerChannelId are required',
     });
-check(create, {}, 500, internal);
+for (const invalid of [undefined, null, [], 42, false, 'bad', {}])
+    check(create, { body: invalid }, 400, {
+        error: 'guildLinkId, discordChannelId and fluxerChannelId are required',
+    });
 for (const discordChannelId of [33, '99', '71', '31'])
     check(
         create,
@@ -144,9 +150,9 @@ for (const fluxerChannelId of [['44'], '99', '82', '42'])
         { error: 'fluxerChannelId does not belong to this guild link' },
         reads
     );
-for (const [path] of routes)
-    check(path, { fail: 'fetch' }, 500, internal, reads);
-check(create, { body, fail: 'fetch' }, 500, internal, reads);
+for (const [i, [path]] of routes.entries())
+    check(path, { fail: 'fetch' }, 500, { error: errors[i] }, reads);
+check(create, { body, fail: 'fetch' }, 500, createError, reads);
 check(
     routes[0][0],
     { offline: true },
@@ -163,9 +169,23 @@ const second = {
     fluxerChannel: { ...fluxerChannel, id: '46', position: 2, name: 'news' },
 };
 for (const [index, fail] of ['createD', 'createF', 'createChannel'].entries()) {
-    const attempted = [...reads, ...insert.slice(0, index + 1)];
-    check(create, { body, fail }, 500, { error: 'offline' }, attempted);
-    const failure = { ...match, error: 'offline' };
+    const rollback = [
+        ['deleteD', 'D', 'dummyD'],
+        ['deleteF', 'F', 'dummyF'],
+    ];
+    const attempted = [
+        ...reads,
+        ...insert.slice(0, index + 2),
+        ...rollback.slice(0, index),
+    ];
+    check(
+        create,
+        { body, fail, loggedId: guildId },
+        500,
+        createError,
+        attempted
+    );
+    const failure = { ...match, ...createError };
     check(
         auto,
         { fail },
@@ -185,18 +205,22 @@ for (const fail of ['deleteD', 'deleteF'])
     check(remove + channelId, { fail }, 204, '', deletion);
 check(
     remove + channelId,
-    { fail: 'removeChannel' },
+    { fail: 'removeChannel', loggedId: channelId },
     500,
-    { error: 'offline' },
-    deletion
+    removeError,
+    deletion.slice(0, 3)
 );
 
 // A repository can reject a malformed UUID instead of returning no row.
-for (const [path] of routes) {
-    check(path.replace(guildId, '!'), { fail: 'guild' }, 500, internal, [
-        ['guild', '!'],
-    ]);
-    check(path.replace(guildId, unknownId), { user: 'guest' }, 404, missing, [
+for (const [i, [path]] of routes.entries()) {
+    check(
+        path.replace(guildId, '!'),
+        { fail: 'guild' },
+        500,
+        { error: errors[i] },
+        [['guild', '!']]
+    );
+    check(path.replace(guildId, unknownId), { user: 'guest' }, 403, denied, [
         ['guild', unknownId],
     ]);
 }
@@ -204,25 +228,22 @@ check(
     create,
     { body: { ...body, guildLinkId: '!' }, fail: 'guild' },
     500,
-    internal,
+    createError,
     [['guild', '!']]
 );
 check(
     create,
     { body: { ...body, guildLinkId: unknownId }, user: 'guest' },
-    404,
-    missing,
+    403,
+    denied,
     [['guild', unknownId]]
 );
-check(remove + '!', { fail: 'channel' }, 500, internal, [['channel', '!']]);
-check(
-    remove + unknownId,
-    { user: 'guest' },
-    404,
-    { error: 'Channel link not found' },
-    [['channel', unknownId]]
-);
-check(remove + channelId, { fail: 'guild' }, 500, internal, lookup);
+check(remove + '!', { fail: 'channel' }, 500, removeError, [['channel', '!']]);
+check(remove + unknownId, { user: 'guest' }, 403, denied, [
+    ['channel', unknownId],
+    missingGuild,
+]);
+check(remove + channelId, { fail: 'guild' }, 500, removeError, lookup);
 check(
     auto,
     { offline: true },
@@ -237,3 +258,41 @@ check(
     { proposals: [], unmatchedDiscordCount: 1, unmatchedFluxerCount: 0 },
     reads.slice(0, 2)
 );
+
+check(remove + channelId, { replaced: 'channel' }, 500, removeError, lookup);
+const conflict = { error: 'Discord channel already linked' };
+check(create, { body, fail: 'available', conflict: true }, 409, conflict, [
+    ...reads,
+    insert[0],
+]);
+check(
+    auto,
+    { fail: 'available', conflict: true },
+    200,
+    { linkedCount: 0, results: [{ ...match, ...conflict }] },
+    [...reads, insert[0]]
+);
+
+// A signed-in user without permissions gets the same denial as for the real pair.
+for (const [path] of routes)
+    check(path.replace(guildId, unknownId), { user: 'neither' }, 403, denied, [
+        ['guild', unknownId],
+    ]);
+check(
+    create,
+    { user: 'neither', body: { ...body, guildLinkId: unknownId } },
+    403,
+    denied,
+    [['guild', unknownId]]
+);
+check(remove + unknownId, { user: 'neither' }, 403, denied, [
+    ['channel', unknownId],
+    missingGuild,
+]);
+
+const alias = guildId.replace(/-/g, '');
+check(create, { body: { ...body, guildLinkId: alias } }, 201, { id: 'new' }, [
+    ['guild', alias],
+    ...reads.slice(1),
+    ...insert,
+]);

@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { platformId } from '../../../core/config/config';
+import { Router, type Request, type Response } from 'express';
 import { DISCORD_APP_ID, FLUXER_APP_ID } from '../../../core/config/env';
 import {
     generateDiscordBotInviteLink,
@@ -10,29 +11,37 @@ const BOT_PERMISSIONS = '536947712';
 
 const router: Router = Router();
 
-router.get('/invite-link', (req, res) => {
+router.get('/invite-link', inviteLink);
+
+function inviteLink(req: Request, res: Response) {
     const { platform, guildId } = req.query;
     if (platform !== 'discord' && platform !== 'fluxer') {
         res.status(400).json({ error: 'platform must be discord or fluxer' });
         return;
     }
-    const guildIdParam = typeof guildId === 'string' ? guildId : undefined;
+    if (
+        guildId !== undefined &&
+        (typeof guildId !== 'string' || !platformId.test(guildId))
+    ) {
+        res.status(400).json({ error: 'guildId must contain 15 to 25 digits' });
+        return;
+    }
 
     const url =
         platform === 'discord'
             ? generateDiscordBotInviteLink(
                   DISCORD_APP_ID,
                   BOT_PERMISSIONS,
-                  guildIdParam
+                  guildId
               )
             : generateFluxerBotInviteLink(
                   FLUXER_APP_ID,
                   BOT_PERMISSIONS,
-                  guildIdParam
+                  guildId
               );
 
     const response: InviteLinkResponse = { url };
     res.json(response);
-});
+}
 
 export default router;

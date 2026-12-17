@@ -7,7 +7,10 @@ import type { Express, RequestHandler } from 'express';
 import 'express';
 import 'discord.js';
 import '@fluxerjs/util';
-import { matchChannels } from '../../src/modules/links/channelMatcher';
+import {
+    LinkService,
+    alreadyLinked,
+} from '../../src/modules/links/LinkService';
 import { modules } from './platformFakes';
 
 export const sessions = ['guest', 'discord', 'fluxer', 'both'] as const;
@@ -23,7 +26,11 @@ type User =
 type Options = {
     user?: User;
     body?: unknown;
+    parserError?: string;
     fail?: string;
+    replaced?: 'channel' | 'guild';
+    conflict?: boolean;
+    loggedId?: string;
     extra?: boolean;
     offline?: boolean;
 };
@@ -66,40 +73,54 @@ function services(call: RecordCall, options: Options) {
     const op =
         (name: string, result?: unknown) =>
         async (...args: unknown[]) => {
-            if (call(name, ...args)) throw new Error('offline');
+            if (call(name, ...args)) {
+                if (options.conflict)
+                    throw alreadyLinked(
+                        'Discord',
+                        name === 'createGuild' ? 'guild' : 'channel'
+                    );
+                if (name === 'createChannel')
+                    throw Object.assign(
+                        new Error('https://example.test/webhooks/D/dummyD'),
+                        { token: 'dummyF', code: 'ECONNRESET' }
+                    );
+                throw new Error('offline');
+            }
             return result;
         };
     const lookup = (name: string, items: { id: string }[]) => (id: string) =>
         op(
             name,
-            items.find((x) => x.id === id)
+            items.find((x) => x.id === id || x.id.replace(/-/g, '') === id)
         )(id);
+    const list = op(
+        'list',
+        options.extra
+            ? [
+                  row,
+                  {
+                      ...row,
+                      id: 'second',
+                      linkId: 'second',
+                      discordChannelId: '37',
+                      fluxerChannelId: '48',
+                      discordWebhookId: 'd3',
+                      fluxerWebhookId: 'f3',
+                  },
+              ]
+            : [row]
+    );
+    const remove = removals(call, options, list);
     return {
         linkService: {
+            ...remove,
+            assertChannelsAvailable: op('available'),
             getAllGuildLinks: op('all', [pair, other]),
             getGuildLinkById: lookup('guild', [pair, other]),
             getChannelLinkById: lookup('channel', rows),
-            getChannelLinksForDiscordGuild: op(
-                'list',
-                options.extra
-                    ? [
-                          row,
-                          {
-                              ...row,
-                              id: 'second',
-                              linkId: 'second',
-                              discordChannelId: '37',
-                              fluxerChannelId: '48',
-                              discordWebhookId: 'd3',
-                              fluxerWebhookId: 'f3',
-                          },
-                      ]
-                    : [row]
-            ),
+            getChannelLinksForDiscordGuild: list,
             createGuildLink: op('createGuild', { id: 'new' }),
-            removeGuildLinkFromDiscord: op('removeGuild'),
             createChannelLink: op('createChannel', { id: 'new' }),
-            removeChannelLinkForDiscord: op('removeChannel'),
         },
         webhookService: {
             createDiscordWebhook: op('createD', { id: 'D', token: 'dummyD' }),
@@ -107,6 +128,46 @@ function services(call: RecordCall, options: Options) {
             deleteDiscordWebhook: op('deleteD'),
             deleteFluxerWebhook: op('deleteF'),
         },
+    };
+}
+
+function removals(
+    call: RecordCall,
+    options: Options,
+    list: (id: string) => Promise<unknown>
+) {
+    const repos = [
+        {
+            findByDiscordGuildId: async () =>
+                options.replaced === 'guild' ? other : pair,
+            deleteById: async (id: string) => {
+                if (call('removeGuild', id)) throw new Error('offline');
+            },
+        },
+        {
+            findAllByGuild: (id: string) => list(id),
+            findByGuildAndLinkId: async () =>
+                options.replaced === 'channel' ? rows[1] : row,
+            deleteById: async (id: string) => {
+                if (call('removeChannel', id)) throw new Error('offline');
+            },
+            deleteByGuildLinkId: async () => call('dropChannels'),
+        },
+        { deleteByGuildLinkId: async () => call('dropMessages') },
+        {
+            transaction: async (work: () => Promise<unknown>) => {
+                const result = await work();
+                call('commit');
+                return result;
+            },
+        },
+    ] as unknown as ConstructorParameters<typeof LinkService>;
+    const service = new LinkService(...repos);
+    return {
+        removeGuildLinkFromDiscord:
+            service.removeGuildLinkFromDiscord.bind(service),
+        removeChannelLinkForDiscord:
+            service.removeChannelLinkForDiscord.bind(service),
     };
 }
 
@@ -266,7 +327,7 @@ function trackedSession(
 
 const web = '../../src/modules/web/';
 function boundaries(t: TestContext, call: RecordCall, user: User) {
-    const { replace, load } = modules(t);
+    const { replace, load, logger } = modules(t);
     replace('../../src/core/config/env', {
         DISCORD_OWNER_ID: '9',
         FLUXER_OWNER_ID: '8',
@@ -278,7 +339,7 @@ function boundaries(t: TestContext, call: RecordCall, user: User) {
         WEB_TRUST_PROXY: false,
     });
     replace('../../src/core/util/memory', { getHeapUsageMB: () => '12' });
-    replace('../../src/modules/links', { matchChannels });
+
     replace('@fluxerjs/core', { ChannelType: { GuildCategory: 4 } });
     t.mock.method(process, 'uptime', () => 123);
     t.mock.method(crypto, 'randomBytes', (size: number) =>
@@ -290,9 +351,10 @@ function boundaries(t: TestContext, call: RecordCall, user: User) {
     };
     replace(web + 'session', { createSessionMiddleware: async () => attach });
     providers(call, replace, load);
-    return load(web + 'app') as {
+    const app = load(web + 'app') as {
         createWebApp: (deps: object) => Promise<Express>;
     };
+    return { ...app, logger };
 }
 function providers(
     call: RecordCall,
@@ -351,8 +413,10 @@ export function check(
         [
             request,
             user,
-            JSON.stringify(options.body),
+            options.parserError ?? JSON.stringify(options.body),
             fail,
+            options.replaced,
+            options.conflict ? 'conflict' : '',
             options.extra ? 'multiple' : '',
             options.offline ? 'disconnected' : '',
             status,
@@ -368,7 +432,7 @@ export function check(
                     actual.filter(([n]) => n === name).length === 1
                 );
             };
-            const { createWebApp } = boundaries(t, record, user);
+            const { createWebApp, logger } = boundaries(t, record, user);
             const app = await createWebApp({
                 ...services(record, options),
                 ...clients(record, options),
@@ -376,6 +440,18 @@ export function check(
             const response = await dispatch(app, request, options.body);
             assert.deepEqual(response, [status, body, location]);
             assert.deepEqual(actual, calls);
+            if (options.parserError) {
+                assert.deepEqual(
+                    logger.entries.map((entry) => entry.meta),
+                    [[{ type: options.parserError, status }]]
+                );
+            }
+            if (options.loggedId) {
+                const logs = JSON.stringify(logger.entries);
+                assert.ok(logs.includes(options.loggedId));
+                if (fail === 'createChannel') assert.match(logs, /ECONNRESET/);
+                assert.doesNotMatch(logs, /offline|dummyD|dummyF|fixture-/);
+            }
         }
     );
 }
@@ -390,7 +466,9 @@ function requestFor(socket: Socket, request: string, body: unknown) {
     [req.method, req.url] = request.split(' ');
     req.headers.origin = 'https://elsewhere.test';
     if (body !== undefined) {
-        const data = Buffer.from(JSON.stringify(body));
+        const data = Buffer.isBuffer(body)
+            ? body
+            : Buffer.from(JSON.stringify(body));
         req.headers['content-type'] = 'application/json';
         req.headers['content-length'] = String(data.length);
         req.push(data);

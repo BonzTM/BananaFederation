@@ -24,15 +24,7 @@ const DASHBOARD_DIST = path.join(
     'dist'
 );
 
-export async function createWebApp({
-    linkService,
-    webhookService,
-    discordClient,
-    fluxerClientRef,
-    discordStatsService,
-    fluxerStatsService,
-    dbStatsService,
-}: {
+type Dependencies = {
     linkService: LinkService;
     webhookService: WebhookService;
     discordClient: DiscordClient;
@@ -42,47 +34,49 @@ export async function createWebApp({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     fluxerStatsService: StatsService<any>;
     dbStatsService: DbStatsService;
-}): Promise<express.Express> {
+};
+
+function requestFailure(err: unknown) {
+    const details = err && typeof err === 'object' ? err : {};
+    const type =
+        'type' in details && typeof details.type === 'string'
+            ? details.type
+            : 'unknown';
+    const status =
+        'status' in details &&
+        typeof details.status === 'number' &&
+        Number.isInteger(details.status)
+            ? details.status
+            : 500;
+    logger.error('Web dashboard request failed', { type, status });
+    if (
+        !('expose' in details) ||
+        details.expose !== true ||
+        status < 400 ||
+        status > 499
+    )
+        return { status: 500, error: 'Internal server error' };
+    if (status === 413) return { status, error: 'Request body too large' };
+    if (status === 400) return { status, error: 'Malformed request body' };
+    return { status, error: 'Invalid request' };
+}
+
+export async function createWebApp(
+    deps: Dependencies
+): Promise<express.Express> {
     const app = express();
     app.set('trust proxy', WEB_TRUST_PROXY);
     app.disable('x-powered-by');
 
-    app.use(express.json());
+    // The create handlers validate JSON primitives like an empty object.
+    app.use(express.json({ strict: false }));
     app.use(await createSessionMiddleware());
 
     app.use('/api/auth', authRouter);
     app.use('/api', invitesRouter);
-    app.use(
-        '/api',
-        createGuildsRouter({
-            linkService,
-            webhookService,
-            discordClient,
-            fluxerClientRef,
-        })
-    );
-    app.use(
-        '/api',
-        createChannelsRouter({
-            linkService,
-            webhookService,
-            discordClient,
-            fluxerClientRef,
-        })
-    );
-    app.use(
-        '/api',
-        createAdminRouter({
-            linkService,
-            webhookService,
-            discordClient,
-            fluxerClientRef,
-            discordStatsService,
-            fluxerStatsService,
-            dbStatsService,
-        })
-    );
-
+    app.use('/api', createGuildsRouter(deps));
+    app.use('/api', createChannelsRouter(deps));
+    app.use('/api', createAdminRouter(deps));
     app.use((req, res, next) => {
         if (req.path.startsWith('/api')) {
             res.status(404).json({ error: 'Not found' });
@@ -111,8 +105,8 @@ export async function createWebApp({
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         _next
     ) => {
-        logger.error('Unhandled error in web dashboard request:', err);
-        res.status(500).json({ error: 'Internal server error' });
+        const { status, error } = requestFailure(err);
+        res.status(status).json({ error });
     };
     app.use(errorHandler);
 

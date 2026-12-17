@@ -1,8 +1,8 @@
 import { deleteWebhook } from './unlinkWebhooks';
-import type Logger from '../../../core/logger/logger';
-import type { LinkWebhooks } from '../linkWebhooks';
-import type { LinkService } from '../LinkService';
-import { relayWebhookName } from '../../../core/platforms/relayWebhookName';
+import type Logger from '../../core/logger/logger';
+import type { LinkWebhooks } from './linkWebhooks';
+import type { LinkService } from './LinkService';
+import { relayWebhookName } from '../../core/platforms/relayWebhookName';
 
 export async function linkChannel(
     webhookService: LinkWebhooks,
@@ -28,7 +28,7 @@ export async function linkChannel(
             pending.fluxerChannelId,
             relayWebhookName('fluxer', pending.fluxerChannelId)
         );
-        await linkService.createChannelLink({
+        return await linkService.createChannelLink({
             guildLinkId: pending.guildLinkId,
             discordChannelId: pending.discordChannelId,
             fluxerChannelId: pending.fluxerChannelId,
