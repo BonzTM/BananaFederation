@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import type { LinkedGuild } from '../../core/mapping/guildLink';
 import { RollingLimit } from './limits';
 import {
@@ -39,7 +39,7 @@ export type ModerationPorts = Pick<
 export interface ModerationDeps {
     readonly guard: (link: LinkedGuild, pair: AccountPair) => Promise<void>;
     readonly ports: ModerationPorts;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
     readonly now: () => number;
 }
 

@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { GatewayIntentBits } from 'discord.js';
-import type { AddonConfig } from '../../src/core/config/modules';
+import type { ModulesConfig } from '../../../src/core/config/modules';
 import {
-    addonDiscordIntents,
-    addonDiscordPartials,
+    moduleDiscordIntents,
+    moduleDiscordPartials,
     relayCommandAllowed,
-} from '../../src/addons/intents';
+} from '../../../src/core/modules/intents';
 
-const OFF: AddonConfig = {
+const OFF: ModulesConfig = {
     enabled: true,
     guildSync: false,
     history: false,
@@ -21,11 +21,11 @@ const OFF: AddonConfig = {
 
 describe('addonDiscordIntents', () => {
     it('adds no intents when every add-on is off', () => {
-        assert.deepEqual(addonDiscordIntents(OFF), []);
+        assert.deepEqual(moduleDiscordIntents(OFF), []);
     });
 
     it('never asks for the privileged Guild Members intent without identity', () => {
-        const intents = addonDiscordIntents({
+        const intents = moduleDiscordIntents({
             ...OFF,
             guildSync: true,
             history: true,
@@ -35,7 +35,7 @@ describe('addonDiscordIntents', () => {
     });
 
     it('asks for Guild Members and Direct Messages with identity', () => {
-        const intents = addonDiscordIntents({ ...OFF, identity: true });
+        const intents = moduleDiscordIntents({ ...OFF, identity: true });
         assert.ok(intents.includes(GatewayIntentBits.GuildMembers));
         assert.ok(intents.includes(GatewayIntentBits.DirectMessages));
         assert.ok(intents.includes(GatewayIntentBits.GuildModeration));
@@ -44,7 +44,7 @@ describe('addonDiscordIntents', () => {
 
 describe('relayCommandAllowed', () => {
     it('keeps base commands out of DMs once add-ons ask for DMs', () => {
-        const identity = addonDiscordIntents({ ...OFF, identity: true });
+        const identity = moduleDiscordIntents({ ...OFF, identity: true });
         assert.equal(relayCommandAllowed(false, identity), false);
         assert.equal(relayCommandAllowed(true, identity), true);
     });
@@ -58,8 +58,8 @@ describe('relayCommandAllowed', () => {
 describe('after failed add-on migrations', () => {
     it('asks for no extra intents or partials', () => {
         const all = { ...OFF, guildSync: true, history: true, identity: true };
-        assert.deepEqual(addonDiscordIntents(all, 'failed'), []);
-        assert.deepEqual(addonDiscordPartials(all, 'failed'), []);
-        assert.ok(addonDiscordIntents(all, 'ready').length > 0);
+        assert.deepEqual(moduleDiscordIntents(all, 'failed'), []);
+        assert.deepEqual(moduleDiscordPartials(all, 'failed'), []);
+        assert.ok(moduleDiscordIntents(all, 'ready').length > 0);
     });
 });

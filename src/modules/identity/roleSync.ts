@@ -1,5 +1,5 @@
-import type { AddonMode } from '../../core/config/modules';
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleMode } from '../../core/config/modules';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import { resolveMode } from '../guild-sync';
 import type { LinkedGuild } from '../../core/mapping/guildLink';
 import type { GuildSyncStore } from '../guild-sync';
@@ -70,9 +70,9 @@ export interface RoleSyncDeps {
     > &
         ModerationPorts;
     readonly listGuildLinks: () => Promise<readonly LinkedGuild[]>;
-    readonly processMode: () => AddonMode;
+    readonly processMode: () => ModuleMode;
     readonly allowApply: boolean;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
     readonly now: () => number;
 }
 

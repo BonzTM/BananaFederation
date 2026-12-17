@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import { describeError, isTransient } from './errors';
 import type { CopyFormatter } from './format';
 import { PAGE_SIZE } from '../../core/platforms/limits';
@@ -34,7 +34,7 @@ export interface BackfillDeps {
     readonly formatter: Pick<CopyFormatter, 'mentionsOf'>;
     readonly pause: (ms: number) => Promise<void>;
     readonly now: () => Date;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 /** The snowflake just before `id`, so a page after it starts at `id`. */

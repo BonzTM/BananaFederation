@@ -8,9 +8,9 @@ import {
     type User,
 } from 'discord.js';
 import type { Sequelize } from 'sequelize';
-import type { Addon, AddonContext } from '../../addons/host';
-import type { AddonLogger } from '../../addons/isolation';
-import { RepeatingTask } from '../../addons/loop';
+import type { FeatureModule, ModuleContext } from '../../core/modules/host';
+import type { ModuleLogger } from '../../core/modules/isolation';
+import { RepeatingTask } from '../../core/modules/loop';
 import { resolveMode } from '../guild-sync';
 import type { LinkedGuild } from '../../core/mapping/guildLink';
 import { isNotFound } from '../../core/platforms/notFound';
@@ -22,7 +22,7 @@ import { PostgresNameStore } from './store';
 import { NameSync, describe, type NameSyncPorts } from './sync';
 import { FluxerNameWriter, type CopyRef } from '../fluxer-db';
 
-export const ADDON_NAME = 'name-sync';
+export const MODULE_NAME = 'name-sync';
 const MAX_LINKS_PER_PASS = 50;
 const BUSY_DELAY_MS = 2_000;
 const IDLE_DELAY_MS = 60_000;
@@ -122,7 +122,7 @@ async function flagsOnlyEdit(client: FluxerClient, route: string) {
 async function applyLinks(
     deps: NameSyncAddonDeps,
     sync: PostgresGuildSyncStore,
-    context: AddonContext
+    context: ModuleContext
 ): Promise<LinkedGuild[]> {
     const links = (await deps.listGuildLinks()).slice(0, MAX_LINKS_PER_PASS);
     const out: LinkedGuild[] = [];
@@ -170,15 +170,15 @@ function startupError(error: unknown, password: string): Error {
  * Name sync: when a Discord member's name changes, every Fluxer copy of
  * their messages shows the new name (docs/design/history-rewrite.md).
  */
-export function createNameSyncAddon(deps: NameSyncAddonDeps): Addon {
+export function createNameSyncModule(deps: NameSyncAddonDeps): FeatureModule {
     let db: FluxerDb | null = null;
     let task: RepeatingTask | null = null;
     let detach: (() => void) | null = null;
 
     return {
-        name: ADDON_NAME,
-        async start(context: AddonContext) {
-            const logger: AddonLogger = context.logger;
+        name: MODULE_NAME,
+        async start(context: ModuleContext) {
+            const logger: ModuleLogger = context.logger;
             const pool = openFluxerDb(
                 deps.fluxerDb,
                 'bananafederation-name-sync'
@@ -210,7 +210,7 @@ export function createNameSyncAddon(deps: NameSyncAddonDeps): Addon {
 
 function nameTask(
     deps: NameSyncAddonDeps,
-    context: AddonContext,
+    context: ModuleContext,
     store: PostgresNameStore,
     db: FluxerDb,
     scope: FluxerNameWriter
@@ -251,7 +251,7 @@ function nameTask(
 
 function linkPass(
     deps: NameSyncAddonDeps,
-    context: AddonContext,
+    context: ModuleContext,
     store: PostgresNameStore,
     sync: PostgresGuildSyncStore,
     db: FluxerDb
@@ -293,7 +293,7 @@ function linkPass(
 async function giveThreads(
     writer: FluxerNameWriter,
     deps: NameSyncAddonDeps,
-    logger: AddonLogger,
+    logger: ModuleLogger,
     store: PostgresNameStore,
     link: LinkedGuild
 ): Promise<void> {
@@ -319,7 +319,7 @@ const MAX_BUCKET_CHANNELS = 5_000;
 async function keepBuckets(
     writer: FluxerNameWriter,
     store: PostgresNameStore,
-    logger: AddonLogger,
+    logger: ModuleLogger,
     linkId: string
 ): Promise<void> {
     try {
@@ -339,7 +339,7 @@ async function keepBuckets(
 function listen(
     client: DiscordClient,
     store: PostgresNameStore,
-    logger: AddonLogger
+    logger: ModuleLogger
 ): () => void {
     const mark = (userId: string, guildId?: string) => {
         store.markDirty(userId, guildId).catch((error: unknown) => {

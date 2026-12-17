@@ -1,4 +1,4 @@
-export { createGuildSyncAddon, type GuildSyncDeps } from './module';
+export { createGuildSyncModule, type GuildSyncDeps } from './module';
 export { resolveMode } from './cycle';
 export { NoticeBoard, type SendNotice } from './notices';
 export { discordNoticeSender, isUnknownMessage } from './notifier';

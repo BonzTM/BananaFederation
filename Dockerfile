@@ -46,4 +46,4 @@ ENV GIT_COMMIT=$GIT_COMMIT \
     APP_VERSION=$APP_VERSION \
     BF_CONFIG_PATH=/config \
     NODE_ENV=production
-CMD ["node", "dist/index.js"]
+CMD ["node", "dist/main.js"]

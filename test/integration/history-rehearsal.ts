@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { type Sequelize } from 'sequelize';
-import { createAddonUmzug } from '../../src/core/db/moduleMigrator';
+import { createModuleUmzug } from '../../src/core/db/moduleMigrator';
 import { TABLES as T } from '../../src/core/db/schema';
 import { PostgresHistoryStore } from '../../src/modules/history/store';
 const migration = '00020-history-outcomes';
@@ -21,7 +21,7 @@ async function legacyRows(db: Sequelize, job: string, rows: number) {
 // Bound the exclusive lock interval from submission of ALTER to commit acknowledgement.
 // Do not capture statement text or parameters in the diagnostics.
 async function upgrade(db: Sequelize) {
-    const runner = createAddonUmzug(db);
+    const runner = createModuleUmzug(db);
     const start = performance.now();
     let began = 0,
         alter = 0,
@@ -59,7 +59,7 @@ async function verifyRows(db: Sequelize, rows: number) {
         "fluxerMessageId"::integer="discordMessageId"::integer+10000000
         AND "contentHash"=repeat('e',64))::integer AS intact FROM ${T.historyMessages}`);
     assert.deepEqual(counts, [{ total: rows, intact: rows }]);
-    assert.deepEqual(await createAddonUmzug(db).up(), []);
+    assert.deepEqual(await createModuleUmzug(db).up(), []);
     await assert.rejects(
         db.query(`UPDATE ${T.historyMessages} SET "deliveryOutcome"='{}'::jsonb
         WHERE "discordMessageId"='10000001'`),
@@ -69,7 +69,7 @@ async function verifyRows(db: Sequelize, rows: number) {
 
 export async function rehearse(db: Sequelize, job: string) {
     const rows = process.env.BF_TEST_HISTORY_SCALE === '1' ? 500000 : 100;
-    const runner = createAddonUmzug(db);
+    const runner = createModuleUmzug(db);
     await runner.down({ to: migration });
     await legacyRows(db, job, rows);
     const timings = await upgrade(db);
@@ -97,7 +97,7 @@ async function interrupt(db: Sequelize) {
     });
     try {
         await assert.rejects(
-            createAddonUmzug(db).up(),
+            createModuleUmzug(db).up(),
             /simulated startup interruption/
         );
     } finally {
@@ -113,7 +113,7 @@ async function checkValidation(db: Sequelize, expected: boolean) {
 }
 
 export async function resumeUpgrade(db: Sequelize, job: string) {
-    const runner = createAddonUmzug(db);
+    const runner = createModuleUmzug(db);
     await runner.down({ to: migration });
     await db.query(
         `INSERT INTO ${T.historyMessages}

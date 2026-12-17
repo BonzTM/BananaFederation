@@ -1,7 +1,7 @@
 import type { Client as FluxerClient } from '@fluxerjs/core';
 import type { Sequelize } from 'sequelize';
 import { isNotFound } from '../core/platforms/notFound';
-import type { AddonLogger } from '../addons/isolation';
+import type { ModuleLogger } from '../core/modules/isolation';
 import type { ChannelLinker } from '../modules/relay';
 import type { PostgresObjectMap } from '../core/mapping/objectMap';
 import { PostgresIdentityStore } from '../modules/identity';
@@ -16,7 +16,7 @@ export interface FidelityPortDeps {
     readonly links: Pick<ChannelLinker, 'byDiscordChannel' | 'byFluxerChannel'>;
     readonly findPair: FindPair;
     readonly fluxerClientRef: { readonly current: FluxerClient | null };
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 /** Whether a Fluxer message is still there; only Fluxer copies reply. */

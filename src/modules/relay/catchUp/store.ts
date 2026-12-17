@@ -59,7 +59,7 @@ function firstId(rows: readonly Row[]): string | null {
 export class SqlCatchUpStore implements CatchUpStore {
     constructor(
         private readonly db: Sequelize,
-        /** True once the add-on tables exist (src/addons/state.ts). */
+        /** True once the add-on tables exist (src/core/modules/state.ts). */
         private readonly historyReady: () => boolean
     ) {}
 

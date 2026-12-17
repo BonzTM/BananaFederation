@@ -3,7 +3,7 @@ import { archiveAuditCases } from './archive-audit-cases';
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { DataTypes, Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
+import { runModuleMigrations } from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
 import { parseRawMessage } from '../../src/modules/archive/parse';
 import {
@@ -60,7 +60,7 @@ describe('archive tables on Postgres', { skip: !url }, () => {
             id: { type: DataTypes.UUID, primaryKey: true },
             createdAt: { type: DataTypes.DATE, allowNull: false },
         });
-        await runAddonMigrations(db, createRecordingLogger());
+        await runModuleMigrations(db, createRecordingLogger());
         store = new PostgresArchiveStore(db);
     });
 

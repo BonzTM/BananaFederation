@@ -2,7 +2,7 @@ import { checkFluxerLayout } from '../../src/modules/fluxer-db/rewrite/preflight
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { DataTypes, QueryTypes, Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
+import { runModuleMigrations } from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
 import { bigintValue, bucketOf } from '../../src/modules/fluxer-db/keys';
 import {
@@ -357,7 +357,7 @@ describe('thread rewrite on Postgres', { skip: !url }, () => {
             `INSERT INTO channel_links (id,"guildLinkId","fluxerChannelId","fluxerWebhookId") VALUES(gen_random_uuid(),$1,$2,$3)`,
             { bind: [GUILD_LINK, PARENT, WEBHOOK] }
         );
-        await runAddonMigrations(bridgeDb, createRecordingLogger());
+        await runModuleMigrations(bridgeDb, createRecordingLogger());
     });
 
     beforeEach(async () => {

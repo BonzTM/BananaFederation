@@ -16,7 +16,7 @@ import {
     type ThreadLook,
 } from '../../../src/modules/threads/threadMirror';
 import { ThreadRelay } from '../../../src/modules/threads/threadRelay';
-import { UnrecordedWriteError } from '../../../src/addons/isolation';
+import { UnrecordedWriteError } from '../../../src/core/modules/isolation';
 import { createRecordingLogger } from '../../support/fakes';
 import { DEFAULT_SETTINGS, FakeLinker } from '../guild-sync/fake-store';
 import {

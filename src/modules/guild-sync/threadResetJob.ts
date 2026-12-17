@@ -1,6 +1,9 @@
-import type { AddonMode } from '../../core/config/modules';
-import { withTimeout } from '../../addons/host';
-import { UnrecordedWriteError, type AddonLogger } from '../../addons/isolation';
+import type { ModuleMode } from '../../core/config/modules';
+import { withTimeout } from '../../core/modules/host';
+import {
+    UnrecordedWriteError,
+    type ModuleLogger,
+} from '../../core/modules/isolation';
 import { isNotFound } from '../../core/platforms/notFound';
 import { resolveMode } from './cycle';
 import type { LinkedGuild } from '../../core/mapping/guildLink';
@@ -86,7 +89,7 @@ export interface ThreadResetDeps {
     >;
     readonly writer: Pick<GuildWriter, 'deleteThread'>;
     readonly notices: NoticeBoard;
-    readonly processMode: () => AddonMode;
+    readonly processMode: () => ModuleMode;
     readonly allowApply: boolean;
     /** Names this process in the leader lock row. */
     readonly holder: string;
@@ -102,7 +105,7 @@ export interface ThreadResetDeps {
     readonly now: () => Date;
     /** A UUID: it groups the run's audit rows. */
     readonly newId: () => string;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 /** How a reset went. */

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { AddonMode } from '../../../src/core/config/modules';
+import type { ModuleMode } from '../../../src/core/config/modules';
 import type { LinkedGuild } from '../../../src/core/mapping/guildLink';
 import type { MemberState } from '../../../src/modules/identity/ports';
 import {
@@ -124,7 +124,7 @@ function setup(mode: 'dry-run' | 'apply' = 'apply') {
     const members = new FakeMembers();
     const logger = createRecordingLogger();
     const clock = { now: 1_000_000 };
-    const processMode: AddonMode = 'dry-run';
+    const processMode: ModuleMode = 'dry-run';
     const roles = new RoleSync({
         matches: async () => true,
         store,

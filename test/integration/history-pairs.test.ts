@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { DataTypes, Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
+import { runModuleMigrations } from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
 import { PostgresHistoryPairs } from '../../src/modules/relay/historyPairs';
 import { createRecordingLogger } from '../support/fakes';
@@ -36,7 +36,7 @@ describe('PostgresHistoryPairs', { skip: !url }, () => {
             id: { type: DataTypes.UUID, primaryKey: true },
             createdAt: { type: DataTypes.DATE, allowNull: false },
         });
-        await runAddonMigrations(db, createRecordingLogger());
+        await runModuleMigrations(db, createRecordingLogger());
         linkId = randomUUID();
         await db.query(
             `INSERT INTO guild_links (id, "createdAt") VALUES ($1, now())`,

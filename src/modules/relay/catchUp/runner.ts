@@ -1,5 +1,5 @@
-import { withTimeout } from '../../../addons/host';
-import type { AddonLogger } from '../../../addons/isolation';
+import { withTimeout } from '../../../core/modules/host';
+import type { ModuleLogger } from '../../../core/modules/isolation';
 import type { Side } from '../types';
 import type { CatchUpConfig } from '../../../core/config/catchUp';
 import type { AlreadyCopied, RelayGate } from './gate';
@@ -58,7 +58,7 @@ export interface CatchUpDeps<D, F> {
     readonly commandPrefix: string;
     /** Process start: links bridged later are the live relay's work. */
     readonly startedAt: Date;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
     readonly now: () => number;
     readonly sleep: (ms: number) => Promise<void>;
 }

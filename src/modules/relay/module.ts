@@ -1,7 +1,7 @@
 import type { Client as FluxerClient } from '@fluxerjs/core';
 import type { Client as DiscordClient } from 'discord.js';
 import type { Sequelize } from 'sequelize';
-import type { Addon, AddonContext } from '../../addons/host';
+import type { FeatureModule, ModuleContext } from '../../core/modules/host';
 import { PostgresThreadMessages } from '../../core/mapping/threadMessages';
 import { PostgresObjectMap } from '../../core/mapping/objectMap';
 import { followFluxerClient } from '../../core/platforms/followFluxerClient';
@@ -34,7 +34,7 @@ import type { FindPair } from './pairs';
  * effect at once.
  *
  * Errors: listeners run through the boundary's live failure policy
- * (src/addons/isolation.ts). Repeated errors pause one feature, such as
+ * (src/core/modules/isolation.ts). Repeated errors pause one feature, such as
  * pins, for a few minutes; they never switch the add-ons to read-only.
  */
 
@@ -54,17 +54,17 @@ export interface RelayExtrasDeps {
 export type FidelityFactory = (
     store: PostgresObjectMap,
     findPair: FindPair,
-    logger: AddonContext['logger']
+    logger: ModuleContext['logger']
 ) => FidelityPorts;
 
 export interface RelayExtras {
-    start(context: AddonContext): Promise<void>;
+    start(context: ModuleContext): Promise<void>;
     stop(): Promise<void>;
 }
 
 function buildRelays(
     deps: RelayExtrasDeps,
-    context: AddonContext,
+    context: ModuleContext,
     ports: FidelityFactory
 ) {
     const messages = new PostgresThreadMessages(deps.sequelize);
@@ -151,7 +151,10 @@ export function createRelayExtras(
  * Runs the relay extras inside another add-on's lifecycle, so they start
  * and stop with guild-sync without a new add-on key.
  */
-export function withRelayExtras(inner: Addon, extras: RelayExtras): Addon {
+export function withRelayExtras(
+    inner: FeatureModule,
+    extras: RelayExtras
+): FeatureModule {
     return {
         name: inner.name,
         async start(context) {

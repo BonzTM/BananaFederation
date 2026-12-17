@@ -37,8 +37,8 @@ import {
     generateFluxerBotInviteLink,
 } from './core/platforms/generateBotInvite';
 import logger from './core/logger/logger';
-// the add-on bootstrap (src/addons/runtime.ts).
-import { configureAddons, monitorRelay } from './addons/runtime';
+// the add-on bootstrap (src/wiring/moduleRuntime.ts).
+import { configureModules, monitorRelay } from './wiring/moduleRuntime';
 import { DiscordStatsService } from './modules/links';
 import { FluxerStatsService } from './modules/links';
 // relay catch-up after downtime (src/modules/relay/catchUp).
@@ -50,7 +50,7 @@ process.on('unhandledRejection', (reason) => {
 
 const main = async () => {
     // fail startup on bad add-on settings, before anything runs.
-    const bootstrap = configureAddons();
+    const bootstrap = configureModules();
 
     if (bootstrap.config.archive && bootstrap.config.archiveDir)
         await checkArchiveStorage(bootstrap.config.archiveDir);

@@ -1,5 +1,5 @@
 import { StickerFormatType, type Client } from 'discord.js';
-import { withTimeout } from '../../addons/host';
+import { withTimeout } from '../../core/modules/host';
 
 /**
  * Emoji and sticker images, read from the source so they can be uploaded

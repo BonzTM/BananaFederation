@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import type { FileFetcher } from './fileFetch';
 import { describe } from './members';
 import { filesOf, completeMessage } from './parse';
@@ -25,7 +25,7 @@ export interface UpkeepDeps {
     readonly source: Pick<ArchiveSource, 'message'>;
     readonly fetcher: Pick<FileFetcher, 'fetch'>;
     readonly files: Pick<ArchiveFileStore, 'remove'>;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
     readonly now: () => Date;
 }
 

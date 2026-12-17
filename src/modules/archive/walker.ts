@@ -1,5 +1,5 @@
 import type { KeyedQueue } from '../../core/util/keyedQueue';
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import { isNotFound } from '../../core/platforms/notFound';
 import type { FileFetcher } from './fileFetch';
 import { describe, pageAuthors, type MemberSnapshots } from './members';
@@ -32,7 +32,7 @@ export interface WalkDeps {
     readonly files: Pick<ArchiveFileStore, 'remove'>;
     readonly members: Pick<MemberSnapshots, 'refresh'>;
     readonly fetcher: Pick<FileFetcher, 'fetch'>;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
     readonly now: () => Date;
 }
 

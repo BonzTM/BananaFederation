@@ -1,6 +1,6 @@
 import type { Client as FluxerClient } from '@fluxerjs/core';
 import type { Client as DiscordClient } from 'discord.js';
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import { SEND_INTERVAL_MS } from '../../core/platforms/limits';
 import type { CatchUpConfig } from '../../core/config/catchUp';
 import type { LinkedGuild } from '../../core/mapping/guildLink';
@@ -37,7 +37,7 @@ export interface ThreadCatchUpStartDeps {
     readonly commandPrefix: string;
     /** Runs the pass inside the add-on's isolation boundary. */
     readonly isolate: (pass: () => Promise<void>) => Promise<unknown>;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
     readonly limits?: ThreadCatchUpLimits;
 }
 

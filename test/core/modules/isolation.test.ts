@@ -8,12 +8,12 @@ import {
     LIVE_PAUSE_MS,
     LiveFailurePolicy,
     UnrecordedWriteError,
-} from '../../src/addons/isolation';
-import { AddonModeController } from '../../src/addons/mode';
-import { createRecordingLogger } from '../support/fakes';
+} from '../../../src/core/modules/isolation';
+import { ModeController } from '../../../src/core/modules/mode';
+import { createRecordingLogger } from '../../support/fakes';
 
 function setup() {
-    const mode = new AddonModeController('apply');
+    const mode = new ModeController('apply');
     const logger = createRecordingLogger();
     return { mode, logger, boundary: new IsolationBoundary(mode, logger) };
 }
@@ -23,7 +23,7 @@ describe('IsolationBoundary.run', () => {
         let time = 10;
         const live = new LiveFailurePolicy(() => time);
         const boundary = new IsolationBoundary(
-            new AddonModeController('dry-run'),
+            new ModeController('dry-run'),
             createRecordingLogger(),
             live
         );
@@ -96,7 +96,7 @@ describe('IsolationBoundary.handler live failure policy', () => {
     const flush = () => new Promise((resolve) => setImmediate(resolve));
 
     function liveSetup() {
-        const mode = new AddonModeController('apply');
+        const mode = new ModeController('apply');
         const logger = createRecordingLogger();
         const clock = { now: 0 };
         const live = new LiveFailurePolicy(() => clock.now);

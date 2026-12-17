@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { AddonMode } from '../../../src/core/config/modules';
-import { UnrecordedWriteError } from '../../../src/addons/isolation';
+import type { ModuleMode } from '../../../src/core/config/modules';
+import { UnrecordedWriteError } from '../../../src/core/modules/isolation';
 import { latestIntent } from '../../../src/modules/guild-sync/adopt';
 import {
     parseSyncCommand,
@@ -356,7 +356,7 @@ class FakeWriter {
 function runnerSetup(
     store = new FakeStore(),
     options: {
-        mode?: AddonMode;
+        mode?: ModuleMode;
         deleteWith?: Pick<GuildWriter, 'deleteThread'>;
     } = {}
 ) {

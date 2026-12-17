@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import { snowflakeTime } from '../fluxer-db';
 import { copyName, type DiscordNames } from './names';
 import type { DueAuthor, PostgresNameStore } from './store';
@@ -29,7 +29,7 @@ export interface NameSyncDeps {
     >;
     readonly writer: Pick<FluxerNameWriter, 'rename'>;
     readonly ports: NameSyncPorts;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
     readonly now: () => Date;
 }
 

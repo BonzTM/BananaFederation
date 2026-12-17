@@ -40,12 +40,12 @@ import StatsDiscordCommandHandler from './modules/links/commands/discord/StatsDi
 import { DbStatsService } from './modules/links';
 // the relay's channel check (src/modules/relay/channels.ts).
 import { isRelayedDiscordChannel } from './modules/relay';
-// the add-on extension type (src/addons/bootstrap.ts).
-import type { DiscordClientExtension } from './addons/bootstrap';
+// the add-on extension type (src/wiring/bootstrap.ts).
+import type { DiscordClientExtension } from './wiring/bootstrap';
 // tells real edits from pin and preview updates.
 import { isContentEdit } from './modules/relay';
-// keeps base commands out of DMs (src/addons/intents.ts).
-import { relayCommandAllowed } from './addons/intents';
+// keeps base commands out of DMs (src/core/modules/intents.ts).
+import { relayCommandAllowed } from './core/modules/intents';
 // relay catch-up (src/modules/relay/catchUp).
 import { orderedChange, type CatchUpHooks } from './modules/relay';
 
@@ -60,7 +60,7 @@ const startDiscordClient = async ({
     discordStatsService,
     fluxerStatsService,
     dbStatsService,
-    // what the enabled add-ons add (src/addons/bootstrap.ts).
+    // what the enabled add-ons add (src/wiring/bootstrap.ts).
     extend = {},
     // relay catch-up (src/modules/relay/catchUp).
     catchUp,

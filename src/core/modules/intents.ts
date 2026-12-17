@@ -1,7 +1,7 @@
 import { GatewayIntentBits, Partials } from 'discord.js';
-import type { AddonConfig } from '../core/config/modules';
-import type { AddonDatabaseState } from '../core/db/moduleMigrator';
-import { addonDatabaseState } from './state';
+import type { ModulesConfig } from '../config/modules';
+import type { ModuleDatabaseState } from '../db/moduleMigrator';
+import { moduleDatabaseState } from './state';
 
 /**
  * Extra Discord gateway intents the enabled add-ons need.
@@ -13,9 +13,9 @@ import { addonDatabaseState } from './state';
  * Guild Message Reactions (not privileged) feeds the live reaction relay
  * that starts with guild-sync (src/modules/relay).
  */
-export function addonDiscordIntents(
-    config: AddonConfig,
-    databaseState: AddonDatabaseState | null = addonDatabaseState()
+export function moduleDiscordIntents(
+    config: ModulesConfig,
+    databaseState: ModuleDatabaseState | null = moduleDatabaseState()
 ): GatewayIntentBits[] {
     // Add-ons stay off after a failed migration; the relay's intents stand.
     if (databaseState === 'failed') return [];
@@ -37,9 +37,9 @@ export function addonDiscordIntents(
  * discord.js drops a reaction on an uncached message (Reaction) or by an
  * uncached user (User). The relay already enables Message and Channel.
  */
-export function addonDiscordPartials(
-    config: AddonConfig,
-    databaseState: AddonDatabaseState | null = addonDatabaseState()
+export function moduleDiscordPartials(
+    config: ModulesConfig,
+    databaseState: ModuleDatabaseState | null = moduleDatabaseState()
 ): Partials[] {
     if (databaseState === 'failed') return [];
     return config.guildSync ? [Partials.Reaction, Partials.User] : [];

@@ -4,14 +4,17 @@ import { describe, it } from 'node:test';
 import { Events, GatewayIntentBits, Partials } from 'discord.js';
 import type { Client as DiscordClient } from 'discord.js';
 import type { Sequelize } from 'sequelize';
-import type { AddonConfig } from '../../../src/core/config/modules';
-import type { Addon, AddonContext } from '../../../src/addons/host';
+import type { ModulesConfig } from '../../../src/core/config/modules';
+import type {
+    FeatureModule,
+    ModuleContext,
+} from '../../../src/core/modules/host';
 import {
-    addonDiscordIntents,
-    addonDiscordPartials,
-} from '../../../src/addons/intents';
-import { IsolationBoundary } from '../../../src/addons/isolation';
-import { AddonModeController } from '../../../src/addons/mode';
+    moduleDiscordIntents,
+    moduleDiscordPartials,
+} from '../../../src/core/modules/intents';
+import { IsolationBoundary } from '../../../src/core/modules/isolation';
+import { ModeController } from '../../../src/core/modules/mode';
 import {
     createRelayExtras,
     withRelayExtras,
@@ -20,7 +23,7 @@ import {
 import { FakePorts } from './fidelity-fakes';
 import { createRecordingLogger } from '../../support/fakes';
 
-const OFF: AddonConfig = {
+const OFF: ModulesConfig = {
     enabled: true,
     guildSync: false,
     history: false,
@@ -34,26 +37,26 @@ const OFF: AddonConfig = {
 describe('add-on intents and partials for live reactions', () => {
     it('asks for reactions and their partials only with guild-sync', () => {
         assert.ok(
-            !addonDiscordIntents(OFF).includes(
+            !moduleDiscordIntents(OFF).includes(
                 GatewayIntentBits.GuildMessageReactions
             )
         );
-        assert.deepEqual(addonDiscordPartials(OFF), []);
+        assert.deepEqual(moduleDiscordPartials(OFF), []);
         const on = { ...OFF, guildSync: true };
         assert.ok(
-            addonDiscordIntents(on).includes(
+            moduleDiscordIntents(on).includes(
                 GatewayIntentBits.GuildMessageReactions
             )
         );
-        assert.deepEqual(addonDiscordPartials(on), [
+        assert.deepEqual(moduleDiscordPartials(on), [
             Partials.Reaction,
             Partials.User,
         ]);
     });
 });
 
-function context(): AddonContext {
-    const mode = new AddonModeController('dry-run');
+function context(): ModuleContext {
+    const mode = new ModeController('dry-run');
     const logger = createRecordingLogger();
     return {
         mode,
@@ -116,7 +119,7 @@ describe('withRelayExtras', () => {
                 throw new Error('stuck');
             },
         };
-        const inner: Addon = recorder(log, 'guild-sync');
+        const inner: FeatureModule = recorder(log, 'guild-sync');
         const addon = withRelayExtras(inner, extras);
         await addon.start(context());
         await assert.rejects(addon.stop(), /stuck/);

@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 
 /**
  * Which cycle errors trip the add-ons to read-only.
@@ -77,7 +77,7 @@ export async function guardCycle<T>(
     deps: {
         readonly backoff: CycleBackoff;
         readonly now: () => Date;
-        readonly logger: AddonLogger;
+        readonly logger: ModuleLogger;
     },
     fn: () => Promise<T>
 ): Promise<Guarded<T>> {

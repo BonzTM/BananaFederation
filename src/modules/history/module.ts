@@ -1,9 +1,9 @@
 import { hostname } from 'node:os';
 import type { Client as DiscordClient } from 'discord.js';
 import type { Sequelize } from 'sequelize';
-import type { Addon, AddonContext } from '../../addons/host';
-import type { AddonLogger } from '../../addons/isolation';
-import { RepeatingTask } from '../../addons/loop';
+import type { FeatureModule, ModuleContext } from '../../core/modules/host';
+import type { ModuleLogger } from '../../core/modules/isolation';
+import { RepeatingTask } from '../../core/modules/loop';
 import { resolveMode } from '../guild-sync';
 import type { LinkedGuild } from '../../core/mapping/guildLink';
 import type { ChannelLinker } from '../relay';
@@ -25,7 +25,7 @@ import { HistoryMirror } from './mirror';
 import { PostgresHistoryStore } from './store';
 import type { HistoryPorts } from './types';
 
-export const ADDON_NAME = 'history';
+export const MODULE_NAME = 'history';
 
 /** Upper bound on guild links one pass walks through. */
 const MAX_LINKS_PER_PASS = 50;
@@ -72,7 +72,7 @@ export function noticeCategory(key: string): string {
 }
 
 /** History is copied from Discord to Fluxer only, and written in apply. */
-function modeOf(sync: Sync, context: AddonContext) {
+function modeOf(sync: Sync, context: ModuleContext) {
     return async (linkId: string): Promise<HistoryMode> => {
         const settings = await sync.loadSettings(linkId);
         if (settings.direction !== 'discord-to-fluxer') return 'read-only';
@@ -104,7 +104,7 @@ function threadStateRecorder(sync: Sync) {
 type Report = (linkId: string, key: string, text: string) => Promise<void>;
 
 /** Posts a history notice to the link's admin channel. */
-function reporter(sync: Sync, deps: HistoryDeps, context: AddonContext) {
+function reporter(sync: Sync, deps: HistoryDeps, context: ModuleContext) {
     const notices = new NoticeBoard(deps.sendNotice, context.logger);
     return async (id: string, key: string, text: string): Promise<void> => {
         const settings = await sync.loadSettings(id);
@@ -120,7 +120,7 @@ function reporter(sync: Sync, deps: HistoryDeps, context: AddonContext) {
 
 function buildImporter(
     deps: HistoryDeps,
-    context: AddonContext,
+    context: ModuleContext,
     sync: Sync,
     report: Report
 ) {
@@ -187,7 +187,7 @@ function copyTools(
 
 /**
  * Starts the mention fix-up of a member who just linked accounts. Wired
- * to identity's accountLinked in src/addons/index.ts.
+ * to identity's accountLinked in src/wiring/modules.ts.
  */
 export function historyLinkHook(
     deps: Pick<HistoryDeps, 'sequelize' | 'listGuildLinks'>
@@ -202,7 +202,7 @@ export function historyLinkHook(
 /** The backfill and fix-ups of imported copies' mentions. */
 function buildMentionWork(
     deps: HistoryDeps,
-    context: AddonContext,
+    context: ModuleContext,
     sync: Sync,
     report: Report
 ): MentionWork {
@@ -232,7 +232,7 @@ function buildMentionWork(
 }
 
 /** Mirrors Discord edits and deletes of imported messages. */
-function startMirror(deps: HistoryDeps, context: AddonContext, sync: Sync) {
+function startMirror(deps: HistoryDeps, context: ModuleContext, sync: Sync) {
     const store = new PostgresHistoryStore(deps.sequelize);
     const mirror = new HistoryMirror({
         store,
@@ -244,7 +244,7 @@ function startMirror(deps: HistoryDeps, context: AddonContext, sync: Sync) {
     const wrap = <A extends unknown[]>(
         task: string,
         fn: (...args: A) => Promise<void> | void
-    ) => context.boundary.handler(ADDON_NAME, task, fn);
+    ) => context.boundary.handler(MODULE_NAME, task, fn);
     return listenToDiscordEdits(deps.discordClient, mirror, wrap);
 }
 
@@ -263,7 +263,7 @@ async function importLink(
     importer: HistoryImporter,
     link: LinkedGuild,
     deadline: number,
-    logger: AddonLogger,
+    logger: ModuleLogger,
     held: () => Promise<boolean>
 ): Promise<PassResult> {
     try {
@@ -286,7 +286,7 @@ async function importLink(
 export async function importLinks(
     deps: Pick<HistoryDeps, 'listGuildLinks' | 'statusSignal'>,
     importer: HistoryImporter,
-    logger: AddonLogger,
+    logger: ModuleLogger,
     held: () => Promise<boolean> = async () => true
 ): Promise<PassResult> {
     const deadline = Date.now() + PASS_BUDGET_MS;
@@ -312,7 +312,7 @@ export async function historyPass(
     deps: Pick<HistoryDeps, 'listGuildLinks' | 'statusSignal'>,
     importer: HistoryImporter,
     work: Pick<MentionWork, 'run'>,
-    logger: AddonLogger,
+    logger: ModuleLogger,
     held: () => Promise<boolean>
 ): Promise<PassResult> {
     const result = await importLinks(deps, importer, logger, held);
@@ -349,7 +349,7 @@ export class WaitThrottle {
  */
 function lockedPass(
     deps: HistoryDeps,
-    context: AddonContext,
+    context: ModuleContext,
     sync: Sync,
     importer: HistoryImporter,
     work: MentionWork
@@ -361,7 +361,7 @@ function lockedPass(
     return async () => {
         if (throttle.resting()) return true;
         const result = await context.boundary.run(
-            ADDON_NAME,
+            MODULE_NAME,
             'import',
             async () => {
                 const locked = await sync.withLeaderLock(
@@ -381,12 +381,12 @@ function lockedPass(
  * channels, posts and threads, and carries later Discord edits and
  * deletes over to those copies. In dry-run it only counts them.
  */
-export function createHistoryAddon(deps: HistoryDeps): Addon {
+export function createHistoryModule(deps: HistoryDeps): FeatureModule {
     let task: RepeatingTask | null = null;
     let stopMirror: (() => void) | null = null;
     return {
-        name: ADDON_NAME,
-        async start(context: AddonContext) {
+        name: MODULE_NAME,
+        async start(context: ModuleContext) {
             const sync = new PostgresGuildSyncStore(deps.sequelize);
             const report = reporter(sync, deps, context);
             const importer = buildImporter(deps, context, sync, report);

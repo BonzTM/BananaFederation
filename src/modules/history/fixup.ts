@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import type { RelayPayload } from '../relay';
 import { copyText, type HistoryEditor } from './editor';
 import { describeError, isTransient } from './errors';
@@ -68,7 +68,7 @@ export interface FixupDeps {
     ) => Promise<void>;
     readonly pause: (ms: number) => Promise<void>;
     readonly now: () => Date;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 /** What checking one copy came to. */

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { AddonTimeoutError } from '../../../src/addons/host';
+import { ModuleTimeoutError } from '../../../src/core/modules/host';
 import {
     latestIntent,
     type CreateIntent,
@@ -167,7 +167,10 @@ describe('intents of refused creates', () => {
         assert.equal(isRefused({ status: 429 }), true);
         assert.equal(isRefused({ status: 408 }), false);
         assert.equal(isRefused({ statusCode: 502 }), false);
-        assert.equal(isRefused(new AddonTimeoutError('create', 30_000)), false);
+        assert.equal(
+            isRefused(new ModuleTimeoutError('create', 30_000)),
+            false
+        );
     });
 
     it('drops an intent once a refusal follows it, until a newer intent', () => {
@@ -261,7 +264,7 @@ describe('the archive category create', () => {
                     c.id === made ? { ...c, id: flake(NOW) } : c
                 ),
             };
-            throw new AddonTimeoutError('create channel', 30_000);
+            throw new ModuleTimeoutError('create channel', 30_000);
         };
         const first = await runArchive(guild, store);
         assert.equal(first.failed, 1);

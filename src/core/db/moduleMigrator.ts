@@ -1,7 +1,7 @@
 import type { QueryInterface, Sequelize } from 'sequelize';
 import { SequelizeStorage, Umzug, type RunnableMigration } from 'umzug';
-import type { AddonConfig } from '../config/modules';
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModulesConfig } from '../config/modules';
+import type { ModuleLogger } from '../modules/isolation';
 import * as baseline from './moduleMigrations/00001-addon-baseline';
 import * as appliedFields from './moduleMigrations/00002-object-map-applied-fields';
 import * as adminApproval from './moduleMigrations/00003-settings-admin-approval';
@@ -112,14 +112,14 @@ const MIGRATIONS: RunnableMigration<QueryInterface>[] = [
     { name: '00020-history-outcomes', up: outcomes.up, down: outcomes.down },
 ];
 
-export class AddonDatabaseError extends Error {
+export class ModuleDatabaseError extends Error {
     constructor(message: string) {
         super(message);
         this.name = 'AddonDatabaseError';
     }
 }
 
-export function createAddonUmzug(sequelize: Sequelize) {
+export function createModuleUmzug(sequelize: Sequelize) {
     return new Umzug({
         migrations: MIGRATIONS,
         context: sequelize.getQueryInterface(),
@@ -136,17 +136,17 @@ export function createAddonUmzug(sequelize: Sequelize) {
 }
 
 /** Applies pending add-on migrations. Returns the names it applied. */
-export async function runAddonMigrations(
+export async function runModuleMigrations(
     sequelize: Sequelize,
-    logger: AddonLogger
+    logger: ModuleLogger
 ): Promise<string[]> {
     const dialect = sequelize.getDialect();
     if (dialect !== 'postgres') {
-        throw new AddonDatabaseError(
+        throw new ModuleDatabaseError(
             `Add-on tables need Postgres, but the database is ${dialect}`
         );
     }
-    const applied = await createAddonUmzug(sequelize).up();
+    const applied = await createModuleUmzug(sequelize).up();
     const names = applied.map((migration) => migration.name);
     if (names.length > 0) {
         logger.info(`[addons] Applied migrations: ${names.join(', ')}`);
@@ -155,7 +155,7 @@ export async function runAddonMigrations(
 }
 
 /** Whether the add-on tables are ready: off, ready, or failed to migrate. */
-export type AddonDatabaseState = 'off' | 'ready' | 'failed';
+export type ModuleDatabaseState = 'off' | 'ready' | 'failed';
 
 /**
  * Prepares the add-on tables at startup. Does nothing when add-ons are off,
@@ -163,14 +163,14 @@ export type AddonDatabaseState = 'off' | 'ready' | 'failed';
  * and reported as 'failed', never thrown: the relay awaits this before the
  * relay starts, and the relay must start without the add-ons.
  */
-export async function initAddonDatabase(
-    config: AddonConfig,
+export async function initModuleDatabase(
+    config: ModulesConfig,
     sequelize: Sequelize,
-    logger: AddonLogger
-): Promise<AddonDatabaseState> {
+    logger: ModuleLogger
+): Promise<ModuleDatabaseState> {
     if (!config.enabled) return 'off';
     try {
-        await runAddonMigrations(sequelize, logger);
+        await runModuleMigrations(sequelize, logger);
         return 'ready';
     } catch (error) {
         logger.error(

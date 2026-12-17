@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import type { Sequelize } from 'sequelize';
-import { createAddonUmzug } from '../../src/core/db/moduleMigrator';
+import { createModuleUmzug } from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
 import { ArchiveReview } from '../../src/modules/archive/review';
 import { ArchiveReviewStore } from '../../src/modules/archive/reviewStore';
@@ -129,7 +129,7 @@ export function archiveReviewCases(get: () => Fixture) {
             { next: '9', messages: [message('9', '30')], removed: [] },
             now
         );
-        const migration = createAddonUmzug(db);
+        const migration = createModuleUmzug(db);
         const before = await store.totals();
         const [removed] = await migration.down({
             migrations: ['00019-archive-review'],

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { AddonMode } from '../../../src/core/config/modules';
+import type { ModuleMode } from '../../../src/core/config/modules';
 import {
     runCycle,
     type CycleDeps,
@@ -32,7 +32,7 @@ export const NOW = new Date('2026-11-25T12:00:00Z');
 export const opCount = (plan: Plan) =>
     plan.body.ops.length + plan.body.deferred.length;
 
-export function setup(source: GuildSnapshot, mode: AddonMode = 'dry-run') {
+export function setup(source: GuildSnapshot, mode: ModuleMode = 'dry-run') {
     const store = new FakeStore();
     store.settings = { ...DEFAULT_SETTINGS, mode: 'apply' };
     const guild = new FakeGuild(fluxerGuild());

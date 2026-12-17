@@ -4,8 +4,8 @@ import { after, before, describe, it } from 'node:test';
 import { DataTypes, Sequelize } from 'sequelize';
 import { SequelizeStorage } from 'umzug';
 import {
-    createAddonUmzug,
-    runAddonMigrations,
+    createModuleUmzug,
+    runModuleMigrations,
 } from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
 import { createRecordingLogger } from '../support/fakes';
@@ -67,8 +67,8 @@ describe('add-on tables on Postgres', { skip: !url }, () => {
 
     it('applies the baseline once', async () => {
         const logger = createRecordingLogger();
-        assert.deepEqual(await runAddonMigrations(db, logger), MIGRATIONS);
-        assert.deepEqual(await runAddonMigrations(db, logger), []);
+        assert.deepEqual(await runModuleMigrations(db, logger), MIGRATIONS);
+        assert.deepEqual(await runModuleMigrations(db, logger), []);
         const tables = await db.getQueryInterface().showAllTables();
         for (const table of Object.values(TABLES)) {
             assert.ok(tables.includes(table), `${table} exists`);
@@ -177,7 +177,7 @@ describe('add-on tables on Postgres', { skip: !url }, () => {
     });
 
     it('reverts cleanly', async () => {
-        await createAddonUmzug(db).down({ to: 0 });
+        await createModuleUmzug(db).down({ to: 0 });
         const tables = await db.getQueryInterface().showAllTables();
         for (const table of Object.values(TABLES)) {
             assert.ok(!tables.includes(table), `${table} dropped`);
@@ -213,7 +213,7 @@ describe('add-on baseline after a failure', { skip: !url }, () => {
     after(() => db.close());
 
     it('rolls back every table and records nothing', async () => {
-        await assert.rejects(runAddonMigrations(db, createRecordingLogger()));
+        await assert.rejects(runModuleMigrations(db, createRecordingLogger()));
         const tables = await db.getQueryInterface().showAllTables();
         assert.ok(!tables.includes(TABLES.objectMap));
         const [applied] = await db.query('SELECT name FROM addon_migrations');
@@ -223,7 +223,7 @@ describe('add-on baseline after a failure', { skip: !url }, () => {
     it('applies cleanly on the next start', async () => {
         await db.query(`DROP TABLE ${TABLES.leaderLock}`);
         assert.deepEqual(
-            await runAddonMigrations(db, createRecordingLogger()),
+            await runModuleMigrations(db, createRecordingLogger()),
             MIGRATIONS
         );
     });

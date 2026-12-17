@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import type { LinkedGuild } from '../../core/mapping/guildLink';
 import type { GuildWriter } from '../guild-sync';
 import { describeError } from './errors';
@@ -29,7 +29,7 @@ export interface ArchiveDeps {
     /** Records a new thread on its job before anything else can fail. */
     readonly store: Pick<HistoryStore, 'updateJob'>;
     readonly now: () => Date;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 /** The thread's name: the day the history ends. */

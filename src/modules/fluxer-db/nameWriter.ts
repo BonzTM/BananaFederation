@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import { FluxerKeyError, snowflake, bucketOf, messageRowKey } from './keys';
 import type { FluxerDb } from './pool';
 import { chunks } from '../../core/util/chunks';
@@ -35,7 +35,7 @@ export class FluxerNameWriter {
     async allows(
         guild: string,
         bot: string | undefined,
-        logger: AddonLogger,
+        logger: ModuleLogger,
         linkId?: string
     ): Promise<boolean> {
         if (!bot) return false;

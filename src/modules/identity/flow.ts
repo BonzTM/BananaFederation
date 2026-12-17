@@ -1,5 +1,5 @@
 import { createHash, randomInt } from 'node:crypto';
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import type { HistoryEditor } from '../history';
 import type { ImportedMessage } from '../history';
 import type { UserInfo } from './ports';
@@ -58,7 +58,7 @@ export interface FlowDeps {
     readonly now: () => Date;
     readonly newCode?: () => string;
     /** Failures the member is told about in a reply are logged here. */
-    readonly logger: Pick<AddonLogger, 'warn'>;
+    readonly logger: Pick<ModuleLogger, 'warn'>;
 }
 
 export function generateCode(): string {

@@ -1,61 +1,29 @@
-import type { Sequelize } from 'sequelize';
 import {
     DEFAULT_ARCHIVE_MIN_FREE_GB,
-    type AddonConfig,
+    type ModulesConfig,
 } from '../core/config/modules';
+import type { ModuleFactories } from '../core/modules/host';
+import { createArchiveModule } from '../modules/archive';
 import {
-    initAddonDatabase as migrateAddonDatabase,
-    type AddonDatabaseState,
-} from '../core/db/moduleMigrator';
-import { AddonHost, selectAddons, type AddonFactories } from './host';
-import { IsolationBoundary, type AddonLogger } from './isolation';
-import { AddonModeController } from './mode';
-import { addonDatabaseState, recordAddonDatabaseState } from './state';
-import { createArchiveAddon } from '../modules/archive';
-import {
-    createGuildSyncAddon,
+    createGuildSyncModule,
     type GuildSyncDeps,
 } from '../modules/guild-sync';
 import { discordNoticeSender } from '../modules/guild-sync';
 import { FluxerGuildWriter } from '../modules/guild-sync';
 import {
-    createHistoryAddon,
+    createHistoryModule,
     editorThreads,
     historyLinkHook,
 } from '../modules/history';
 import type { HistoryPorts } from '../modules/history';
-import { createIdentityAddon, type IdentityPorts } from '../modules/identity';
-import { createNameSyncAddon } from '../modules/name-sync';
-import { fidelityPorts } from '../wiring/fidelityPorts';
+import { createIdentityModule, type IdentityPorts } from '../modules/identity';
+import { createNameSyncModule } from '../modules/name-sync';
+import { fidelityPorts } from './fidelityPorts';
 import { createRelayExtras, withRelayExtras } from '../modules/relay';
 import type { RelayLookupPorts } from '../modules/relay';
 
-export { requireAddonConfig } from '../core/config/modules';
-export { addonDiscordIntents, addonDiscordPartials } from './intents';
-
-/**
- * Prepares the add-on tables and records whether they are ready
- * (state.ts): after a failed migration the add-ons stay off and the relay
- * runs.
- */
-export async function initAddonDatabase(
-    config: AddonConfig,
-    sequelize: Sequelize,
-    logger: AddonLogger
-): Promise<AddonDatabaseState> {
-    const state = await migrateAddonDatabase(config, sequelize, logger);
-    recordAddonDatabaseState(state);
-    return state;
-}
-
-export interface AddonsHandle {
-    degraded(): boolean;
-    stopping(): boolean;
-    stop(): Promise<void>;
-}
-
-/** What the add-ons need from BananaFederation. Built once in src/index.ts. */
-export type AddonDeps = Omit<
+/** What the add-ons need from BananaFederation. Built once in src/main.ts. */
+export type ModuleDeps = Omit<
     GuildSyncDeps,
     'historyEnabled' | 'identityEnabled' | 'bridge' | 'excludedChannels'
 > & {
@@ -66,10 +34,10 @@ export type AddonDeps = Omit<
 };
 
 /** Add-on implementations, each built only when it is switched on. */
-export function addonFactories(
-    deps: AddonDeps,
-    config: AddonConfig
-): AddonFactories {
+export function moduleFactories(
+    deps: ModuleDeps,
+    config: ModulesConfig
+): ModuleFactories {
     const sendNotice = discordNoticeSender(
         deps.discordClient,
         deps.isChannelLinked
@@ -77,7 +45,7 @@ export function addonFactories(
     return {
         guildSync: () => guildAddon(deps, config),
         history: () =>
-            createHistoryAddon({
+            createHistoryModule({
                 discordClient: deps.discordClient,
                 sequelize: deps.sequelize,
                 listGuildLinks: deps.listGuildLinks,
@@ -97,9 +65,9 @@ export function addonFactories(
 }
 
 // Live reactions and pins start and stop with guild-sync.
-function guildAddon(deps: AddonDeps, config: AddonConfig) {
+function guildAddon(deps: ModuleDeps, config: ModulesConfig) {
     return withRelayExtras(
-        createGuildSyncAddon({
+        createGuildSyncModule({
             ...deps,
             historyEnabled: config.history,
             identityEnabled: config.identity,
@@ -128,11 +96,11 @@ function guildAddon(deps: AddonDeps, config: AddonConfig) {
 }
 
 function identityAddon(
-    deps: AddonDeps,
-    config: AddonConfig,
+    deps: ModuleDeps,
+    config: ModulesConfig,
     sendNotice: ReturnType<typeof discordNoticeSender>
 ) {
-    return createIdentityAddon({
+    return createIdentityModule({
         discordClient: deps.discordClient,
         fluxerClientRef: deps.fluxerClientRef,
         sequelize: deps.sequelize,
@@ -153,13 +121,13 @@ function identityAddon(
     });
 }
 
-function storageFactories(deps: AddonDeps, config: AddonConfig) {
+function storageFactories(deps: ModuleDeps, config: ModulesConfig) {
     const { archiveDir, fluxerDb } = config;
     return {
         ...(archiveDir
             ? {
                   archive: () =>
-                      createArchiveAddon({
+                      createArchiveModule({
                           discordClient: deps.discordClient,
                           sequelize: deps.sequelize,
                           listGuildLinks: deps.listGuildLinks,
@@ -176,7 +144,7 @@ function storageFactories(deps: AddonDeps, config: AddonConfig) {
         ...(fluxerDb
             ? {
                   nameSync: () =>
-                      createNameSyncAddon({
+                      createNameSyncModule({
                           discordClient: deps.discordClient,
                           fluxerClientRef: deps.fluxerClientRef,
                           sequelize: deps.sequelize,
@@ -185,59 +153,5 @@ function storageFactories(deps: AddonDeps, config: AddonConfig) {
                       }),
               }
             : {}),
-    };
-}
-
-/**
- * Starts the enabled add-ons. Returns null when add-ons are off, so the
- * caller leaves BananaFederation's behaviour untouched.
- */
-export async function startAddons(
-    config: AddonConfig,
-    logger: AddonLogger,
-    factories: AddonFactories
-): Promise<AddonsHandle | null> {
-    if (!config.enabled) {
-        for (const warning of config.warnings)
-            logger.warn(`[addons] ${warning}`);
-        logger.info('[addons] Add-ons are disabled');
-        return null;
-    }
-    // Settings that are only warnings while add-ons are on, such as a bad
-    // BF_ADDONS_RESET_USER_ID, which leaves its one command off.
-    for (const warning of config.warnings) logger.warn(`[addons] ${warning}`);
-    if (addonDatabaseState() === 'failed') {
-        logger.error(
-            '[addons] Add-ons are off because their migrations failed. The relay keeps running.'
-        );
-        return null;
-    }
-
-    const mode = new AddonModeController(config.initialMode);
-    const boundary = new IsolationBoundary(mode, logger);
-    const { addons, missing } = selectAddons(config, factories);
-    for (const key of missing) {
-        logger.warn(`[addons] ${key} is enabled but not implemented yet`);
-    }
-
-    const host = new AddonHost(addons, {
-        mode,
-        boundary,
-        logger,
-        allowApply: config.allowApply,
-    });
-    const { started, failed } = await host.startAll();
-    logger.info(
-        `[addons] Mode ${mode.mode}, apply ${config.allowApply ? 'allowed' : 'not allowed'}. Started: ${started.join(', ') || 'none'}. Failed: ${failed.join(', ') || 'none'}.`
-    );
-    let stopping = false;
-    return {
-        degraded: () =>
-            !!missing.length || !!failed.length || boundary.degraded(),
-        stopping: () => stopping,
-        stop: () => {
-            stopping = true;
-            return host.stopAll();
-        },
     };
 }

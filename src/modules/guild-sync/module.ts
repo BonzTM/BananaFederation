@@ -3,8 +3,8 @@ import { hostname } from 'node:os';
 import { Events, type Client as DiscordClient } from 'discord.js';
 import type { Client as FluxerClient } from '@fluxerjs/core';
 import type { Sequelize } from 'sequelize';
-import type { Addon, AddonContext } from '../../addons/host';
-import type { AddonLogger } from '../../addons/isolation';
+import type { FeatureModule, ModuleContext } from '../../core/modules/host';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import type { CatchUpConfig } from '../../core/config/catchUp';
 import { DiscordAssetSource } from './assets';
 import {
@@ -46,7 +46,7 @@ import { ThreadResetRunner, type ThreadResetPort } from './threadResetJob';
 import { DiscordThreadWriter } from './writers/discord';
 import { FluxerGuildWriter, type FluxerWebhookSend } from './writers/fluxer';
 
-export const ADDON_NAME = 'guild-sync';
+export const MODULE_NAME = 'guild-sync';
 
 /** Upper bound on guild links one run walks through. */
 export const MAX_LINKS_PER_RUN = 50;
@@ -194,7 +194,7 @@ function historyThreads(store: PostgresHistoryStore) {
 /** What a cycle needs: the store, both platforms and the clock. */
 function buildCycleDeps(
     deps: GuildSyncDeps,
-    context: AddonContext,
+    context: ModuleContext,
     store: GuildSyncStore,
     failures: FailureLedger
 ): CycleDeps {
@@ -251,7 +251,7 @@ function buildCycleDeps(
 /** The live status message board for every link (statusBoard.ts). */
 function createStatusBoard(
     deps: GuildSyncDeps,
-    context: AddonContext,
+    context: ModuleContext,
     store: GuildSyncStore
 ): StatusBoard {
     const history = deps.historyEnabled
@@ -282,7 +282,7 @@ export const RELAY_STOP_TIMEOUT_MS = 5_000;
  */
 export function mirrorMayWrite(
     store: Pick<GuildSyncStore, 'loadSettings'>,
-    context: Pick<AddonContext, 'mode' | 'allowApply'>
+    context: Pick<ModuleContext, 'mode' | 'allowApply'>
 ): (guildLinkId: string) => Promise<boolean> {
     return async (linkId) => {
         const settings = await store.loadSettings(linkId);
@@ -325,7 +325,7 @@ function oncePerInterval(intervalMs: number, now: () => Date) {
  */
 export function discordCategory(
     client: Pick<DiscordClient, 'channels'>,
-    logger: AddonLogger,
+    logger: ModuleLogger,
     now: () => Date = () => new Date()
 ) {
     const shouldWarn = oncePerInterval(CATEGORY_WARN_INTERVAL_MS, now);
@@ -349,7 +349,7 @@ export function discordCategory(
 
 function createThreadRelay(
     deps: GuildSyncDeps,
-    context: AddonContext,
+    context: ModuleContext,
     store: PostgresGuildSyncStore,
     recovery: PostgresThreadRecovery
 ) {
@@ -394,7 +394,7 @@ function createThreadRelay(
 /** Starts the relay for messages inside threads. Returns its stop function. */
 function startThreadRelay(
     deps: GuildSyncDeps,
-    context: AddonContext,
+    context: ModuleContext,
     store: PostgresGuildSyncStore
 ): { relay: ThreadRelay; stop: () => Promise<void> } {
     const recovery = new PostgresThreadRecovery(deps.sequelize);
@@ -403,7 +403,7 @@ function startThreadRelay(
     const wrap = <A extends unknown[]>(
         task: string,
         fn: (...args: A) => Promise<void> | void
-    ) => context.boundary.handler(ADDON_NAME, task, fn);
+    ) => context.boundary.handler(MODULE_NAME, task, fn);
     const stopDiscord = listenToDiscordThreads(deps.discordClient, relay, wrap);
     const stopFluxer = followFluxerClient(deps.fluxerClientRef, (client) =>
         listenToFluxerThreads(client, relay, wrap)
@@ -420,7 +420,7 @@ function startThreadRelay(
             listGuildLinks: deps.listGuildLinks,
             commandPrefix: deps.commandPrefix,
             isolate: (pass) =>
-                context.boundary.run(ADDON_NAME, 'thread-catch-up', pass),
+                context.boundary.run(MODULE_NAME, 'thread-catch-up', pass),
             logger: context.logger,
         });
     }
@@ -447,14 +447,14 @@ function startThreadRelay(
  */
 function watchFluxerThreadSettings(
     deps: GuildSyncDeps,
-    context: AddonContext,
+    context: ModuleContext,
     store: Pick<ThreadRelayStore, 'findThreadPair'>,
     notify: () => void
 ): () => void {
     const wrap = <A extends unknown[]>(
         task: string,
         fn: (...args: A) => Promise<void> | void
-    ) => context.boundary.handler(ADDON_NAME, task, fn);
+    ) => context.boundary.handler(MODULE_NAME, task, fn);
     const isSynced = async (id: string) =>
         (await store.findThreadPair('fluxer', id)) !== null;
     return followFluxerClient(deps.fluxerClientRef, (client) =>
@@ -468,7 +468,7 @@ function watchFluxerThreadSettings(
  */
 function startThreadResets(
     deps: GuildSyncDeps,
-    context: AddonContext,
+    context: ModuleContext,
     cycleDeps: CycleDeps,
     holder: string,
     after: (guildLinkId: string) => void
@@ -482,7 +482,8 @@ function startThreadResets(
         processMode: cycleDeps.processMode,
         allowApply: cycleDeps.allowApply,
         holder: `${holder}:thread-reset`,
-        isolate: (run) => context.boundary.run(ADDON_NAME, 'thread-reset', run),
+        isolate: (run) =>
+            context.boundary.run(MODULE_NAME, 'thread-reset', run),
         changed: after,
         pause,
         now: cycleDeps.now,
@@ -506,7 +507,7 @@ function startThreadResets(
  * the link to apply. Structure is written only to Fluxer. Messages inside
  * synced threads are relayed both ways, and so are thread settings.
  */
-export function createGuildSyncAddon(deps: GuildSyncDeps): Addon {
+export function createGuildSyncModule(deps: GuildSyncDeps): FeatureModule {
     let scheduler: SyncScheduler | null = null;
     let listener: ((...args: unknown[]) => void) | null = null;
     let stopRelay: (() => Promise<void>) | null = null;
@@ -516,8 +517,8 @@ export function createGuildSyncAddon(deps: GuildSyncDeps): Addon {
     let stopFluxerSettings: (() => void) | null = null;
 
     return {
-        name: ADDON_NAME,
-        async start(context: AddonContext) {
+        name: MODULE_NAME,
+        async start(context: ModuleContext) {
             const store = new PostgresGuildSyncStore(deps.sequelize);
             const failures = new StoredFailureLedger(
                 new PostgresFailureCountStore(deps.sequelize),
@@ -545,7 +546,7 @@ export function createGuildSyncAddon(deps: GuildSyncDeps): Addon {
             // read-only; other errors back off (cycleGuard.ts).
             const active: SyncScheduler = new SyncScheduler(async () => {
                 const result = await context.boundary.run(
-                    ADDON_NAME,
+                    MODULE_NAME,
                     'cycle',
                     async () => {
                         const run = await guardCycle('run', guard, () =>
@@ -575,7 +576,7 @@ export function createGuildSyncAddon(deps: GuildSyncDeps): Addon {
                     active.notify();
                 }
             );
-            listener = context.boundary.handler(ADDON_NAME, 'event', () =>
+            listener = context.boundary.handler(MODULE_NAME, 'event', () =>
                 active.notify()
             );
             for (const event of SOURCE_EVENTS)

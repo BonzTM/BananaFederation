@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import type { LinkedGuild } from '../../core/mapping/guildLink';
 import {
     MAX_PARALLEL,
@@ -35,7 +35,7 @@ export interface SurveyDeps {
         text: string
     ) => Promise<void>;
     readonly now: () => Date;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 /** A count is final once surveyedAt is set; this one could not be read. */

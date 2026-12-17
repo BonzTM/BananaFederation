@@ -1,5 +1,5 @@
-import type { AddonMode } from '../../core/config/modules';
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleMode } from '../../core/config/modules';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import type { JobTotals } from '../history/types';
 import { resolveMode, type CycleOutcome } from './cycle';
 import { restoreLines, type Plan } from './plan';
@@ -55,11 +55,11 @@ export interface StatusBoardDeps {
     readonly messenger: StatusMessenger;
     /** History job totals, when history import is on. */
     readonly historyTotals?: (guildLinkId: string) => Promise<JobTotals>;
-    readonly processMode: () => AddonMode;
+    readonly processMode: () => ModuleMode;
     readonly allowApply: boolean;
     readonly commandPrefix: string;
     readonly now: () => Date;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
     readonly timers?: StatusTimers;
     /** Shortest time between two edits of one link's message. */
     readonly intervalMs?: number;

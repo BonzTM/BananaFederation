@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import type { FindPair } from './pairs';
 import { KeyedQueue } from '../../core/util/keyedQueue';
 import {
@@ -59,7 +59,7 @@ export interface ReactionRelayDeps {
     readonly botId: (side: Side) => string | null;
     /** False while add-ons are read-only. */
     readonly active: () => boolean;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 const emojiKey = (emoji: ReactionEmoji) => emoji.id ?? emoji.name;

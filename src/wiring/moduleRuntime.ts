@@ -4,40 +4,41 @@ import {
 } from '../core/health/RelayHealth';
 import type HealthCheckService from '../core/health/HealthCheckService';
 import { recoveryCounts } from '../core/health/recoveryCounts';
-import { addonDatabaseState } from './state';
-import type { AddonsHandle } from './index';
+import { moduleDatabaseState } from '../core/modules/state';
+import type { ModulesHandle } from '../core/modules/start';
 import sequelize from '../core/db/sequelize';
 import { RelayBridge } from '../guild-sync/relayBridge';
 import { COMMAND_PREFIX, DISCORD_OWNER_ID } from '../core/config/env';
 import logger from '../core/logger/logger';
-import { createAddonBootstrap, type AddonBootstrap } from './bootstrap';
-import { addonDiscordCommands } from './commands';
-import { addonFactories, initAddonDatabase, startAddons } from './index';
+import { createModuleBootstrap, type ModuleBootstrap } from './bootstrap';
+import { moduleDiscordCommands } from './commands';
+import { initModuleDatabase, startModules } from '../core/modules/start';
+import { moduleFactories } from './modules';
 
 /**
- * The add-on entry point for src/index.ts. It loads the relay's
+ * The add-on entry point for src/main.ts. It loads the relay's
  * env, database, logger and command classes, so it stays apart from
- * './index', which tests load without BananaFederation's environment.
+ * './modules' and '../core/modules/start', which tests load without BananaFederation's environment.
  *
  * Reads the add-on settings and throws on a bad one. Call it first.
  */
-export function configureAddons(): AddonBootstrap {
-    return createAddonBootstrap({
+export function configureModules(): ModuleBootstrap {
+    return createModuleBootstrap({
         env: process.env,
         sequelize,
         logger,
         commandPrefix: COMMAND_PREFIX,
         discordOwnerId: DISCORD_OWNER_ID,
         runtime: {
-            initAddonDatabase,
-            addonDiscordCommands,
+            initModuleDatabase,
+            moduleDiscordCommands,
             createBridge: (services) =>
                 new RelayBridge({
                     ...services,
                     warn: (detail) => logger.warn(detail),
                 }),
-            addonFactories,
-            startAddons,
+            moduleFactories,
+            startModules,
         },
         processHooks: process,
     });
@@ -49,7 +50,7 @@ export function monitorRelay(
     health: RelayHealth,
     checks: HealthCheckService,
     enabled: boolean,
-    addons: AddonsHandle | null,
+    addons: ModulesHandle | null,
     connected: () => boolean
 ) {
     const warn = () => logger.warn('Health sampling failed');
@@ -62,7 +63,7 @@ export function monitorRelay(
             database: () => databaseAvailable(sequelize),
             addons: enabled
                 ? {
-                      migrated: addonDatabaseState() === 'ready',
+                      migrated: moduleDatabaseState() === 'ready',
                       stopping: () => addons?.stopping() ?? false,
                       degraded: () => addons?.degraded() ?? true,
                       read: () => recoveryCounts(sequelize),

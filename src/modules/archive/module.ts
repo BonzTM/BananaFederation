@@ -1,9 +1,9 @@
 import { hostname } from 'node:os';
 import type { Client as DiscordClient } from 'discord.js';
 import type { Sequelize } from 'sequelize';
-import type { Addon, AddonContext } from '../../addons/host';
-import type { AddonLogger } from '../../addons/isolation';
-import { RepeatingTask } from '../../addons/loop';
+import type { FeatureModule, ModuleContext } from '../../core/modules/host';
+import type { ModuleLogger } from '../../core/modules/isolation';
+import { RepeatingTask } from '../../core/modules/loop';
 import type { LinkedGuild } from '../../core/mapping/guildLink';
 import type { GuildSnapshot } from '../../core/mapping/snapshot';
 import { PostgresGuildSyncStore } from '../guild-sync';
@@ -21,7 +21,7 @@ import { ArchiveReviewStore } from './reviewStore';
 import type { ArchiveTarget } from './types';
 import { ArchiveWalker } from './walker';
 
-export const ADDON_NAME = 'archive';
+export const MODULE_NAME = 'archive';
 
 /** 'bfar': the archive loop, apart from the history and sync locks. */
 export const ARCHIVE_LOCK_KEY = 0x62666172;
@@ -55,7 +55,7 @@ export interface ArchiveParts {
     readonly review?: Pick<ArchiveReview, 'run'>;
     readonly walker: Pick<ArchiveWalker, 'walk'>;
     readonly upkeep: Pick<ArchiveUpkeep, 'retryFiles' | 'redactOptedOut'>;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 /**
@@ -173,7 +173,7 @@ async function finishPass(
 /** Builds the store, walker and upkeep over Discord and the volume. */
 async function buildParts(
     deps: ArchiveDeps,
-    context: AddonContext
+    context: ModuleContext
 ): Promise<ArchiveParts & { upkeep: ArchiveUpkeep; queue: KeyedQueue }> {
     const store = new PostgresArchiveStore(deps.sequelize);
     const files = new DiskFileStore(deps.dir, fetch, (hash) =>
@@ -246,7 +246,7 @@ function progressLogger(parts: ArchiveParts) {
 /** The loop's pass: one archive pass under the archive lock. */
 function lockedPass(
     deps: ArchiveDeps,
-    context: AddonContext,
+    context: ModuleContext,
     parts: ArchiveParts
 ): () => Promise<boolean> {
     const holder = `${hostname()}:${process.pid}:archive`;
@@ -254,7 +254,7 @@ function lockedPass(
     const log = progressLogger(parts);
     return async () => {
         const result = await context.boundary.run(
-            ADDON_NAME,
+            MODULE_NAME,
             'walk',
             async () => {
                 const locked = await sync.withLeaderLock(
@@ -276,19 +276,19 @@ function lockedPass(
  * the files messages carry. It only reads Discord and writes to BananaFederation's
  * database and its volume, so it runs in every mode.
  */
-export function createArchiveAddon(deps: ArchiveDeps): Addon {
+export function createArchiveModule(deps: ArchiveDeps): FeatureModule {
     let task: RepeatingTask | null = null;
     let stopEvents: (() => void) | null = null;
     return {
-        name: ADDON_NAME,
-        async start(context: AddonContext) {
+        name: MODULE_NAME,
+        async start(context: ModuleContext) {
             const parts = await buildParts(deps, context);
             stopEvents = listenToArchiveEdits(
                 deps.discordClient,
                 parts.upkeep,
                 parts.queue,
                 deps.excludedChannels,
-                (task, fn) => context.boundary.handler(ADDON_NAME, task, fn)
+                (task, fn) => context.boundary.handler(MODULE_NAME, task, fn)
             );
             task = new RepeatingTask(
                 lockedPass(deps, context, parts),

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
+import { runModuleMigrations } from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
 import { SqlCatchUpStore } from '../../src/modules/relay/catchUp/store';
 import { createRecordingLogger } from '../support/fakes';
@@ -63,7 +63,7 @@ describe('SqlCatchUpStore on Postgres', { skip: !url }, () => {
             logging: false,
         });
         await prepareRelay(db);
-        await runAddonMigrations(db, createRecordingLogger());
+        await runModuleMigrations(db, createRecordingLogger());
         await seedHistory(db);
     });
 

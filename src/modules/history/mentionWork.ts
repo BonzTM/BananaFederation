@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import { FIDELITY_TTL_MS } from '../relay';
 import type { MentionBackfill } from './backfill';
 import { describeError } from './errors';
@@ -38,7 +38,7 @@ export interface MentionWorkDeps {
     readonly listGuildLinks: () => Promise<readonly LinkRef[]>;
     readonly mode: (linkId: string) => Promise<HistoryMode>;
     readonly now: () => number;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 /** A budget for one pass: small while the import is busy. */

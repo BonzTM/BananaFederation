@@ -12,11 +12,6 @@ interface Edge {
 }
 const base = process.cwd();
 const roots = ['src', 'dashboard/src'];
-const coreExceptions = new Set([
-    // The migrator needs the logger type until isolation joins the core module host.
-    'src/core/db/moduleMigrator.ts -> src/addons/isolation',
-]);
-
 const moduleExceptions = new Set([
     // Platform clients register commands and relays until event registration moves to wiring.
     'src/discord.ts -> src/modules/links/commands/discord/AutolinkDiscordCommandHandler',
@@ -35,21 +30,12 @@ const moduleExceptions = new Set([
     'src/fluxer.ts -> src/modules/links/commands/fluxer/UnlinkFluxerCommandHandler',
     'src/fluxer.ts -> src/modules/relay/messageRelay/FluxerToDiscordMessageRelay',
     'src/fluxer.ts -> src/modules/relay/messageTransformer/FluxerMessageTransformer',
-    // Command registration needs the environment-dependent handler until it moves to wiring.
-    'src/addons/commands.ts -> src/modules/guild-sync/commandHandler',
     // Read stores directly until wiring supplies callbacks. Both barrels load guild sync.
     'src/modules/guild-sync/module.ts -> src/modules/history/store',
     'src/modules/guild-sync/module.ts -> src/modules/identity/store',
     // Status reads only the totals type until guild sync owns it.
     'src/modules/guild-sync/status.ts -> src/modules/history/types',
     'src/modules/guild-sync/statusBoard.ts -> src/modules/history/types',
-    // Startup constructs the concrete repositories and relay services until wiring owns them.
-    'src/index.ts -> src/modules/links/db/sequelizerepos/SequelizeChannelLinkRepository',
-    'src/index.ts -> src/modules/links/db/sequelizerepos/SequelizeGuildLinkRepository',
-    'src/index.ts -> src/modules/links/db/sequelizerepos/SequelizeMessageLinkRepository',
-    'src/index.ts -> src/modules/relay/MessageQueueService',
-    'src/index.ts -> src/modules/relay/WebhookService',
-    'src/index.ts -> src/modules/relay/catchUp/runtime',
     // Link commands need the webhook type until links owns its webhook port.
     'src/modules/links/commands/discord/AutolinkDiscordCommandHandler.ts -> src/modules/relay',
     'src/modules/links/commands/discord/LinkDiscordCommandHandler.ts -> src/modules/relay',
@@ -57,68 +43,6 @@ const moduleExceptions = new Set([
     'src/modules/links/commands/fluxer/AutolinkFluxerCommandHandler.ts -> src/modules/relay',
     'src/modules/links/commands/fluxer/LinkFluxerCommandHandler.ts -> src/modules/relay',
     'src/modules/links/commands/fluxer/UnlinkFluxerCommandHandler.ts -> src/modules/relay',
-    // Feature modules use the add-on host until it moves into core.
-    'src/modules/archive/fileFetch.ts -> src/addons/isolation',
-    'src/modules/archive/members.ts -> src/addons/isolation',
-    'src/modules/archive/module.ts -> src/addons/host',
-    'src/modules/archive/module.ts -> src/addons/isolation',
-    'src/modules/archive/module.ts -> src/addons/loop',
-    'src/modules/archive/review.ts -> src/addons/isolation',
-    'src/modules/archive/upkeep.ts -> src/addons/isolation',
-    'src/modules/archive/walker.ts -> src/addons/isolation',
-    'src/modules/fluxer-db/nameWriter.ts -> src/addons/isolation',
-    'src/modules/name-sync/module.ts -> src/addons/host',
-    'src/modules/name-sync/module.ts -> src/addons/isolation',
-    'src/modules/name-sync/module.ts -> src/addons/loop',
-    'src/modules/name-sync/sync.ts -> src/addons/isolation',
-    'src/modules/guild-sync/apply.ts -> src/addons/isolation',
-    'src/modules/guild-sync/assets.ts -> src/addons/host',
-    'src/modules/guild-sync/cycle.ts -> src/addons/isolation',
-    'src/modules/guild-sync/cycleGuard.ts -> src/addons/isolation',
-    'src/modules/guild-sync/module.ts -> src/addons/host',
-    'src/modules/guild-sync/module.ts -> src/addons/isolation',
-    'src/modules/guild-sync/notices.ts -> src/addons/isolation',
-    'src/modules/guild-sync/notifier.ts -> src/addons/host',
-    'src/modules/guild-sync/readers/reader.ts -> src/addons/host',
-    'src/modules/guild-sync/restoreCycle.ts -> src/addons/isolation',
-    'src/modules/guild-sync/statusBoard.ts -> src/addons/isolation',
-    'src/modules/guild-sync/threadResetJob.ts -> src/addons/host',
-    'src/modules/guild-sync/threadResetJob.ts -> src/addons/isolation',
-    'src/modules/guild-sync/writers/fluxer.ts -> src/addons/host',
-    'src/modules/guild-sync/writers/writer.ts -> src/addons/host',
-    'src/modules/history/archive.ts -> src/addons/isolation',
-    'src/modules/history/backfill.ts -> src/addons/isolation',
-    'src/modules/history/fixup.ts -> src/addons/isolation',
-    'src/modules/history/importer.ts -> src/addons/isolation',
-    'src/modules/history/mentionWork.ts -> src/addons/isolation',
-    'src/modules/history/mirror.ts -> src/addons/isolation',
-    'src/modules/history/module.ts -> src/addons/host',
-    'src/modules/history/module.ts -> src/addons/isolation',
-    'src/modules/history/module.ts -> src/addons/loop',
-    'src/modules/history/survey.ts -> src/addons/isolation',
-    'src/modules/identity/flow.ts -> src/addons/isolation',
-    'src/modules/identity/moderationSync.ts -> src/addons/isolation',
-    'src/modules/identity/module.ts -> src/addons/host',
-    'src/modules/identity/module.ts -> src/addons/isolation',
-    'src/modules/identity/module.ts -> src/addons/loop',
-    'src/modules/identity/roleSync.ts -> src/addons/isolation',
-    'src/modules/relay/catchUp/gate.ts -> src/addons/isolation',
-    'src/modules/relay/catchUp/relayCatchUp.ts -> src/addons/isolation',
-    'src/modules/relay/catchUp/runner.ts -> src/addons/host',
-    'src/modules/relay/catchUp/runner.ts -> src/addons/isolation',
-    'src/modules/relay/catchUp/runtime.ts -> src/addons/loop',
-    'src/modules/relay/catchUp/runtime.ts -> src/addons/state',
-    'src/modules/relay/fidelity/types.ts -> src/addons/isolation',
-    'src/modules/relay/module.ts -> src/addons/host',
-    'src/modules/relay/pinRelay.ts -> src/addons/isolation',
-    'src/modules/relay/reactionRelay.ts -> src/addons/isolation',
-    'src/modules/relay/types.ts -> src/addons/isolation',
-    'src/modules/threads/threadCatchUp.ts -> src/addons/host',
-    'src/modules/threads/threadCatchUp.ts -> src/addons/isolation',
-    'src/modules/threads/threadCatchUpStart.ts -> src/addons/isolation',
-    'src/modules/threads/threadMirror.ts -> src/addons/isolation',
-    'src/modules/threads/threadRecovery.ts -> src/addons/isolation',
-    'src/modules/threads/threadRelay.ts -> src/addons/isolation',
 ]);
 
 // Use emitted requires so inline type specifiers and type re-exports cannot form cycles.
@@ -203,7 +127,7 @@ function enforce({ from, to, typeOnly, local }: Edge) {
     }
     assert.ok(!to.startsWith('dashboard/'), label);
     if (from.startsWith('src/core/') && local && !to.startsWith('src/core/'))
-        assert.ok(typeOnly && coreExceptions.has(label), label);
+        assert.fail(label);
     const database = 'src/modules/fluxer-db';
     const internal = from.startsWith(database + '/');
     const tool = from.startsWith('src/tools/');
@@ -309,7 +233,7 @@ function checkReachability(graph: Map<string, Set<string>>) {
             for (const target of graph.get(next) ?? []) reached.add(target);
         }
         if (
-            /^src\/modules\/(links|relay|threads|guild-sync|history|identity|fluxer-db)\/index\.ts$/.test(
+            /^src\/modules\/(links|relay|threads|guild-sync|history|identity|fluxer-db|archive|name-sync)\/index\.ts$/.test(
                 file
             )
         ) {
@@ -323,7 +247,7 @@ it('checks import boundaries, runtime cycles and database ownership', (t) => {
     const { edges, files } = scan();
     edges.forEach(enforce);
     const labels = new Set(edges.map((e) => e.from + ' -> ' + e.to));
-    for (const label of [...coreExceptions, ...moduleExceptions])
+    for (const label of moduleExceptions)
         assert.ok(labels.has(label), 'Stale exception: ' + label);
     checkReachability(valueGraph(files, edges));
     const pools = files

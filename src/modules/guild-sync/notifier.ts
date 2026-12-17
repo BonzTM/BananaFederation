@@ -5,7 +5,7 @@ import {
     type Client,
     type SendableChannels,
 } from 'discord.js';
-import { withTimeout } from '../../addons/host';
+import { withTimeout } from '../../core/modules/host';
 import type { SendNotice } from './notices';
 import type { StatusEmbed } from './status';
 import type { StatusMessenger } from './statusBoard';

@@ -1,7 +1,7 @@
-import type { AddonModeController } from './mode';
+import type { ModeController } from './mode';
 
 /** The logging calls add-on code needs. BananaFederation's winston logger fits it. */
-export interface AddonLogger {
+export interface ModuleLogger {
     info(message: string, ...meta: unknown[]): void;
     warn(message: string, ...meta: unknown[]): void;
     error(message: string, ...meta: unknown[]): void;
@@ -113,8 +113,8 @@ export class IsolationBoundary {
     }
 
     constructor(
-        private readonly modeController: AddonModeController,
-        private readonly logger: AddonLogger,
+        private readonly modeController: ModeController,
+        private readonly logger: ModuleLogger,
         readonly live: LiveFailurePolicy = new LiveFailurePolicy()
     ) {}
 

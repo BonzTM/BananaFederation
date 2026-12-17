@@ -1,1 +1,1 @@
-export { createNameSyncAddon } from './module';
+export { createNameSyncModule } from './module';

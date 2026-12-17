@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import type { ApplyResult } from './apply';
 import type { PlanOp } from '../../core/mapping/ops';
 import { summarizePlan, type Plan } from './plan';
@@ -23,7 +23,7 @@ export class NoticeBoard {
 
     constructor(
         private readonly send: SendNotice,
-        private readonly logger: AddonLogger
+        private readonly logger: ModuleLogger
     ) {}
 
     /**

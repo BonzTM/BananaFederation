@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import { isNotFound } from '../../core/platforms/notFound';
 import { memberFromUser, parseRawMember } from './parse';
 import type { PostgresArchiveStore } from './store';
@@ -12,7 +12,7 @@ const MAX_LOOKUPS_PER_PAGE = 25;
 export interface MemberDeps {
     readonly store: Pick<PostgresArchiveStore, 'membersSeen' | 'saveMember'>;
     readonly source: Pick<ArchiveSource, 'member'>;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
     readonly now: () => Date;
 }
 

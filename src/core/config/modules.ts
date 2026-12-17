@@ -17,9 +17,9 @@ export interface FluxerDbSettings {
     readonly password: string;
 }
 
-export type AddonMode = 'read-only' | 'dry-run' | 'apply';
+export type ModuleMode = 'read-only' | 'dry-run' | 'apply';
 
-export interface AddonConfig {
+export interface ModulesConfig {
     readonly enabled: boolean;
     readonly guildSync: boolean;
     readonly history: boolean;
@@ -46,7 +46,7 @@ export interface AddonConfig {
     readonly nameSync?: boolean;
     /** BF_FLUXER_DB_*: Fluxer's database. Set when name sync is on. */
     readonly fluxerDb?: FluxerDbSettings;
-    readonly initialMode: Exclude<AddonMode, 'apply'>;
+    readonly initialMode: Exclude<ModuleMode, 'apply'>;
     /** BF_ADDONS_ALLOW_APPLY. Without it, no add-on writes to a server. */
     readonly allowApply: boolean;
     /**
@@ -80,7 +80,7 @@ export interface AddonConfig {
 }
 
 export type AddonConfigResult =
-    | { readonly ok: true; readonly config: AddonConfig }
+    | { readonly ok: true; readonly config: ModulesConfig }
     | { readonly ok: false; readonly error: string };
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -106,7 +106,7 @@ export function parseStrictBool(
 function parseMode(
     value: string | undefined
 ):
-    | { ok: true; value: AddonConfig['initialMode'] }
+    | { ok: true; value: ModulesConfig['initialMode'] }
     | { ok: false; error: string } {
     const normalized = (value ?? '').trim().toLowerCase();
     if (normalized === '') return { ok: true, value: 'dry-run' };
@@ -215,7 +215,7 @@ type Flags = Record<keyof typeof BOOL_KEYS, boolean>;
 /** Every setting except the master switch. Collects each problem found. */
 function parseSettings(env: Env): {
     flags: Flags;
-    mode: AddonConfig['initialMode'];
+    mode: ModulesConfig['initialMode'];
     excluded: ReadonlySet<string>;
     inlineMax: number;
     sendIntervalMs: number;
@@ -346,7 +346,7 @@ function parseFluxerDb(
 }
 
 /** Add-ons off. Bad sub-settings become warnings, so the relay still starts. */
-function disabledConfig(errors: readonly string[]): AddonConfig {
+function disabledConfig(errors: readonly string[]): ModulesConfig {
     return {
         enabled: false,
         guildSync: false,
@@ -374,7 +374,7 @@ function databaseError(env: Env) {
  * A bad BF_ADDONS_ENABLED is always an error. While add-ons are off, any
  * other bad setting is only a warning; while they are on, it is an error.
  */
-export function parseAddonConfig(env: Env): AddonConfigResult {
+export function parseModulesConfig(env: Env): AddonConfigResult {
     const enabled = parseStrictBool('BF_ADDONS_ENABLED', env.BF_ADDONS_ENABLED);
     if (!enabled.ok) return { ok: false, error: enabled.error };
     const settings = parseSettings(env);
@@ -424,7 +424,7 @@ export function parseAddonConfig(env: Env): AddonConfigResult {
     };
 }
 
-export class AddonConfigError extends Error {
+export class ModulesConfigError extends Error {
     constructor(message: string) {
         super(`Invalid add-on configuration: ${message}`);
         this.name = 'AddonConfigError';
@@ -435,8 +435,8 @@ export class AddonConfigError extends Error {
  * Parses add-on settings, throwing so startup fails on a bad value. While
  * add-ons are off, only a bad BF_ADDONS_ENABLED throws.
  */
-export function requireAddonConfig(env: Env): AddonConfig {
-    const result = parseAddonConfig(env);
-    if (!result.ok) throw new AddonConfigError(result.error);
+export function requireModulesConfig(env: Env): ModulesConfig {
+    const result = parseModulesConfig(env);
+    if (!result.ok) throw new ModulesConfigError(result.error);
     return result.config;
 }

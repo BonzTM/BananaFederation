@@ -1,6 +1,6 @@
 import type { Client as FluxerClient } from '@fluxerjs/core';
 import type { Client as DiscordClient } from 'discord.js';
-import type { AddonLogger } from '../../../addons/isolation';
+import type { ModuleLogger } from '../../../core/modules/isolation';
 import { SEND_INTERVAL_MS } from '../../../core/platforms/limits';
 import type { Side } from '../types';
 import type { CatchUpConfig } from '../../../core/config/catchUp';
@@ -45,7 +45,7 @@ export interface RelayCatchUpDeps {
     readonly listLinks: () => Promise<readonly CatchUpLink[]>;
     readonly commandPrefix: string;
     readonly startedAt: Date;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
     readonly now?: () => number;
     readonly sleep?: (ms: number) => Promise<void>;
     readonly limits?: CatchUpLimits;

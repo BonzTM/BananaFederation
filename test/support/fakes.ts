@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../src/addons/isolation';
+import type { ModuleLogger } from '../../src/core/modules/isolation';
 
 export interface LogEntry {
     level: 'info' | 'warn' | 'error';
@@ -7,7 +7,9 @@ export interface LogEntry {
 }
 
 /** A logger that records calls instead of writing them. */
-export function createRecordingLogger(): AddonLogger & { entries: LogEntry[] } {
+export function createRecordingLogger(): ModuleLogger & {
+    entries: LogEntry[];
+} {
     const entries: LogEntry[] = [];
     const record =
         (level: LogEntry['level']) =>

@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { Sequelize } from 'sequelize';
 import {
-    runAddonMigrations,
-    createAddonUmzug,
+    runModuleMigrations,
+    createModuleUmzug,
 } from '../../src/core/db/moduleMigrator';
 import { TABLES as T } from '../../src/core/db/schema';
 import { up as baseline } from '../../src/core/db/migrations/00001-baseline';
@@ -50,7 +50,7 @@ async function setup() {
     } as Parameters<typeof baseline>[0];
     await baseline(ctx);
     await recovery(ctx);
-    await runAddonMigrations(db, createRecordingLogger());
+    await runModuleMigrations(db, createRecordingLogger());
     return db;
 }
 
@@ -122,14 +122,17 @@ describe('Recovery of failed history settlements', { skip: !url }, () => {
 
     it('resumes an interrupted upgrade and accepts a legacy reservation', async () => {
         await resumeUpgrade(db, proof.job);
-        await assert.rejects(createAddonUmzug(db).down(), /unfinished history/);
+        await assert.rejects(
+            createModuleUmzug(db).down(),
+            /unfinished history/
+        );
         const store = new PostgresHistoryStore(db);
         await store.finishMessage('10', '810');
         assert.equal(await store.unfinishedMessage(proof.job), null);
     });
 
     it('refuses unrelated existing columns during migration', async () => {
-        const runner = createAddonUmzug(db);
+        const runner = createModuleUmzug(db);
         await runner.down({ to: '00020-history-outcomes' });
         await db.query(
             `ALTER TABLE ${T.historyMessages} ADD COLUMN "deliveryOutcome" text`

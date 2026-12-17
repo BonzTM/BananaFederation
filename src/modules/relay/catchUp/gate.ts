@@ -1,6 +1,6 @@
 import type { Message as FluxerMessage } from '@fluxerjs/core';
 import type { Message, OmitPartialGroupDMChannel } from 'discord.js';
-import type { AddonLogger } from '../../../addons/isolation';
+import type { ModuleLogger } from '../../../core/modules/isolation';
 import { KeyedQueue } from '../../../core/util/keyedQueue';
 import type { Side } from '../types';
 
@@ -31,7 +31,7 @@ export class RelayGate {
 
     constructor(
         private readonly alreadyCopied: AlreadyCopied,
-        private readonly logger: AddonLogger,
+        private readonly logger: ModuleLogger,
         open: boolean,
         private readonly recurring = false
     ) {
@@ -165,7 +165,7 @@ export function createCatchUpHooks(gate: RelayGate): CatchUpHooks {
 export async function orderedChange(
     relay: Pick<SideRelay<GatedMessage>, 'change'> | undefined,
     channelId: string,
-    logger: AddonLogger,
+    logger: ModuleLogger,
     work: (receivedAt: number) => Promise<void>
 ) {
     // Time spent behind a scan must not age an uncached edit out of its window.

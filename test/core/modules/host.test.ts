@@ -1,19 +1,22 @@
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
-import type { AddonConfig } from '../../src/core/config/modules';
+import type { ModulesConfig } from '../../../src/core/config/modules';
 import {
-    AddonHost,
+    ModuleHost,
     DEFAULT_STOP_TIMEOUT_MS,
     selectAddons,
-    type Addon,
-} from '../../src/addons/host';
+    type FeatureModule,
+} from '../../../src/core/modules/host';
 import { Sequelize } from 'sequelize';
-import { initAddonDatabase, startAddons } from '../../src/addons/index';
-import { IsolationBoundary } from '../../src/addons/isolation';
-import { AddonModeController } from '../../src/addons/mode';
-import { createRecordingLogger } from '../support/fakes';
+import {
+    initModuleDatabase,
+    startModules,
+} from '../../../src/core/modules/start';
+import { IsolationBoundary } from '../../../src/core/modules/isolation';
+import { ModeController } from '../../../src/core/modules/mode';
+import { createRecordingLogger } from '../../support/fakes';
 
-const ALL_ON: AddonConfig = {
+const ALL_ON: ModulesConfig = {
     enabled: true,
     guildSync: true,
     history: true,
@@ -26,8 +29,8 @@ const ALL_ON: AddonConfig = {
 
 function fakeAddon(
     name: string,
-    behaviour: Partial<Addon> = {}
-): Addon & {
+    behaviour: Partial<FeatureModule> = {}
+): FeatureModule & {
     calls: string[];
 } {
     const calls: string[] = [];
@@ -40,7 +43,7 @@ function fakeAddon(
 }
 
 function context() {
-    const mode = new AddonModeController('dry-run');
+    const mode = new ModeController('dry-run');
     const logger = createRecordingLogger();
     return {
         mode,
@@ -75,7 +78,7 @@ describe('selectAddons', () => {
 describe('AddonHost', () => {
     it('rejects duplicate add-on names', () => {
         assert.throws(
-            () => new AddonHost([fakeAddon('a'), fakeAddon('a')], context()),
+            () => new ModuleHost([fakeAddon('a'), fakeAddon('a')], context()),
             /unique/
         );
     });
@@ -88,7 +91,7 @@ describe('AddonHost', () => {
                 throw new Error('boom');
             },
         });
-        const host = new AddonHost([bad, good], ctx);
+        const host = new ModuleHost([bad, good], ctx);
         const report = await host.startAll();
         assert.deepEqual(report, { started: ['good'], failed: ['bad'] });
         assert.equal(ctx.mode.mode, 'read-only');
@@ -98,7 +101,7 @@ describe('AddonHost', () => {
         const order: string[] = [];
         const make = (name: string) =>
             fakeAddon(name, { stop: async () => void order.push(name) });
-        const host = new AddonHost([make('a'), make('b')], context());
+        const host = new ModuleHost([make('a'), make('b')], context());
         await host.startAll();
         await host.stopAll();
         await host.stopAll();
@@ -108,7 +111,7 @@ describe('AddonHost', () => {
     it('gives up on a stop that hangs', async () => {
         const ctx = context();
         const hung = fakeAddon('hung', { stop: () => new Promise(() => {}) });
-        const host = new AddonHost([hung], ctx, 20);
+        const host = new ModuleHost([hung], ctx, 20);
         await host.startAll();
         await host.stopAll();
         assert.equal(ctx.mode.mode, 'read-only');
@@ -125,7 +128,7 @@ describe('AddonHost', () => {
                     return hang();
                 },
             });
-        const host = new AddonHost([make('a'), make('b'), make('c')], ctx, 40);
+        const host = new ModuleHost([make('a'), make('b'), make('c')], ctx, 40);
         await host.startAll();
         const started = Date.now();
         await host.stopAll();
@@ -144,7 +147,7 @@ describe('startAddons', () => {
     it('does nothing when add-ons are disabled', async () => {
         const logger = createRecordingLogger();
         const factory = () => fakeAddon('guild-sync');
-        const handle = await startAddons(
+        const handle = await startModules(
             { ...ALL_ON, enabled: false },
             logger,
             { guildSync: factory }
@@ -155,7 +158,7 @@ describe('startAddons', () => {
     it('starts enabled add-ons and stops them through the handle', async () => {
         const logger = createRecordingLogger();
         const addon = fakeAddon('guild-sync');
-        const handle = await startAddons(
+        const handle = await startModules(
             { ...ALL_ON, history: false, identity: false },
             logger,
             { guildSync: () => addon }
@@ -180,7 +183,7 @@ describe('startAddons after startup problems', () => {
 
     it('logs config warnings while add-ons are off', async () => {
         const logger = createRecordingLogger();
-        const handle = await startAddons(
+        const handle = await startModules(
             { ...ALL_ON, enabled: false, warnings: ['BF_ADDON_X is bad'] },
             logger,
             {}
@@ -195,7 +198,7 @@ describe('startAddons after startup problems', () => {
 
     it('reports missing or failed add-ons even in intentional read-only mode', async () => {
         const config = { ...ALL_ON, initialMode: 'read-only' as const };
-        const handle = await startAddons(config, createRecordingLogger(), {
+        const handle = await startModules(config, createRecordingLogger(), {
             guildSync: () =>
                 fakeAddon('guild-sync', {
                     start: async () => {
@@ -211,10 +214,10 @@ describe('startAddons after startup problems', () => {
     it('keeps add-ons off after a failed migration', async () => {
         const logger = createRecordingLogger();
         // SQLite makes the add-on migrations fail.
-        const state = await initAddonDatabase(ALL_ON, sqlite, logger);
+        const state = await initModuleDatabase(ALL_ON, sqlite, logger);
         assert.equal(state, 'failed');
         const addon = fakeAddon('guild-sync');
-        const handle = await startAddons(ALL_ON, logger, {
+        const handle = await startModules(ALL_ON, logger, {
             guildSync: () => addon,
         });
         assert.equal(handle, null);
@@ -223,6 +226,6 @@ describe('startAddons after startup problems', () => {
             logger.entries.some((e) => /migrations failed/.test(e.message))
         );
         // Reset the module state for other tests in this file.
-        await initAddonDatabase({ ...ALL_ON, enabled: false }, sqlite, logger);
+        await initModuleDatabase({ ...ALL_ON, enabled: false }, sqlite, logger);
     });
 });

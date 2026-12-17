@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import { FileGoneError } from '../relay';
 import type { PostgresArchiveStore } from './store';
 import type { ArchiveFileStore, FileRef } from './types';
@@ -13,7 +13,7 @@ export interface FileFetchDeps {
     readonly files: ArchiveFileStore;
     /** Downloads stop while the volume has less free space than this. */
     readonly minFreeBytes: number;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
     readonly now: () => Date;
 }
 

@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import type { HistoryEditor } from './editor';
 import type { CopyFormatter } from './format';
 import type { HistoryMode } from './importer';
@@ -18,7 +18,7 @@ export interface MirrorDeps {
     readonly ports: Pick<HistoryPorts, 'describe'>;
     /** The link's mode now: copies change only in apply. */
     readonly mode: (linkId: string) => Promise<HistoryMode>;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 export class HistoryMirror {

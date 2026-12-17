@@ -1,5 +1,5 @@
 import { constants } from 'node:os';
-import type { AddonLogger } from './isolation';
+import type { ModuleLogger } from './isolation';
 
 /**
  * Stops the add-ons when the process is told to stop, then lets it end the
@@ -31,9 +31,9 @@ export function signalExitCode(signal: ShutdownSignal): number {
     return 128 + constants.signals[signal];
 }
 
-export function registerAddonShutdown(
+export function registerModuleShutdown(
     addons: { stop(): Promise<void> },
-    logger: AddonLogger,
+    logger: ModuleLogger,
     proc: ShutdownProcess = process
 ): void {
     const shutdown = (signal: ShutdownSignal) => {

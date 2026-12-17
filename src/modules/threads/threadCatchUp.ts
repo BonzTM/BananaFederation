@@ -1,11 +1,14 @@
 import type { SnapshotSide } from '../../core/db/schema';
-import { withTimeout } from '../../addons/host';
+import { withTimeout } from '../../core/modules/host';
 import {
     FreshThreadReservationError,
     type ThreadRecovery,
 } from './threadRecovery';
 import { validMessageId } from '../relay';
-import { UnrecordedWriteError, type AddonLogger } from '../../addons/isolation';
+import {
+    UnrecordedWriteError,
+    type ModuleLogger,
+} from '../../core/modules/isolation';
 import type { CatchUpConfig } from '../../core/config/catchUp';
 import { laterId, newestId, snowflakeBefore } from '../relay';
 import type { ThreadRelayStore } from './store';
@@ -83,7 +86,7 @@ export interface ThreadCatchUpDeps {
     readonly active: () => boolean;
     readonly now: () => number;
     readonly sleep: (ms: number) => Promise<void>;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 export interface ThreadCatchUpSummary {

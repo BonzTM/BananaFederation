@@ -1,7 +1,7 @@
 import { cutoffBefore, snowflakeMillis } from '../../core/util/snowflake';
 import { randomUUID } from 'node:crypto';
 import { disposition } from '../relay';
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import type { LinkedGuild } from '../../core/mapping/guildLink';
 import type { ChannelLinker, RelayPayload } from '../relay';
 import type { MapRow } from '../../core/mapping/ops';
@@ -158,7 +158,7 @@ export interface ImporterDeps {
     ) => Promise<void>;
     readonly pause: (ms: number) => Promise<void>;
     readonly now: () => Date;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 /** One pass over one guild link. */

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { AddonMode } from '../../../src/core/config/modules';
+import type { ModuleMode } from '../../../src/core/config/modules';
 import {
     resolveMode,
     runCycle,
@@ -38,7 +38,7 @@ function channels(count: number) {
  * A link where channel c0 is mapped, missing for weeks and confirmed gone
  * by lookup. Any healthy cycle would plan its removal.
  */
-function primed(source: ReadResult, mode: AddonMode = 'dry-run') {
+function primed(source: ReadResult, mode: ModuleMode = 'dry-run') {
     const store = new FakeStore();
     store.rows = [
         mapRow('channel', 'c0', 'f0', {

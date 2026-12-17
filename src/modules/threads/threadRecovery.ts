@@ -3,7 +3,7 @@ import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
 import { TABLES, type SnapshotSide } from '../../core/db/schema';
 import { validMessageId } from '../relay';
 import type { ThreadPair } from './threadMirror';
-import { UnrecordedWriteError } from '../../addons/isolation';
+import { UnrecordedWriteError } from '../../core/modules/isolation';
 
 export interface ThreadScan extends ThreadPair {
     mapId: string;

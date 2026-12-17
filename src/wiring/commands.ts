@@ -11,9 +11,9 @@ import type { StatusSignal } from '../modules/guild-sync';
 import { PendingResets } from '../modules/guild-sync';
 import type { ThreadResetLauncher } from '../modules/guild-sync';
 import { EmbedColors } from '../core/commands/embeds';
-import type { AddonConfig } from '../core/config/modules';
-import type { AddonDatabaseState } from '../core/db/moduleMigrator';
-import { addonDatabaseState } from './state';
+import type { ModulesConfig } from '../core/config/modules';
+import type { ModuleDatabaseState } from '../core/db/moduleMigrator';
+import { moduleDatabaseState } from '../core/modules/state';
 
 /** Builds a command handler once the relay has created the Discord client. */
 export type DiscordCommandFactory = (client: Client) => DiscordCommandHandler;
@@ -31,17 +31,17 @@ export interface AddonCommandDeps {
     readonly threadReset?: ThreadResetLauncher;
 }
 
-export const ADDONS_OFF_REPLY =
+export const MODULES_OFF_REPLY =
     'Add-ons are off because their database migrations failed. The relay keeps running; check the logs and restart.';
 
 /** The `sync` command while the add-ons are off: it says so. */
-export class AddonsOffCommandHandler extends DiscordCommandHandler {
+export class ModulesOffCommandHandler extends DiscordCommandHandler {
     async handleCommand(message: DiscordCommandHandlerMessage): Promise<void> {
         await message.reply({
             embeds: [
                 new EmbedBuilder()
                     .setTitle('Guild sync')
-                    .setDescription(ADDONS_OFF_REPLY)
+                    .setDescription(MODULES_OFF_REPLY)
                     .setColor(EmbedColors.Error)
                     .setFooter(this.footer(message))
                     .setTimestamp(),
@@ -54,15 +54,15 @@ export class AddonsOffCommandHandler extends DiscordCommandHandler {
  * Extra Discord commands the enabled add-ons need, by command name.
  * Empty when add-ons are off, so the relay's command list is unchanged.
  */
-export function addonDiscordCommands(
-    config: AddonConfig,
+export function moduleDiscordCommands(
+    config: ModulesConfig,
     deps: AddonCommandDeps,
-    databaseState: AddonDatabaseState | null = addonDatabaseState()
+    databaseState: ModuleDatabaseState | null = moduleDatabaseState()
 ): Readonly<Record<string, DiscordCommandFactory>> {
     if (!config.guildSync) return {};
     // Admins still get an answer, not "Unknown command".
     if (databaseState === 'failed') {
-        return { sync: (client) => new AddonsOffCommandHandler(client) };
+        return { sync: (client) => new ModulesOffCommandHandler(client) };
     }
     const store = new PostgresGuildSyncStore(deps.sequelize);
     const history = new PostgresHistoryStore(deps.sequelize);

@@ -1,7 +1,7 @@
 import type { LinkedGuild } from '../../core/mapping/guildLink';
 import type { SyncDirection } from '../../core/db/schema';
-import type { AddonLogger } from '../../addons/isolation';
-import type { AddonMode } from '../../core/config/modules';
+import type { ModuleLogger } from '../../core/modules/isolation';
+import type { ModuleMode } from '../../core/config/modules';
 import { INTENT_WINDOW_MS, markAdoptions } from './adopt';
 import { applyPlan, failureKey, type ApplyResult } from './apply';
 import { holdNewerPosts, threadParents, type CreateHistory } from '../threads';
@@ -104,11 +104,11 @@ export interface CycleDeps {
     /** The command prefix, for the approval hint in a notice. */
     readonly commandPrefix: string;
     /** The process-wide add-on mode (guards 9 and 15). */
-    readonly processMode: () => AddonMode;
+    readonly processMode: () => ModuleMode;
     /** BF_ADDONS_ALLOW_APPLY: whether any link may be in apply mode. */
     readonly allowApply: boolean;
     readonly pause: (ms: number) => Promise<void>;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
     readonly now: () => Date;
     readonly newId: () => string;
     /** False once the leader lock is lost; checked before every write. */
@@ -165,7 +165,7 @@ const DAY_MS = 24 * 60 * 60_000;
  * admin set the link to apply. Anything else plans without writing.
  */
 export function resolveMode(
-    processMode: AddonMode,
+    processMode: ModuleMode,
     settings: SyncSettings,
     allowApply = false
 ): { mode: 'read-only' | 'dry-run' | 'apply'; reason: string | null } {

@@ -13,9 +13,9 @@ import {
     type PartialGuildMember,
 } from 'discord.js';
 import type { Sequelize } from 'sequelize';
-import type { Addon, AddonContext } from '../../addons/host';
-import type { AddonLogger } from '../../addons/isolation';
-import { RepeatingTask } from '../../addons/loop';
+import type { FeatureModule, ModuleContext } from '../../core/modules/host';
+import type { ModuleLogger } from '../../core/modules/isolation';
+import { RepeatingTask } from '../../core/modules/loop';
 import type { LinkedGuild } from '../../core/mapping/guildLink';
 import { NoticeBoard, type SendNotice } from '../guild-sync';
 import { IDENTITY_LOCK_KEY } from '../../core/db/leaderLock';
@@ -46,7 +46,7 @@ import { PostgresIdentityStore, type AccountPair } from './store';
 
 export type { IdentityPorts, MemberState, UserInfo } from './ports';
 
-export const ADDON_NAME = 'identity';
+export const MODULE_NAME = 'identity';
 
 const SWEEP_MS = 10 * 60_000;
 /** Failed link attempts are kept this long; the lock looks back one hour. */
@@ -74,7 +74,7 @@ function flowDeps(
     deps: IdentityDeps,
     roles: RoleSync,
     store: PostgresIdentityStore,
-    logger: AddonLogger
+    logger: ModuleLogger
 ): FlowDeps {
     const historyStore = deps.historyEnabled
         ? new PostgresHistoryStore(deps.sequelize)
@@ -110,7 +110,7 @@ export const FAILED_REPLY = 'Something went wrong. Try again later.';
 async function repliesTo(
     input: DmInput,
     flow: FlowDeps,
-    logger: AddonLogger
+    logger: ModuleLogger
 ): Promise<DmReply[]> {
     try {
         return await handleDm(input, flow);
@@ -132,7 +132,7 @@ export async function answer(
     input: DmInput,
     flow: FlowDeps,
     ports: Pick<IdentityPorts, 'sendDm'>,
-    logger: AddonLogger
+    logger: ModuleLogger
 ): Promise<void> {
     for (const reply of await repliesTo(input, flow, logger)) {
         try {
@@ -157,7 +157,7 @@ interface Listeners {
     readonly roles: RoleSync;
     readonly store: PostgresIdentityStore;
     readonly gate: DmGate;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
     readonly wrap: Wrap;
 }
 
@@ -167,7 +167,7 @@ interface Listeners {
  * read-only.
  */
 export async function quietly(
-    logger: AddonLogger,
+    logger: ModuleLogger,
     what: string,
     work: () => Promise<void>
 ): Promise<void> {
@@ -330,7 +330,7 @@ interface SweepParts {
     readonly roles: RoleSync;
     readonly store: PostgresIdentityStore;
     readonly notices: NoticeBoard;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 /**
@@ -402,7 +402,7 @@ async function sweepOne(
 
 function createRoleSync(
     deps: IdentityDeps,
-    context: AddonContext,
+    context: ModuleContext,
     identity: PostgresIdentityStore
 ) {
     return new RoleSync({
@@ -425,7 +425,7 @@ function createRoleSync(
 /** The 10-minute sweep, under the identity leader lock. */
 function sweepTask(
     deps: IdentityDeps,
-    context: AddonContext,
+    context: ModuleContext,
     roles: RoleSync,
     store: PostgresIdentityStore
 ): RepeatingTask {
@@ -440,7 +440,7 @@ function sweepTask(
     const holder = `${hostname()}:${process.pid}:identity`;
     return new RepeatingTask(
         async () => {
-            await context.boundary.run(ADDON_NAME, 'sweep', () =>
+            await context.boundary.run(MODULE_NAME, 'sweep', () =>
                 lock.withLeaderLock(
                     holder,
                     () => sweep(deps, parts, cursors),
@@ -459,12 +459,12 @@ function sweepTask(
  * follow linked members, and edits or deletes of a member's imported
  * messages.
  */
-export function createIdentityAddon(deps: IdentityDeps): Addon {
+export function createIdentityModule(deps: IdentityDeps): FeatureModule {
     let stopListening: (() => void) | null = null;
     let task: RepeatingTask | null = null;
     return {
-        name: ADDON_NAME,
-        async start(context: AddonContext) {
+        name: MODULE_NAME,
+        async start(context: ModuleContext) {
             const store = new PostgresIdentityStore(deps.sequelize);
             const roles = createRoleSync(deps, context, store);
             stopListening = listen({
@@ -475,7 +475,7 @@ export function createIdentityAddon(deps: IdentityDeps): Addon {
                 gate: new DmGate(deps.commandPrefix),
                 logger: context.logger,
                 wrap: (task, fn) =>
-                    context.boundary.handler(ADDON_NAME, task, fn),
+                    context.boundary.handler(MODULE_NAME, task, fn),
             });
             task = sweepTask(deps, context, roles, store);
             task.start(SWEEP_MS);

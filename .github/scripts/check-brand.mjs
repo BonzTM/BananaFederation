@@ -53,7 +53,7 @@ const tracked = execFileSync('git', ['ls-files', '-z'], {
 const built = globSync(['dist/**/*', 'dashboard/dist/**/*']);
 assert.ok(tracked.includes('package.json') && tracked.includes('LICENSE'));
 assert.ok(
-    built.includes('dist/index.js') &&
+    built.includes('dist/main.js') &&
         built.includes('dashboard/dist/index.html')
 );
 assert.ok(oldName('BiFrO\u0308St') && !oldName('BananaFederation'));

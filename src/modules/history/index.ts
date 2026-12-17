@@ -1,4 +1,4 @@
-export { createHistoryAddon, editorThreads, historyLinkHook } from './module';
+export { createHistoryModule, editorThreads, historyLinkHook } from './module';
 export { HistoryEditor, type EditorThreads } from './editor';
 export { PostgresHistoryStore } from './store';
 export type {

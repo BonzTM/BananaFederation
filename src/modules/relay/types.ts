@@ -1,5 +1,5 @@
 import type { SnapshotSide } from '../../core/db/schema';
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 
 /**
  * Live reactions and pins for relayed messages. The base relay relays
@@ -49,7 +49,7 @@ export interface RelayLookupPorts {
 
 /** Runs work so a failure is logged as a warning and never escapes. */
 export async function guarded(
-    logger: AddonLogger,
+    logger: ModuleLogger,
     what: string,
     work: () => Promise<void>
 ): Promise<void> {

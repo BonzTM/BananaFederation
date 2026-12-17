@@ -1,4 +1,4 @@
-import type { AddonMode } from '../core/config/modules';
+import type { ModuleMode } from '../config/modules';
 
 /**
  * Holds the current add-on mode for the whole process.
@@ -7,15 +7,15 @@ import type { AddonMode } from '../core/config/modules';
  * an admin changes it through the settings table. Nothing in-process can
  * leave read-only on its own.
  */
-export class AddonModeController {
-    private current: AddonMode;
+export class ModeController {
+    private current: ModuleMode;
     private reason: string | null = null;
 
-    constructor(initial: AddonMode) {
+    constructor(initial: ModuleMode) {
         this.current = initial;
     }
 
-    get mode(): AddonMode {
+    get mode(): ModuleMode {
         return this.current;
     }
 

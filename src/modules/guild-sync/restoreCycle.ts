@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import type { MissingCopy } from './diff';
 import type { ChannelLinker } from '../relay';
 import type { Finding, MapRow } from '../../core/mapping/ops';
@@ -169,7 +169,7 @@ export interface RestoreRunDeps {
     /** Names this process in a lock row. */
     readonly holder: string;
     readonly now: () => Date;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 export interface RestoreRunInput {
@@ -219,7 +219,7 @@ export async function runRestores(
 function logResult(
     input: RestoreRunInput,
     result: RestoreResult,
-    logger: AddonLogger
+    logger: ModuleLogger
 ): void {
     const text = `Restores for link ${input.guildLinkId}: ${result.restored} forgotten for recreation, ${result.notConfirmed} not confirmed gone, ${result.changed} changed, ${result.failed} failed`;
     const stopped = result.stopped ? `; stopped: ${result.stopped}` : '';

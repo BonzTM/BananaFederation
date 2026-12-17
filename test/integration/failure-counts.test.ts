@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { DataTypes, Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
+import { runModuleMigrations } from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
 import { PostgresFailureCountStore } from '../../src/modules/guild-sync/failureStore';
 import { createRecordingLogger } from '../support/fakes';
@@ -32,7 +32,7 @@ describe('failure counts on Postgres', { skip: !url }, () => {
             id: { type: DataTypes.UUID, primaryKey: true },
             createdAt: { type: DataTypes.DATE, allowNull: false },
         });
-        await runAddonMigrations(db, createRecordingLogger());
+        await runModuleMigrations(db, createRecordingLogger());
         store = new PostgresFailureCountStore(db);
     });
 

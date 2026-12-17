@@ -1,5 +1,8 @@
 import type { SnapshotSide } from '../../core/db/schema';
-import { UnrecordedWriteError, type AddonLogger } from '../../addons/isolation';
+import {
+    UnrecordedWriteError,
+    type ModuleLogger,
+} from '../../core/modules/isolation';
 import { KeyedQueue } from '../../core/util/keyedQueue';
 import type { ChannelLinker, LinkedChannel } from '../relay';
 import {
@@ -103,7 +106,7 @@ export interface ThreadRelayDeps {
      */
     readonly excluded?: (link: LinkedChannel) => Promise<boolean>;
     readonly now: () => Date;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 /** Long enough for the history of a busy post to be copied first. */

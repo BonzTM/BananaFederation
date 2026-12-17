@@ -2,7 +2,7 @@ import {
     discordThreadSource,
     fluxerThreadSource,
 } from '../../../src/modules/threads/threadCatchUpSources';
-import { UnrecordedWriteError } from '../../../src/addons/isolation';
+import { UnrecordedWriteError } from '../../../src/core/modules/isolation';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { SnapshotSide } from '../../../src/core/db/schema';

@@ -6,25 +6,35 @@ import type { RelayServices } from '../guild-sync/relayBridge';
 import type { LinkService } from '../modules/links';
 import type { AddonCommandDeps, DiscordCommandFactory } from './commands';
 import { parseCatchUpConfig, type CatchUpConfig } from '../core/config/catchUp';
-import { requireAddonConfig, type AddonConfig } from '../core/config/modules';
-import type { AddonFactories } from './host';
-import type { AddonDeps, AddonsHandle } from './index';
-import { addonDiscordIntents, addonDiscordPartials } from './intents';
-import { registerAddonShutdown, type ShutdownProcess } from './shutdown';
-import type { AddonLogger } from './isolation';
+import {
+    requireModulesConfig,
+    type ModulesConfig,
+} from '../core/config/modules';
+import type { ModuleFactories } from '../core/modules/host';
+import type { ModuleDeps } from './modules';
+import type { ModulesHandle } from '../core/modules/start';
+import {
+    moduleDiscordIntents,
+    moduleDiscordPartials,
+} from '../core/modules/intents';
+import {
+    registerModuleShutdown,
+    type ShutdownProcess,
+} from '../core/modules/shutdown';
+import type { ModuleLogger } from '../core/modules/isolation';
 
 /**
- * Add-on startup is split into four calls from src/index.ts.
+ * Add-on startup is split into four calls from src/main.ts.
  * The relay's file only creates the bootstrap, runs its database step, hands
  * its Discord extension to startDiscordClient and starts it once both
- * clients run. src/addons/runtime.ts wires the real dependencies; this file
+ * clients run. src/wiring/moduleRuntime.ts wires the real dependencies; this file
  * takes them as arguments so it stays testable without BananaFederation's env.
  */
 
 type Env = Readonly<Record<string, string | undefined>>;
 
 /** The link lookups the add-ons read from the relay's LinkService. */
-export type AddonLinkService = Pick<
+export type ModuleLinkService = Pick<
     LinkService,
     | 'getAllGuildLinks'
     | 'getGuildLinkForDiscordGuild'
@@ -39,23 +49,23 @@ export interface DiscordClientExtension {
 }
 
 /** The add-on functions the bootstrap calls. Tests replace them. */
-export interface AddonRuntime {
-    initAddonDatabase(
-        config: AddonConfig,
+export interface ModuleRuntime {
+    initModuleDatabase(
+        config: ModulesConfig,
         sequelize: Sequelize,
-        logger: AddonLogger
+        logger: ModuleLogger
     ): Promise<unknown>;
-    addonDiscordCommands(
-        config: AddonConfig,
+    moduleDiscordCommands(
+        config: ModulesConfig,
         deps: AddonCommandDeps
     ): Readonly<Record<string, DiscordCommandFactory>>;
-    createBridge(services: RelayServices): AddonDeps['bridge'];
-    addonFactories(deps: AddonDeps, config: AddonConfig): AddonFactories;
-    startAddons(
-        config: AddonConfig,
-        logger: AddonLogger,
-        factories: AddonFactories
-    ): Promise<AddonsHandle | null>;
+    createBridge(services: RelayServices): ModuleDeps['bridge'];
+    moduleFactories(deps: ModuleDeps, config: ModulesConfig): ModuleFactories;
+    startModules(
+        config: ModulesConfig,
+        logger: ModuleLogger,
+        factories: ModuleFactories
+    ): Promise<ModulesHandle | null>;
 }
 
 /** The process calls the shutdown handler needs. */
@@ -65,26 +75,26 @@ export type ProcessHooks = ShutdownProcess;
 export interface AddonBootstrapDeps {
     readonly env: Env;
     readonly sequelize: Sequelize;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
     readonly commandPrefix: string;
     readonly discordOwnerId: string | null;
-    readonly runtime: AddonRuntime;
+    readonly runtime: ModuleRuntime;
     readonly processHooks: ProcessHooks;
 }
 
-export interface AddonBootstrap {
-    readonly config: AddonConfig;
+export interface ModuleBootstrap {
+    readonly config: ModulesConfig;
     /** Prepares the add-on tables. A failed migration keeps add-ons off. */
     initDatabase(): Promise<void>;
     /** The intents, partials and commands for startDiscordClient. */
-    discordExtension(linkService: AddonLinkService): DiscordClientExtension;
+    discordExtension(linkService: ModuleLinkService): DiscordClientExtension;
     /** Starts the add-ons and stops them on SIGTERM or SIGINT. */
-    start(services: RelayServices): Promise<AddonsHandle | null>;
+    start(services: RelayServices): Promise<ModulesHandle | null>;
 }
 
 /** True when the Discord channel is part of a channel link. */
 function channelLinkCheck(
-    linkService: AddonLinkService
+    linkService: ModuleLinkService
 ): (discordChannelId: string) => Promise<boolean> {
     return async (id) =>
         (await linkService.getChannelLinkByDiscordChannelId(id)) !== null;
@@ -98,14 +108,14 @@ interface SharedPorts {
 
 function buildDiscordExtension(
     deps: AddonBootstrapDeps,
-    config: AddonConfig,
-    linkService: AddonLinkService,
+    config: ModulesConfig,
+    linkService: ModuleLinkService,
     shared: SharedPorts
 ): DiscordClientExtension {
     return {
-        intents: addonDiscordIntents(config),
-        partials: addonDiscordPartials(config),
-        commands: deps.runtime.addonDiscordCommands(config, {
+        intents: moduleDiscordIntents(config),
+        partials: moduleDiscordPartials(config),
+        commands: deps.runtime.moduleDiscordCommands(config, {
             sequelize: deps.sequelize,
             findGuildLink: (id) => linkService.getGuildLinkForDiscordGuild(id),
             discordOwnerId: deps.discordOwnerId,
@@ -118,15 +128,15 @@ function buildDiscordExtension(
 
 async function startConfiguredAddons(
     deps: AddonBootstrapDeps,
-    config: AddonConfig,
+    config: ModulesConfig,
     services: RelayServices,
     shared: SharedPorts
-): Promise<AddonsHandle | null> {
+): Promise<ModulesHandle | null> {
     const { runtime, logger } = deps;
-    const addons = await runtime.startAddons(
+    const addons = await runtime.startModules(
         config,
         logger,
-        runtime.addonFactories(
+        runtime.moduleFactories(
             {
                 discordClient: services.discordClient,
                 fluxerClientRef: services.fluxerClientRef,
@@ -142,7 +152,7 @@ async function startConfiguredAddons(
             config
         )
     );
-    if (addons) registerAddonShutdown(addons, logger, deps.processHooks);
+    if (addons) registerModuleShutdown(addons, logger, deps.processHooks);
     return addons;
 }
 
@@ -160,8 +170,10 @@ function threadCatchUpConfig(env: Env): CatchUpConfig | undefined {
  * Reads the add-on settings. Throws on a bad setting, so call it before
  * anything else runs: startup then fails exactly as it did before.
  */
-export function createAddonBootstrap(deps: AddonBootstrapDeps): AddonBootstrap {
-    const config = requireAddonConfig(deps.env);
+export function createModuleBootstrap(
+    deps: AddonBootstrapDeps
+): ModuleBootstrap {
+    const config = requireModulesConfig(deps.env);
     // Shared by the `sync` command and the add-ons, which start later.
     const shared: SharedPorts = {
         statusSignal: new StatusSignal(),
@@ -170,7 +182,7 @@ export function createAddonBootstrap(deps: AddonBootstrapDeps): AddonBootstrap {
     return {
         config,
         initDatabase: async () => {
-            await deps.runtime.initAddonDatabase(
+            await deps.runtime.initModuleDatabase(
                 config,
                 deps.sequelize,
                 deps.logger

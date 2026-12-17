@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { Sequelize } from 'sequelize';
 import { SequelizeStorage, Umzug } from 'umzug';
-import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
+import { runModuleMigrations } from '../../src/core/db/moduleMigrator';
 import { PostgresArchiveStore } from '../../src/modules/archive/store';
 import { DiskFileStore } from '../../src/modules/archive/files';
 import { parseRawMessage } from '../../src/modules/archive/parse';
@@ -20,7 +20,7 @@ async function migrate(db: Sequelize) {
         logger: undefined,
     });
     assert.equal((await runner.up()).length, 3);
-    const added = await runAddonMigrations(db, createRecordingLogger());
+    const added = await runModuleMigrations(db, createRecordingLogger());
     assert.ok(added.includes('00020-history-outcomes'));
 }
 

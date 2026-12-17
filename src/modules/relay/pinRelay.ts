@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import type { FindPair } from './pairs';
 import { KeyedQueue } from '../../core/util/keyedQueue';
 import { guarded, otherSide, type MessageRef, type Side } from './types';
@@ -62,7 +62,7 @@ export interface PinRelayDeps {
     readonly now: () => number;
     /** Waits; defaults to a timer. */
     readonly sleep?: (ms: number) => Promise<void>;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 const timer = (ms: number) =>

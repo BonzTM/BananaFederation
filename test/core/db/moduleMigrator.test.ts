@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 import { Sequelize } from 'sequelize';
-import type { AddonConfig } from '../../../src/core/config/modules';
+import type { ModulesConfig } from '../../../src/core/config/modules';
 import {
-    AddonDatabaseError,
-    initAddonDatabase,
-    runAddonMigrations,
+    ModuleDatabaseError,
+    initModuleDatabase,
+    runModuleMigrations,
 } from '../../../src/core/db/moduleMigrator';
 import { createRecordingLogger } from '../../support/fakes';
 
-const OFF: AddonConfig = {
+const OFF: ModulesConfig = {
     enabled: false,
     guildSync: false,
     history: false,
@@ -30,13 +30,13 @@ describe('add-on migrations on SQLite', () => {
 
     it('refuses to run', async () => {
         await assert.rejects(
-            runAddonMigrations(sqlite, createRecordingLogger()),
-            AddonDatabaseError
+            runModuleMigrations(sqlite, createRecordingLogger()),
+            ModuleDatabaseError
         );
     });
 
     it('does nothing while add-ons are off', async () => {
-        const state = await initAddonDatabase(
+        const state = await initModuleDatabase(
             OFF,
             sqlite,
             createRecordingLogger()
@@ -48,7 +48,7 @@ describe('add-on migrations on SQLite', () => {
 
     it('reports a failed migration instead of throwing', async () => {
         const logger = createRecordingLogger();
-        const state = await initAddonDatabase(
+        const state = await initModuleDatabase(
             { ...OFF, enabled: true },
             sqlite,
             logger
@@ -57,6 +57,6 @@ describe('add-on migrations on SQLite', () => {
         const errors = logger.entries.filter((e) => e.level === 'error');
         assert.equal(errors.length, 1);
         assert.match(errors[0].message, /relay keeps running/);
-        assert.ok(errors[0].meta[0] instanceof AddonDatabaseError);
+        assert.ok(errors[0].meta[0] instanceof ModuleDatabaseError);
     });
 });

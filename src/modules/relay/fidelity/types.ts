@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../../addons/isolation';
+import type { ModuleLogger } from '../../../core/modules/isolation';
 import type WebhookEmbed from '../WebhookEmbed';
 import type { WebhookAttachment, WebhookMessageData } from '../WebhookService';
 import type { MapRow } from '../../../core/mapping/ops';
@@ -135,7 +135,7 @@ export interface FidelityPorts {
     /** The IDs of the stickers a server has. */
     guildStickerIds(side: Side, guildId: string): Promise<ReadonlySet<string>>;
     now(): number;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 /**

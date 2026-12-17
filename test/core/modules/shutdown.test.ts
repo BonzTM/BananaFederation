@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-    registerAddonShutdown,
+    registerModuleShutdown,
     signalExitCode,
     type ShutdownProcess,
     type ShutdownSignal,
-} from '../../src/addons/shutdown';
-import { createRecordingLogger } from '../support/fakes';
+} from '../../../src/core/modules/shutdown';
+import { createRecordingLogger } from '../../support/fakes';
 
 function fakeProcess() {
     const listeners = new Map<ShutdownSignal, () => void>();
@@ -24,7 +24,7 @@ describe('registerAddonShutdown', () => {
     it('stops the add-ons, then ends by the same signal', async () => {
         const { proc, listeners, log } = fakeProcess();
         const addons = { stop: async () => void log.push('stop') };
-        registerAddonShutdown(addons, createRecordingLogger(), proc);
+        registerModuleShutdown(addons, createRecordingLogger(), proc);
         assert.deepEqual([...listeners.keys()], ['SIGTERM', 'SIGINT']);
         listeners.get('SIGTERM')?.();
         await new Promise((resolve) => setImmediate(resolve));
@@ -39,7 +39,7 @@ describe('registerAddonShutdown', () => {
                 throw new Error('stuck');
             },
         };
-        registerAddonShutdown(addons, logger, proc);
+        registerModuleShutdown(addons, logger, proc);
         listeners.get('SIGINT')?.();
         await new Promise((resolve) => setImmediate(resolve));
         assert.deepEqual(log, ['kill 42 SIGINT']);

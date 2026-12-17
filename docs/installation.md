@@ -16,7 +16,7 @@ Use Docker with Compose, a Discord server and a Fluxer community you administer.
 8. Set `BF_DISCORD_APP_ID` and `BF_FLUXER_APP_ID` to the application IDs for the invite links.
 9. For self-hosted Fluxer, set `BF_FLUXER_BASE_URL` to the browser origin, such as `https://chat.example.org`.
 
-The [Discord client](../src/discord.ts) requests Guilds, Guild Messages and Message Content. [Add-ons](../src/addons/intents.ts) request additional intents. The [Fluxer client](../src/fluxer.ts) sets intents to zero. The [example](../.env.example) lists URL overrides and optional owner IDs. The two token settings also accept a `_FILE` suffix with a readable, read-only container path.
+The [Discord client](../src/discord.ts) requests Guilds, Guild Messages and Message Content. [Add-ons](../src/core/modules/intents.ts) request additional intents. The [Fluxer client](../src/fluxer.ts) sets intents to zero. The [example](../.env.example) lists URL overrides and optional owner IDs. The two token settings also accept a `_FILE` suffix with a readable, read-only container path.
 
 ## Choose one PostgreSQL setup
 

@@ -1,6 +1,6 @@
-import { RepeatingTask } from '../../../addons/loop';
+import { RepeatingTask } from '../../../core/modules/loop';
 import type MetricsService from '../../../core/health/MetricsService';
-import { addonDatabaseState } from '../../../addons/state';
+import { moduleDatabaseState } from '../../../core/modules/state';
 import sequelize from '../../../core/db/sequelize';
 import type { LinkService } from '../../links';
 import { COMMAND_PREFIX } from '../../../core/config/env';
@@ -12,7 +12,7 @@ import type { CatchUpLink } from './runner';
 import { SqlCatchUpStore } from './store';
 
 /**
- * The catch-up entry point for the relay's src/index.ts. It loads
+ * The catch-up entry point for the relay's src/main.ts. It loads
  * the relay's env, database and logger, so it stays apart from src/modules/relay/catchUp/relayCatchUp.ts,
  * which tests load without BananaFederation's environment.
  */
@@ -89,7 +89,7 @@ export function configureCatchUp(
         config,
         store: new SqlCatchUpStore(
             sequelize,
-            () => addonDatabaseState() === 'ready'
+            () => moduleDatabaseState() === 'ready'
         ),
         bridged: bridgedCheck(linkService),
         listLinks: async () => {

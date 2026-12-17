@@ -1,4 +1,4 @@
-import { withTimeout } from '../../../addons/host';
+import { withTimeout } from '../../../core/modules/host';
 import type { RelayPayload, WebhookRef } from '../../relay';
 
 /**

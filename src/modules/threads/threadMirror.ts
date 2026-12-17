@@ -1,4 +1,7 @@
-import { UnrecordedWriteError, type AddonLogger } from '../../addons/isolation';
+import {
+    UnrecordedWriteError,
+    type ModuleLogger,
+} from '../../core/modules/isolation';
 import { CLOCK_SKEW_MS, snowflakeTime } from '../../core/util/snowflake';
 import type { LinkedChannel } from '../relay';
 import { projectDestThread, type Fields } from '../../core/mapping/project';
@@ -99,7 +102,7 @@ export interface ThreadMirrorDeps {
      */
     readonly linkedAccounts?: () => Promise<ReadonlyMap<string, string>>;
     readonly now: () => Date;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 export interface ThreadPair {

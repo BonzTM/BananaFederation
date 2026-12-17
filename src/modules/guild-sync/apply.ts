@@ -1,7 +1,10 @@
 import { isNotFound } from '../../core/platforms/notFound';
 import type { ObjectState, SyncDirection } from '../../core/db/schema';
 import type { FailureLedger } from './failures';
-import { UnrecordedWriteError, type AddonLogger } from '../../addons/isolation';
+import {
+    UnrecordedWriteError,
+    type ModuleLogger,
+} from '../../core/modules/isolation';
 import {
     INTENT_WINDOW_MS,
     latestIntent,
@@ -140,7 +143,7 @@ export interface ApplyDeps {
     readonly failures?: FailureLedger;
     readonly pause: (ms: number) => Promise<void>;
     readonly now: () => Date;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
 }
 
 export interface ApplyResult {

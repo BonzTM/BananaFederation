@@ -28,8 +28,8 @@ async function test() {
     });
     const { databaseAvailable } = load('./dist/core/health/RelayHealth');
     assert.equal(await databaseAvailable(db), true);
-    const { runAddonMigrations } = load('./dist/core/db/moduleMigrator');
-    const applied = await runAddonMigrations(db, {
+    const { runModuleMigrations } = load('./dist/core/db/moduleMigrator');
+    const applied = await runModuleMigrations(db, {
         info: () => {},
         warn: () => {},
         error: () => {},

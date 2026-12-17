@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { DataTypes, QueryTypes, Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
+import { runModuleMigrations } from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
 import {
     bigintPart,
@@ -84,7 +84,7 @@ describe('name sync on Postgres', { skip: !url }, () => {
             `INSERT INTO guild_links (id, "createdAt") VALUES ($1, now())`,
             { bind: [GUILD_LINK] }
         );
-        await runAddonMigrations(bridgeDb, createRecordingLogger());
+        await runModuleMigrations(bridgeDb, createRecordingLogger());
         await bridgeDb.query(
             `INSERT INTO channel_links (id, "guildLinkId", "fluxerChannelId", "fluxerWebhookId", "fluxerWebhookToken")
              VALUES ($1, $2, '300', '7', 'bridge-token')`,

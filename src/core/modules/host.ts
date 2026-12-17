@@ -1,32 +1,32 @@
-import type { AddonConfig } from '../core/config/modules';
-import type { AddonLogger, IsolationBoundary } from './isolation';
-import type { AddonModeController } from './mode';
+import type { ModulesConfig } from '../config/modules';
+import type { ModuleLogger, IsolationBoundary } from './isolation';
+import type { ModeController } from './mode';
 
 /** What every add-on receives at start. */
-export interface AddonContext {
-    readonly mode: AddonModeController;
+export interface ModuleContext {
+    readonly mode: ModeController;
     readonly boundary: IsolationBoundary;
-    readonly logger: AddonLogger;
+    readonly logger: ModuleLogger;
     /** True when the environment allows apply mode at all. */
     readonly allowApply: boolean;
 }
 
 /** One add-on module: guild-sync, history, identity, archive or name sync. */
-export interface Addon {
+export interface FeatureModule {
     readonly name: string;
-    start(context: AddonContext): Promise<void>;
+    start(context: ModuleContext): Promise<void>;
     stop(): Promise<void>;
 }
 
-export type AddonKey =
+export type ModuleKey =
     | 'guildSync'
     | 'history'
     | 'identity'
     | 'archive'
     | 'nameSync';
-export type AddonFactories = Partial<Record<AddonKey, () => Addon>>;
+export type ModuleFactories = Partial<Record<ModuleKey, () => FeatureModule>>;
 
-const ADDON_KEYS: readonly AddonKey[] = [
+const ADDON_KEYS: readonly ModuleKey[] = [
     'guildSync',
     'history',
     'identity',
@@ -46,11 +46,11 @@ export const DEFAULT_STOP_TIMEOUT_MS = 8_000;
  * but has no implementation yet is reported in `missing`.
  */
 export function selectAddons(
-    config: AddonConfig,
-    factories: AddonFactories
-): { addons: Addon[]; missing: AddonKey[] } {
-    const addons: Addon[] = [];
-    const missing: AddonKey[] = [];
+    config: ModulesConfig,
+    factories: ModuleFactories
+): { addons: FeatureModule[]; missing: ModuleKey[] } {
+    const addons: FeatureModule[] = [];
+    const missing: ModuleKey[] = [];
     for (const key of ADDON_KEYS) {
         if (!config[key]) continue;
         const factory = factories[key];
@@ -60,14 +60,14 @@ export function selectAddons(
     return { addons, missing };
 }
 
-export class AddonTimeoutError extends Error {
+export class ModuleTimeoutError extends Error {
     constructor(label: string, timeoutMs: number) {
         super(`${label} timed out after ${timeoutMs}ms`);
         this.name = 'AddonTimeoutError';
     }
 }
 
-/** Rejects with {@link AddonTimeoutError} when `promise` takes too long. */
+/** Rejects with {@link ModuleTimeoutError} when `promise` takes too long. */
 export function withTimeout<T>(
     promise: Promise<T>,
     timeoutMs: number,
@@ -76,7 +76,7 @@ export function withTimeout<T>(
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(
-            () => reject(new AddonTimeoutError(label, timeoutMs)),
+            () => reject(new ModuleTimeoutError(label, timeoutMs)),
             timeoutMs
         );
     });
@@ -84,12 +84,12 @@ export function withTimeout<T>(
 }
 
 /** Starts and stops add-ons, each inside the isolation boundary. */
-export class AddonHost {
-    private readonly started: Addon[] = [];
+export class ModuleHost {
+    private readonly started: FeatureModule[] = [];
 
     constructor(
-        private readonly addons: readonly Addon[],
-        private readonly context: AddonContext,
+        private readonly addons: readonly FeatureModule[],
+        private readonly context: ModuleContext,
         private readonly stopTimeoutMs = DEFAULT_STOP_TIMEOUT_MS
     ) {
         if (addons.length > MAX_ADDONS) {

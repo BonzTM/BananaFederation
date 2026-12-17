@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { DataTypes, QueryTypes, Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
+import { runModuleMigrations } from '../../src/core/db/moduleMigrator';
 import { TABLES, type ObjectKind } from '../../src/core/db/schema';
 import { EMPTY_BODY } from '../../src/modules/guild-sync/plan';
 import { stableJson } from '../../src/core/mapping/snapshot';
@@ -54,7 +54,7 @@ describe('PostgresGuildSyncStore', { skip: !url }, () => {
             fluxerGuildId: { type: DataTypes.STRING },
             createdAt: { type: DataTypes.DATE, allowNull: false },
         });
-        await runAddonMigrations(db, createRecordingLogger());
+        await runModuleMigrations(db, createRecordingLogger());
         linkId = randomUUID();
         await db.query(
             `INSERT INTO guild_links (id, "discordGuildId", "fluxerGuildId", "createdAt") VALUES ($1, 'd', 'f', now())`,

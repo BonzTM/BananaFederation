@@ -14,7 +14,7 @@ tasks:
         env:
             NODE_ENV: production
         cmds:
-            - node dist/index.js
+            - node dist/main.js
 
     clean:
         desc: Remove build output for the bot and the dashboard

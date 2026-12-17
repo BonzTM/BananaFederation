@@ -1,4 +1,4 @@
-import { AddonTimeoutError, withTimeout } from '../../../addons/host';
+import { ModuleTimeoutError, withTimeout } from '../../../core/modules/host';
 import type { ReadResult } from '../health';
 import type { SyncKind } from '../../../core/mapping/ops';
 import type { GuildSnapshot } from '../../../core/mapping/snapshot';
@@ -33,7 +33,7 @@ export async function guardedRead(
         const result = await withTimeout(fetch(), timeoutMs, label);
         return 'ok' in result ? result : { ok: true, snapshot: result };
     } catch (error) {
-        if (error instanceof AddonTimeoutError) {
+        if (error instanceof ModuleTimeoutError) {
             return { ok: false, reason: 'timeout', detail: error.message };
         }
         const detail = error instanceof Error ? error.message : String(error);

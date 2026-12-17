@@ -1,4 +1,4 @@
-import type { AddonLogger } from '../../addons/isolation';
+import type { ModuleLogger } from '../../core/modules/isolation';
 import type { KeyedQueue } from '../../core/util/keyedQueue';
 import { describe } from './members';
 import { completeMessage } from './parse';
@@ -20,7 +20,7 @@ interface ReviewDeps {
     source: Source;
     files: Pick<ArchiveFileStore, 'remove'>;
     queue: KeyedQueue;
-    logger: AddonLogger;
+    logger: ModuleLogger;
     now: () => Date;
 }
 
