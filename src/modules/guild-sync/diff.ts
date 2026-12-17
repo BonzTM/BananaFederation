@@ -479,10 +479,12 @@ function channelSkip(channel: ChannelSnap): string | null {
 const isCategory = (c: ChannelSnap) => channelKind(c.type) === 'category';
 const notCategory = (c: ChannelSnap) => !isCategory(c);
 
-function diffStructure(input: DiffInput, ctx: ProjectionContext, out: Out) {
+function createChannelSpec(
+    input: DiffInput,
+    ctx: ProjectionContext,
+    present: Set<string>
+) {
     const { source, destination, previousSource } = input;
-    const enforce = input.enforceDrift === true;
-    const present = new Set(destination.channels.map((c) => c.id));
     // Creates run in source order, so new channels land in that order.
     const channelSpec = (
         filter: (c: ChannelSnap) => boolean,
@@ -507,6 +509,17 @@ function diffStructure(input: DiffInput, ctx: ProjectionContext, out: Out) {
                 ? null
                 : goneParent(ctx.map.dest('category', c.parentId), present),
     });
+    return channelSpec;
+}
+
+function diffRoles(
+    source: GuildSnapshot,
+    destination: GuildSnapshot,
+    previousSource: DiffInput['previousSource'],
+    ctx: ProjectionContext,
+    out: Out,
+    enforce: boolean
+) {
     diffObjects(
         {
             kind: 'role',
@@ -524,6 +537,14 @@ function diffStructure(input: DiffInput, ctx: ProjectionContext, out: Out) {
         out,
         enforce
     );
+}
+
+function diffStructure(input: DiffInput, ctx: ProjectionContext, out: Out) {
+    const { source, destination, previousSource } = input;
+    const enforce = input.enforceDrift === true;
+    const present = new Set(destination.channels.map((c) => c.id));
+    const channelSpec = createChannelSpec(input, ctx, present);
+    diffRoles(source, destination, previousSource, ctx, out, enforce);
     diffObjects(channelSpec(isCategory, 'category'), ctx.map, out, enforce);
     const uncreated = uncreatedCategories(
         source.channels.filter(isCategory),

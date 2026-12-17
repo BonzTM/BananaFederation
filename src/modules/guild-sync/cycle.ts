@@ -517,6 +517,37 @@ function inPostOrder(
     );
 }
 
+function assembleOrderedBody(
+    link: LinkedGuild,
+    source: GuildSnapshot,
+    owned: ReturnType<typeof enforceOwnership>,
+    deps: CycleDeps,
+    now: Date,
+    settings: SyncSettings,
+    removalsToday: number,
+    found: Awaited<ReturnType<typeof diffWithMap>>['found'],
+    restores: RestorePlan,
+    removals: Awaited<ReturnType<typeof confirmedRemovals>>
+) {
+    const ordered = inPostOrder(link, source, owned.kept, deps, now);
+    const budget = checkDeleteBudget(ordered.kept, settings, removalsToday);
+    const capped = orderAndCap(ordered.kept, settings.writeCapPerCycle);
+    const body = assembleBody({
+        capped,
+        findings: [
+            ...withoutRestored(found.findings, restores),
+            ...removals.findings,
+            ...owned.dropped,
+            ...ordered.findings,
+            ...restores.findings,
+        ],
+        budget,
+        removalRowIds: removals.rowIds,
+        restores,
+    });
+    return body;
+}
+
 /** Diff plus guards 1, 4 to 7 and 14, in that order. */
 async function buildBody(
     link: LinkedGuild,
@@ -563,22 +594,18 @@ async function buildBody(
         link.id,
         new Date(now.getTime() - DAY_MS)
     );
-    const ordered = inPostOrder(link, source, owned.kept, deps, now);
-    const budget = checkDeleteBudget(ordered.kept, settings, removalsToday);
-    const capped = orderAndCap(ordered.kept, settings.writeCapPerCycle);
-    const body = assembleBody({
-        capped,
-        findings: [
-            ...withoutRestored(found.findings, restores),
-            ...removals.findings,
-            ...owned.dropped,
-            ...ordered.findings,
-            ...restores.findings,
-        ],
-        budget,
-        removalRowIds: removals.rowIds,
+    const body = assembleOrderedBody(
+        link,
+        source,
+        owned,
+        deps,
+        now,
+        settings,
+        removalsToday,
+        found,
         restores,
-    });
+        removals
+    );
     return { body, rows, members, historyLocked };
 }
 
@@ -731,6 +758,18 @@ async function applyStopped(
     return mode.reason ?? `the link is now in ${mode.mode} mode`;
 }
 
+function saveApplyStatus(plan: Plan, result: ApplyResult, deps: CycleDeps) {
+    const failed = result.failed > 0 || result.stopped !== null;
+    return deps.store.setPlanStatus(
+        plan.id,
+        failed ? 'aborted' : 'applied',
+        failed
+            ? `apply: ${result.failed} failed${result.stopped ? `, ${result.stopped}` : ''}`
+            : null,
+        deps.now()
+    );
+}
+
 /**
  * Applies a saved plan (design: Cycle step 7). The process mode and the
  * link's settings are read again before every write, so a trip to
@@ -786,15 +825,7 @@ async function applySaved(
     deps.logger.info(`[guild-sync] ${applyNotice(plan, result)}`);
     // The plan still waits for its removals to be approved.
     if (removalsHeld) return result;
-    const failed = result.failed > 0 || result.stopped !== null;
-    await deps.store.setPlanStatus(
-        plan.id,
-        failed ? 'aborted' : 'applied',
-        failed
-            ? `apply: ${result.failed} failed${result.stopped ? `, ${result.stopped}` : ''}`
-            : null,
-        deps.now()
-    );
+    await saveApplyStatus(plan, result, deps);
     return result;
 }
 

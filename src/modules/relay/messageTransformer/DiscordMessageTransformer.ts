@@ -1,6 +1,7 @@
 import {
     Message,
     MessageFlags,
+    type MessageSnapshot,
     OmitPartialGroupDMChannel,
     TextChannel,
 } from 'discord.js';
@@ -169,11 +170,11 @@ export default class DiscordMessageTransformer extends MessageTransformer<
         return this.buildQuoteEmbed(referenced, content, '↩️', null);
     }
 
-    public async transformMessage(
+    private buildMessageParts(
         message: DiscordMessage,
-        fluxerEmojis: GeneralEmoji[] = []
-    ): Promise<WebhookMessageData> {
-        const fidelity = await discordFidelity(this.fidelityRef, message);
+        fidelity: FidelityView,
+        fluxerEmojis: GeneralEmoji[]
+    ) {
         const sanitizedContent = this.sanitizeContent(message, fidelity);
         const emojiReplacedContent = this.replaceEmojis(
             fidelity.emojis(sanitizedContent, fluxerEmojis),
@@ -182,6 +183,12 @@ export default class DiscordMessageTransformer extends MessageTransformer<
 
         const attachments = this.buildAttachments(message);
 
+        const messageContent = this.pollContent(message, emojiReplacedContent);
+        const embeds: WebhookEmbed[] = this.buildRichEmbeds(message);
+        return { messageContent, attachments, embeds };
+    }
+
+    private pollContent(message: DiscordMessage, emojiReplacedContent: string) {
         const isPollPresent =
             message.poll &&
             message.poll.question.text &&
@@ -198,7 +205,56 @@ export default class DiscordMessageTransformer extends MessageTransformer<
               )
             : emojiReplacedContent;
 
-        const embeds: WebhookEmbed[] = this.buildRichEmbeds(message);
+        return messageContent;
+    }
+
+    private addReferencedMessage(
+        message: DiscordMessage,
+        referencedMessage: Message | MessageSnapshot,
+        isForwarded: boolean,
+        attachments: WebhookAttachment[],
+        embeds: WebhookEmbed[]
+    ) {
+        if (isForwarded) {
+            attachments.push(...this.buildAttachments(referencedMessage));
+            embeds.push(...this.buildRichEmbeds(referencedMessage));
+        }
+
+        const content = this.sanitizeContent(referencedMessage);
+        const refrenceEmoji = isForwarded ? '⏩' : '↩️';
+        if (content && content.trim() !== '') {
+            const footer = isForwarded
+                ? this.buildForwardSourceFooter(message)
+                : null;
+            embeds.unshift(
+                this.buildQuoteEmbed(
+                    referencedMessage,
+                    content,
+                    refrenceEmoji,
+                    footer
+                )
+            ); // shared with nativeReplyQuote
+        } else if (attachments.length > 0 || embeds.length > 0) {
+            embeds.unshift(
+                new WebhookEmbed({
+                    description: `Forwarded message ${refrenceEmoji}`,
+                    color: 0x0b0d0e,
+                    footer: this.buildForwardSourceFooter(message),
+                })
+            );
+        }
+    }
+
+    public async transformMessage(
+        message: DiscordMessage,
+        fluxerEmojis: GeneralEmoji[] = []
+    ): Promise<WebhookMessageData> {
+        const fidelity = await discordFidelity(this.fidelityRef, message);
+        const { messageContent, attachments, embeds } = this.buildMessageParts(
+            message,
+            fidelity,
+            fluxerEmojis
+        );
 
         // a native reply on Fluxer replaces the quote embed, which
         // is kept aside for a rejected send or an edit
@@ -231,34 +287,13 @@ export default class DiscordMessageTransformer extends MessageTransformer<
                 });
             }
 
-            if (isForwarded) {
-                attachments.push(...this.buildAttachments(referencedMessage));
-                embeds.push(...this.buildRichEmbeds(referencedMessage));
-            }
-
-            const content = this.sanitizeContent(referencedMessage);
-            const refrenceEmoji = isForwarded ? '⏩' : '↩️';
-            if (content && content.trim() !== '') {
-                const footer = isForwarded
-                    ? this.buildForwardSourceFooter(message)
-                    : null;
-                embeds.unshift(
-                    this.buildQuoteEmbed(
-                        referencedMessage,
-                        content,
-                        refrenceEmoji,
-                        footer
-                    )
-                ); // shared with nativeReplyQuote
-            } else if (attachments.length > 0 || embeds.length > 0) {
-                embeds.unshift(
-                    new WebhookEmbed({
-                        description: `Forwarded message ${refrenceEmoji}`,
-                        color: 0x0b0d0e,
-                        footer: this.buildForwardSourceFooter(message),
-                    })
-                );
-            }
+            this.addReferencedMessage(
+                message,
+                referencedMessage,
+                isForwarded,
+                attachments,
+                embeds
+            );
         }
 
         return fidelity.finish({

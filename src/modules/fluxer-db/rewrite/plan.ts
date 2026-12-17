@@ -154,6 +154,36 @@ function replyReference(
     };
 }
 
+function buildMessageRow(
+    oldRow: RowData,
+    newId: string,
+    content: string,
+    reactions: KvRow[],
+    reference: RowData | null,
+    embeds: unknown[] | null,
+    original: Original
+) {
+    const bucket = bucketOf(newId);
+    const rowData: RowData = {
+        ...oldRow,
+        message_id: bigintValue(newId),
+        bucket,
+        content,
+        has_reaction: reactions.length > 0 || oldRow.has_reaction === true,
+        ...(reference ? { message_reference: reference } : {}),
+        ...(reference && embeds ? { embeds: withoutReplyQuote(embeds) } : {}),
+        ...(original.editedAt
+            ? {
+                  edited_timestamp: {
+                      __fluxer_type: 'date',
+                      value: original.editedAt,
+                  },
+              }
+            : {}),
+    };
+    return { bucket, rowData };
+}
+
 /**
  * Plans the native form of one copy: its Discord ID as its Fluxer ID, no
  * date or reactions line, a Fluxer reply where the replied-to copy is in
@@ -187,24 +217,15 @@ export function planCopy(
         context,
         createdAt.toISOString()
     );
-    const bucket = bucketOf(newId);
-    const rowData: RowData = {
-        ...oldRow,
-        message_id: bigintValue(newId),
-        bucket,
+    const { bucket, rowData } = buildMessageRow(
+        oldRow,
+        newId,
         content,
-        has_reaction: reactions.length > 0 || oldRow.has_reaction === true,
-        ...(reference ? { message_reference: reference } : {}),
-        ...(reference && embeds ? { embeds: withoutReplyQuote(embeds) } : {}),
-        ...(original.editedAt
-            ? {
-                  edited_timestamp: {
-                      __fluxer_type: 'date',
-                      value: original.editedAt,
-                  },
-              }
-            : {}),
-    };
+        reactions,
+        reference,
+        embeds,
+        original
+    );
     return {
         ok: true,
         plan: {

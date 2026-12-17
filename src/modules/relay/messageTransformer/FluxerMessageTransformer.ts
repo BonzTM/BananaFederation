@@ -42,17 +42,7 @@ export default class FluxerMessageTransformer extends MessageTransformer<
         );
     }
 
-    public async transformMessage(
-        message: Message,
-        discordEmojis: GeneralEmoji[] = []
-    ): Promise<WebhookMessageData> {
-        const fidelity = await fluxerFidelity(this.fidelityRef, message);
-        const sanitizedContent = this.sanitizeContent(message, fidelity);
-        const emojiReplacedContent = this.replaceEmojis(
-            fidelity.emojis(sanitizedContent, discordEmojis),
-            discordEmojis
-        );
-
+    private buildAttachments(message: Message) {
         const attachments = message.attachments
             .filter(
                 (attachment) =>
@@ -83,6 +73,10 @@ export default class FluxerMessageTransformer extends MessageTransformer<
             });
         });
 
+        return attachments;
+    }
+
+    private buildEmbeds(message: Message) {
         const embeds: WebhookEmbed[] = message.embeds.map((embed) =>
             WebhookEmbed.fromFluxerEmbed(embed)
         );
@@ -103,6 +97,23 @@ export default class FluxerMessageTransformer extends MessageTransformer<
                 })
             );
         }
+
+        return embeds;
+    }
+
+    public async transformMessage(
+        message: Message,
+        discordEmojis: GeneralEmoji[] = []
+    ): Promise<WebhookMessageData> {
+        const fidelity = await fluxerFidelity(this.fidelityRef, message);
+        const sanitizedContent = this.sanitizeContent(message, fidelity);
+        const emojiReplacedContent = this.replaceEmojis(
+            fidelity.emojis(sanitizedContent, discordEmojis),
+            discordEmojis
+        );
+
+        const attachments = this.buildAttachments(message);
+        const embeds = this.buildEmbeds(message);
 
         return fidelity.finish({
             content: emojiReplacedContent,

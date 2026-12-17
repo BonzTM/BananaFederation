@@ -675,3 +675,20 @@ describe('archivedWhileIdle', () => {
         assert.equal(archivedWhileIdle(thread, NOW), false);
     });
 });
+
+it('creates channels by source position even when read out of order', () => {
+    const source = discordGuild({
+        channels: [
+            channel('a', { position: 3 }),
+            channel('c', { position: 1 }),
+            channel('b', { position: 2 }),
+        ],
+    });
+    const creates = opsOf(diff(input({ source })), 'create');
+    assert.deepEqual(
+        creates.flatMap((op) =>
+            op.op === 'create' && op.kind === 'channel' ? [op.sourceId] : []
+        ),
+        ['c', 'b', 'a']
+    );
+});

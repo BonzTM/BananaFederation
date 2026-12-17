@@ -471,6 +471,125 @@ function startThreadResets(
     };
 }
 
+interface SyncState {
+    scheduler: SyncScheduler | null;
+    listener: ((...args: unknown[]) => void) | null;
+    stopRelay: (() => Promise<void>) | null;
+    status: StatusBoard | null;
+    stopListening: (() => void) | null;
+    stopResets: (() => Promise<void>) | null;
+    stopFluxerSettings: (() => void) | null;
+}
+
+function createCycleScheduler(
+    context: ModuleContext,
+    cycleDeps: CycleDeps,
+    store: PostgresGuildSyncStore,
+    deps: GuildSyncDeps,
+    holder: string,
+    observe: CycleObserver,
+    threads: ReturnType<typeof startThreadRelay>
+) {
+    const backoff = new CycleBackoff();
+    const guard = {
+        backoff,
+        now: cycleDeps.now,
+        logger: context.logger,
+    };
+    // Declared first: a cycle that leaves work asks for the next one.
+    // Only an OwnershipLostError reaches the boundary and trips
+    // read-only; other errors back off (cycleGuard.ts).
+    const active: SyncScheduler = new SyncScheduler(async () => {
+        const result = await context.boundary.run(
+            MODULE_NAME,
+            'cycle',
+            async () => {
+                const run = await guardCycle('run', guard, () =>
+                    runAll(store, deps, cycleDeps, holder, backoff, observe)
+                );
+                // A cycle may have created threads that held messages.
+                await threads.relay.flush();
+                return run.ok && run.value;
+            }
+        );
+        if (result.ok && result.value) active.notify();
+    }, DEFAULT_SCHEDULE);
+    return active;
+}
+
+function attachSyncListeners(
+    state: SyncState,
+    deps: GuildSyncDeps,
+    context: ModuleContext,
+    cycleDeps: CycleDeps,
+    holder: string,
+    board: StatusBoard,
+    active: SyncScheduler,
+    store: PostgresGuildSyncStore
+) {
+    state.stopResets = startThreadResets(
+        deps,
+        context,
+        cycleDeps,
+        holder,
+        (id) => {
+            board.request(id);
+            active.notify();
+        }
+    );
+    state.listener = context.boundary.handler(MODULE_NAME, 'event', () =>
+        active.notify()
+    );
+    for (const event of SOURCE_EVENTS)
+        deps.discordClient.on(event, state.listener);
+    state.stopFluxerSettings = watchFluxerThreadSettings(
+        deps,
+        context,
+        store,
+        () => active.notify()
+    );
+}
+
+function startGuildSync(
+    state: SyncState,
+    deps: GuildSyncDeps,
+    context: ModuleContext,
+    store: PostgresGuildSyncStore,
+    failures: FailureLedger
+) {
+    const cycleDeps = buildCycleDeps(deps, context, store, failures);
+    const holder = `${hostname()}:${process.pid}`;
+    const threads = startThreadRelay(deps, context, store);
+    state.stopRelay = threads.stop;
+    const board = createStatusBoard(deps, context, store);
+    state.status = board;
+    state.stopListening =
+        deps.statusSignal?.listen((id) => board.request(id)) ?? null;
+    const observe = (id: string, outcome: CycleOutcome | null) =>
+        board.recordCycle(id, outcome);
+    const active = createCycleScheduler(
+        context,
+        cycleDeps,
+        store,
+        deps,
+        holder,
+        observe,
+        threads
+    );
+    attachSyncListeners(
+        state,
+        deps,
+        context,
+        cycleDeps,
+        holder,
+        board,
+        active,
+        store
+    );
+    state.scheduler = active;
+    active.start();
+}
+
 /**
  * The guild-sync add-on. Every cycle saves a plan and logs its summary. A
  * plan is applied only when the environment allows apply and an admin set
@@ -478,14 +597,15 @@ function startThreadResets(
  * synced threads are relayed both ways, and so are thread settings.
  */
 export function createGuildSyncModule(deps: GuildSyncDeps): FeatureModule {
-    let scheduler: SyncScheduler | null = null;
-    let listener: ((...args: unknown[]) => void) | null = null;
-    let stopRelay: (() => Promise<void>) | null = null;
-    let status: StatusBoard | null = null;
-    let stopListening: (() => void) | null = null;
-    let stopResets: (() => Promise<void>) | null = null;
-    let stopFluxerSettings: (() => void) | null = null;
-
+    const state: SyncState = {
+        scheduler: null,
+        listener: null,
+        stopRelay: null,
+        status: null,
+        stopListening: null,
+        stopResets: null,
+        stopFluxerSettings: null,
+    };
     return {
         name: MODULE_NAME,
         async start(context: ModuleContext) {
@@ -495,95 +615,32 @@ export function createGuildSyncModule(deps: GuildSyncDeps): FeatureModule {
                 (message) => context.logger.warn(`[guild-sync] ${message}`)
             );
             await failures.load();
-            const cycleDeps = buildCycleDeps(deps, context, store, failures);
-            const holder = `${hostname()}:${process.pid}`;
-            const threads = startThreadRelay(deps, context, store);
-            stopRelay = threads.stop;
-            const board = createStatusBoard(deps, context, store);
-            status = board;
-            stopListening =
-                deps.statusSignal?.listen((id) => board.request(id)) ?? null;
-            const observe = (id: string, outcome: CycleOutcome | null) =>
-                board.recordCycle(id, outcome);
-            const backoff = new CycleBackoff();
-            const guard = {
-                backoff,
-                now: cycleDeps.now,
-                logger: context.logger,
-            };
-            // Declared first: a cycle that leaves work asks for the next one.
-            // Only an OwnershipLostError reaches the boundary and trips
-            // read-only; other errors back off (cycleGuard.ts).
-            const active: SyncScheduler = new SyncScheduler(async () => {
-                const result = await context.boundary.run(
-                    MODULE_NAME,
-                    'cycle',
-                    async () => {
-                        const run = await guardCycle('run', guard, () =>
-                            runAll(
-                                store,
-                                deps,
-                                cycleDeps,
-                                holder,
-                                backoff,
-                                observe
-                            )
-                        );
-                        // A cycle may have created threads that held messages.
-                        await threads.relay.flush();
-                        return run.ok && run.value;
-                    }
-                );
-                if (result.ok && result.value) active.notify();
-            }, DEFAULT_SCHEDULE);
-            stopResets = startThreadResets(
-                deps,
-                context,
-                cycleDeps,
-                holder,
-                (id) => {
-                    board.request(id);
-                    active.notify();
-                }
-            );
-            listener = context.boundary.handler(MODULE_NAME, 'event', () =>
-                active.notify()
-            );
-            for (const event of SOURCE_EVENTS)
-                deps.discordClient.on(event, listener);
-            stopFluxerSettings = watchFluxerThreadSettings(
-                deps,
-                context,
-                store,
-                () => active.notify()
-            );
-            scheduler = active;
-            active.start();
+            startGuildSync(state, deps, context, store, failures);
         },
         async stop() {
-            if (listener) {
+            if (state.listener) {
                 for (const event of SOURCE_EVENTS)
-                    deps.discordClient.off(event, listener);
+                    deps.discordClient.off(event, state.listener);
             }
-            listener = null;
-            stopFluxerSettings?.();
-            stopFluxerSettings = null;
-            stopListening?.();
-            stopListening = null;
-            const relayStopped = stopRelay?.();
-            stopRelay = null;
-            const resetsStopped = stopResets?.();
-            stopResets = null;
+            state.listener = null;
+            state.stopFluxerSettings?.();
+            state.stopFluxerSettings = null;
+            state.stopListening?.();
+            state.stopListening = null;
+            const relayStopped = state.stopRelay?.();
+            state.stopRelay = null;
+            const resetsStopped = state.stopResets?.();
+            state.stopResets = null;
             // All wait together, within the host's stop deadline. The
             // status board clears its timers at once.
             await Promise.all([
                 relayStopped,
                 resetsStopped,
-                scheduler?.stop(),
-                status?.stop(),
+                state.scheduler?.stop(),
+                state.status?.stop(),
             ]);
-            scheduler = null;
-            status = null;
+            state.scheduler = null;
+            state.status = null;
         },
     };
 }

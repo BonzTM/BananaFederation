@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { setImmediate } from 'node:timers/promises';
 import { describe, it } from 'node:test';
 import { PermissionFlags } from '@fluxerjs/util';
 import { PermissionFlagsBits } from 'discord.js';
@@ -241,7 +242,28 @@ describe('when a plan is not applied', () => {
             s.state.processMode = 'read-only';
             return 'f-role-x';
         };
-        const { applied } = await s.cycle();
+        let release!: () => void;
+        const pending = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const events: string[] = [];
+        s.store.setPlanStatus = async (_id, status, reason) => {
+            events.push(status + ' ' + reason);
+            await pending;
+            events.push('saved');
+        };
+        const running = s.cycle().then((result) => {
+            events.push('returned');
+            return result;
+        });
+        await setImmediate();
+        const beforeRelease = [...events];
+        release();
+        const { applied } = await running;
+        assert.deepEqual(beforeRelease, [
+            'aborted apply: 0 failed, writes were switched off',
+        ]);
+        assert.deepEqual(events, [...beforeRelease, 'saved', 'returned']);
         assert.deepEqual(calls, ['create role']);
         assert.equal(applied?.stopped, 'writes were switched off');
     });
