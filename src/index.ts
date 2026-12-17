@@ -1,3 +1,5 @@
+import { StorageError } from './utils/storage';
+import { checkArchiveStorage } from './archive/paths';
 import { CachedChannelLinkRepository } from './db/cachedrepos/CachedChannelLinkRepository';
 import { CachedGuildLinkRepository } from './db/cachedrepos/CachedGuildLinkRepository';
 import { CachedMessageLinkRepository } from './db/cachedrepos/CachedMessageLinkRepository';
@@ -49,6 +51,9 @@ process.on('unhandledRejection', (reason) => {
 const main = async () => {
     // fail startup on bad add-on settings, before anything runs.
     const bootstrap = configureAddons();
+
+    if (bootstrap.config.archive && bootstrap.config.archiveDir)
+        await checkArchiveStorage(bootstrap.config.archiveDir);
 
     await initDatabase();
     // add-on tables, only when add-ons are on.
@@ -283,6 +288,7 @@ const main = async () => {
 };
 
 main().catch((err) => {
-    logger.error('Fatal error during startup:', err);
+    if (err instanceof StorageError) console.error(err.message);
+    else logger.error('Fatal error during startup:', err);
     process.exit(1);
 });

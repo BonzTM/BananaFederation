@@ -8,16 +8,35 @@ function oldName(text) {
 }
 
 function checkFile(path) {
-    assert.ok(!oldName(path), 'Unexpected product name in path');
+    const migration =
+        /^(deploy\/migrate-from-bifr[o]st\.sql|docs\/migrating-from-bifr[o]st\.md)$/.test(
+            path
+        );
+    assert.ok(migration || !oldName(path), 'Unexpected product name in path');
     const file = lstatSync(path);
     if (file.isDirectory()) return;
     assert.ok(file.isFile() && file.size <= 8388608, path);
-    if (path === 'PROVENANCE.md') return;
+    if (migration || path === 'PROVENANCE.md') return;
     let value = readFileSync(path, 'utf8');
-    if (path === 'test/identity/roleSync.test.ts') {
-        // The regression test verifies a historical ban stays in place.
+    // Allow attribution and links to the migration guide.
+    if (path === 'README.md' || path === 'docs/installation.md') {
         value = value.replace(
-            /'Banned on Discord \(Bifr[oö]st linked account\)'/u,
+            /Bifr[ö]st|migrating-from-bifr[o]st\.md|KartoffelChipss\/bifr[o]st/gu,
+            ''
+        );
+    }
+    if (path === 'test/integration/name-sync.test.ts') {
+        value = value.replace(/\bbifr[o]st(?:_bridge)?\b/g, '');
+    }
+    if (
+        [
+            'src/identity/moderation.ts',
+            'dist/identity/moderation.js',
+            'test/identity/roleSync.test.ts',
+        ].includes(path)
+    ) {
+        value = value.replace(
+            /Banned on Discord \(Bifr[ö]st linked account\)/u,
             ''
         );
     }

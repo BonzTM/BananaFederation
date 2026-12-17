@@ -1,31 +1,84 @@
-# Isolated installation
+# Fresh installation
 
-**Warning.** These are development candidates. Keep the installation separate from existing bots, queues, webhooks, event streams, PostgreSQL databases and volumes. Never share a Discord or Fluxer application registration with a running bridge. Registration tokens permit real writes. A second writer can duplicate deliveries.
+Use Docker with Compose, a Discord server and a Fluxer community you administer. Use fresh storage for this procedure. For an existing bridge, follow the [cutover runbook](migrating-from-bifrost.md).
 
-For tests without platform access, follow [Build an isolated candidate](../README.md#build-an-isolated-candidate). Those checks create their own disposable fixtures. They do not need a local `.env`.
+## Configure the bots
 
-## Choose a Compose file
+**Warning.** Tokens allow live writes. Never share applications with another running bridge. Keep credentials outside version control.
 
-| File | Use |
-| --- | --- |
-| [docker-compose.yml](../docker-compose.yml) | Existing, dedicated empty PostgreSQL database. Configure the database host, port, name and restricted login in the private environment. Only the bridge runs. |
-| [docker-compose-aio.yml](../docker-compose-aio.yml) | New PostgreSQL 16 service and local bridge. The database has an internal network and no published port. [Initialization](../deploy/init-postgres.sql) grants the bridge login access to its own schema. |
-| [docker-compose-dev.yml](../docker-compose-dev.yml) | Development build with a separate project name and SQLite file. Add-ons are disabled. Starting this build with real bot tokens still activates the base relay. |
+1. Create a bot application in the Discord developer portal.
+2. Enable Message Content for the Discord bot.
+3. Enable Server Members before turning on identity sync.
+4. Create a bot application on the intended Fluxer instance.
+5. Build the local image from the repository root with `docker build -t bananafederation:local .`.
+6. Create a private environment file with `install -m 600 .env.example .env`.
+7. Set `BF_DISCORD_TOKEN` and `BF_FLUXER_TOKEN` to the respective bot tokens.
+8. Set `BF_DISCORD_APP_ID` and `BF_FLUXER_APP_ID` to the application IDs for the invite links.
+9. For self-hosted Fluxer, set `BF_FLUXER_BASE_URL` to the browser origin, such as `https://chat.example.org`.
 
-The standard and all-in-one configurations use `BF_IMAGE` or a previously built local `bananafederation:local` image. They never pull an application image automatically. The intended release registry is `ghcr.io/bonztm/bananafederation`. No registry artifact is required to run these checks.
+The [Discord client](../src/discord.ts) requests Guilds, Guild Messages and Message Content. [Add-ons](../src/addons/intents.ts) request additional intents. The [Fluxer client](../src/fluxer.ts) sets intents to zero. The [example](../.env.example) lists URL overrides and optional owner IDs. The two token settings also accept a `_FILE` suffix with a readable, read-only container path.
 
-## Prepare a private test installation
+## Choose one PostgreSQL setup
 
-1. Build and verify the candidate from [the repository root](../README.md#verification). Record the exact commit, lockfile and local image ID. Keep logs private.
-2. Create a private `.env` from [the example](../.env.example). Set permissions to 0600. Use dedicated test credentials. Prefer supported `_FILE` settings with read-only mounts. A host filename alone is inaccessible inside a container.
-3. Set `BF_IMAGE` to the verified local image ID in the invoking shell. Avoid putting administrative passwords in `.env`. Compose passes that file to the application.
-4. For the all-in-one configuration, generate two different random passwords in separate files outside the checkout. Keep each on a single line. Set `BF_ADMIN_PASSWORD_PATH` and `BF_BRIDGE_PASSWORD_PATH` in the invoking shell to their absolute paths. The administrator file is mounted only in PostgreSQL. Leave `BF_DB_PASS` empty. Compose sets `BF_DB_PASS_FILE` on the bridge.
-5. Restrict the secret directory to its owner. Confirm the PostgreSQL process can read both mounted secrets and the initialization SQL. Confirm UID 1000 can read the bridge secret. File-backed Compose secrets use host file permissions. The bootstrap script runs only on the first initialization of an empty volume. Changing a file does not rotate an existing database password.
-6. Leave archive and enhanced database access disabled. When approved separately, give the archive an explicit persistent mount at `BF_ARCHIVE_DIR`. The default configuration persists only `/config` and the all-in-one database.
-7. Validate the selected file with `docker compose -f docker-compose-aio.yml config -q` or its equivalent. Avoid printing rendered configuration. The base files expose no host ports. Use a reviewed local override for a loopback-only dashboard or monitoring port.
-8. Start only the approved isolated test installation with the selected Compose file. Verify private [health and diagnostics](operations.md#diagnostics) before linking any channel. Follow [the private channel check](../README.md#local-development).
-9. Stop on any unexpected visibility, delivery, schema or permission change. Preserve the volumes. Use [the rollback procedure](operations.md#coordinated-backup-and-restore). Never delete a volume to fix a failed migration.
+Both Compose options use PostgreSQL and a local image. Set `BF_IMAGE` to override the local tag. SQLite is limited to base-only development. [Add-ons require PostgreSQL](../src/addons/db/migrator.ts).
 
-## Release boundary
+### New database with Compose
 
-Check-only CI builds and tests a local image. It cannot publish packages. A future release needs a distinct approval, a verified revision, license and artwork review, matching source, an immutable version and digest, and tested rollback. Compare the selected source, image labels and registry destination before granting any publication rights. Never repoint a stable tag at an unreviewed candidate.
+**Warning.** The [bootstrap](../deploy/init-postgres.sql) runs only on an empty database volume. Changing a password file later does not rotate the login.
+
+1. Generate two different random single-line passwords in separate private files outside the checkout.
+2. Export `BF_ADMIN_PASSWORD_PATH` in the shell with the absolute path to the administrator file.
+3. Export `BF_BRIDGE_PASSWORD_PATH` with the absolute path to the bridge file.
+4. Allow the PostgreSQL container user to read both files and the initialization SQL.
+5. Allow UID 1000 to read only the bridge password file.
+6. Leave `BF_DB_PASS` empty in `.env`.
+7. Set `export COMPOSE_FILE=docker-compose-aio.yml` in this shell.
+
+[All-in-one Compose](../docker-compose-aio.yml) sets the database host, port, database name, user and password file. The administrator file is mounted only in PostgreSQL.
+
+### Existing PostgreSQL server
+
+1. Create an empty dedicated database.
+2. Grant a dedicated login CONNECT on the database and USAGE and CREATE on its public schema.
+3. Set `BF_DB_DIALECT=postgres`, `BF_DB_HOST`, `BF_DB_PORT`, `BF_DB_NAME` and `BF_DB_USER` in `.env`.
+4. Set `BF_DB_PASS` or mount a secret at `BF_DB_PASS_FILE`.
+5. Set `export COMPOSE_FILE=docker-compose.yml`.
+
+Use a host reachable from inside the bridge container. The [bridge-only service](../docker-compose.yml) persists `/config` and publishes no ports.
+
+## Start and link
+
+1. Validate with `docker compose config -q`.
+2. Start with `docker compose up -d`.
+3. Inspect `docker compose logs bananafederation` for `Database migrations up to date.` and both bot invite links.
+4. Install each bot in its intended server using the logged link.
+5. Check View Channel, Send Messages, Embed Links, Attach Files, Read Message History and Manage Webhooks on both test channels.
+6. Check [readiness](operations.md#diagnostics).
+
+**Warning.** Linking activates live relay even with add-ons disabled. Use private channels with matching audiences. The operator needs Manage Server and Manage Webhooks.
+
+7. In Discord, send `!b link <fluxer-guild-id>` with the numeric community ID.
+8. Check the proposed community.
+9. Send `!b link confirm` in the same channel.
+10. In the intended Discord channel, send `!b link <fluxer-channel-id>`.
+11. Verify the proposed channel.
+12. Send `!b link confirm`.
+13. Check the destination with `!b list`.
+14. Test sends, edits and deletes in both directions.
+
+## Optional add-ons and Fluxer database access
+
+The base relay needs no Fluxer database credentials. Set `BF_ADDONS_ENABLED=true` and the desired feature flags in `.env`. For archive, mount a private writable volume at the absolute `BF_ARCHIVE_DIR` before enabling it. UID 1000 must own or have write access to both storage directories.
+
+**Warning.** Name maintenance can modify Fluxer data. Apply mode can also change community structure. Review the [write boundaries](operations.md#write-boundaries) first. Never supply the Fluxer owner login to the bridge.
+
+1. Create a dedicated unprivileged `bananafederation_bridge` login on self-hosted Fluxer.
+2. As Fluxer owner, follow [enhanced Fluxer access](operations.md#enhanced-fluxer-access) for each linked guild.
+3. Set `BF_FLUXER_DB_HOST`, `BF_FLUXER_DB_PORT`, `BF_FLUXER_DB_NAME`, `BF_FLUXER_DB_USER` and `BF_FLUXER_DB_PASS` or `BF_FLUXER_DB_PASS_FILE`.
+4. Enable `BF_ADDON_GUILD_SYNC=true` and `BF_ADDON_NAME_SYNC=true` with add-ons enabled.
+5. Recreate the bridge with `docker compose up -d bananafederation`.
+6. Check the applied add-on migrations and startup logs.
+7. Review the dry-run plan for the Discord-led link before allowing changes.
+8. Set `BF_ADDONS_ALLOW_APPLY=true` only for approved changes.
+9. Recreate the bridge to load the setting.
+10. As Discord server owner, send `!b sync mode apply` for the approved link.

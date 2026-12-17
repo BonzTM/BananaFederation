@@ -42,10 +42,12 @@ async function freshDatabase(name: string): Promise<Sequelize> {
 }
 
 /** deploy/fluxer-bridge.sql without its psql-only directives. */
-function bridgeFunctions(): string {
+function bridgeFunctions(role = 'bananafederation_bridge'): string {
     const sql = readFileSync('deploy/fluxer-bridge.sql', 'utf8');
     return sql
         .slice(sql.indexOf('BEGIN;'))
+        .replace(/:'bridge_role'/g, `'${role}'`)
+        .replace(/:"bridge_role"/g, `"${role}"`)
         .replace(":'guild_id'", "'100'")
         .replace(":'bot_id'", "'1565044763378319360'");
 }
@@ -115,6 +117,47 @@ describe('name sync on Postgres', { skip: !url }, () => {
         await fluxer.query(bridgeFunctions());
     });
 
+    it('leaves a fresh database alone and upgrades the old schema once', async () => {
+        const migrate = readFileSync(
+            'deploy/migrate-from-bifrost.sql',
+            'utf8'
+        ).replace(/^\\set ON_ERROR_STOP on$/m, '');
+        const transaction = await fluxer.transaction();
+        const run = (sql: string) => fluxer.query(sql, { transaction });
+        try {
+            await run('ALTER SCHEMA bananafederation RENAME TO saved_install');
+            await run(migrate);
+            const [fresh] = await run(
+                "SELECT to_regnamespace('bananafederation') AS schema_name"
+            );
+            assert.deepEqual(fresh, [{ schema_name: null }]);
+            await run(`CREATE ROLE bifrost_bridge NOLOGIN;
+                CREATE SCHEMA bifrost;
+                CREATE FUNCTION bifrost.set_webhook_names(text[],text) RETURNS int LANGUAGE sql AS 'SELECT 0'`);
+            await run(migrate);
+            await run(migrate);
+            const [renamed] =
+                await run(`SELECT to_regnamespace('bifrost') AS old,
+                to_regprocedure('bananafederation.set_webhook_names(text[],text)') IS NOT NULL AS moved`);
+            assert.deepEqual(renamed, [{ old: null, moved: true }]);
+            await run(
+                bridgeFunctions('bifrost_bridge')
+                    .replace('BEGIN;', '')
+                    .replace('COMMIT;', '')
+            );
+            await run('SET LOCAL ROLE bifrost_bridge');
+            const [result] =
+                await run(`SELECT bananafederation.guild_allowed('100','1565044763378319360') AS allowed,
+                bananafederation.set_webhook_names('{}','test','{}') AS changed,
+                to_regprocedure('bananafederation.set_webhook_names(text[],text)') AS obsolete`);
+            assert.deepEqual(result, [
+                { allowed: true, changed: 0, obsolete: null },
+            ]);
+        } finally {
+            await transaction.rollback();
+        }
+    });
+
     it('refuses a bridge that owns the scope table even after revocation', async () => {
         const install = bridgeFunctions()
             .replace('BEGIN;', '')
@@ -129,7 +172,7 @@ describe('name sync on Postgres', { skip: !url }, () => {
                 );
                 throw new Error('Installer accepted table ownership');
             }),
-            /must not own/
+            /Bridge role bananafederation_bridge must not own/
         );
     });
 

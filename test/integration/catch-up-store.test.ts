@@ -1,5 +1,8 @@
 import { openReviewDatabase } from '../../src/db/review';
-import { reviewPage } from '../../src/relay-extras/queueReview';
+import {
+    migrationPreflight,
+    reviewPage,
+} from '../../src/relay-extras/queueReview';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
@@ -65,6 +68,12 @@ describe('SqlCatchUpStore on Postgres', { skip: !url }, () => {
     });
 
     after(() => db.close());
+
+    it('reports the migrated add-on ledger and a unique queue', async () => {
+        const result = await migrationPreflight(db);
+        assert.equal(result.blocked, false);
+        assert.match(result.report, /addon_migrations.*00020-history-outcomes/);
+    });
 
     relayCases(() => db);
 

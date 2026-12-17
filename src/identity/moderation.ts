@@ -1,11 +1,12 @@
 /**
  * Bans and timeouts that follow a linked member from Discord to Fluxer.
  * Only linked accounts are touched, only in apply, and a ban on Fluxer is
- * lifted only when this sync made it (its reason exactly matches BAN_REASON).
+ * lifted only when this sync made it.
  */
 
 /** The Fluxer ban reason, which marks a ban this sync may lift. */
 export const BAN_REASON = 'Banned on Discord (BananaFederation linked account)';
+const LEGACY_BAN_PREFIX = 'Banned on Discord (Bifröst linked account)';
 /** Bans per guild link per rolling hour; the rest wait for a later sweep. */
 export const MAX_BANS_PER_HOUR = 10;
 /** Timeout ends closer than this count as the same. */
@@ -46,7 +47,9 @@ export function timeoutChange(
     return Math.abs(written - fluxer) < SAME_TIME_MS ? { until: null } : null;
 }
 
-/** Recognize only the exact reason written by this installation type. */
+/** Earlier releases matched the marker even with a suffix. */
 export function ourBan(reason: string | null): boolean {
-    return reason === BAN_REASON;
+    return (
+        reason === BAN_REASON || reason?.startsWith(LEGACY_BAN_PREFIX) === true
+    );
 }

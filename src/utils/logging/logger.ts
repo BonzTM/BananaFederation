@@ -1,3 +1,4 @@
+import { checkConfigStorage } from '../storage';
 import { createLogger, format, transports } from 'winston';
 import path from 'path';
 import { LoggerColors as Colors, getLevelColor } from './LoggerColors';
@@ -64,6 +65,16 @@ const consoleLogFormat = format.combine(
     ),
     format.colorize({ all: true })
 );
+
+// File transports open during import, before the main startup handler.
+try {
+    checkConfigStorage(CONFIG_PATH);
+} catch (error) {
+    console.error(
+        error instanceof Error ? error.message : 'Config storage check failed'
+    );
+    process.exit(1);
+}
 
 const logger = createLogger({
     level: isProduction ? 'info' : 'debug',

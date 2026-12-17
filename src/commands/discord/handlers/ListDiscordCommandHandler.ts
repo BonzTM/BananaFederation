@@ -1,3 +1,4 @@
+import { fluxerWebBase } from '../../../utils/generateBotInvite';
 import { Client, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import { LinkService } from '../../../services/LinkService';
 import DiscordCommandHandler, {
@@ -34,7 +35,7 @@ export default class ListDiscordCommandHandler extends DiscordCommandHandler {
                 const fluxerName =
                     (fluxerChannel as { name?: string } | null)?.name ??
                     link.fluxerChannelId;
-                const fluxerUrl = `https://fluxer.app/channels/${fluxerGuildId}/${link.fluxerChannelId}`;
+                const fluxerUrl = `${fluxerWebBase}/channels/${fluxerGuildId}/${link.fluxerChannelId}`;
                 const suffix = showLinkId ? ` | \`${link.linkId}\`` : '';
                 // Discord on left, Fluxer on right (viewing from Discord)
                 return `<#${link.discordChannelId}> ←→ [#${fluxerName}](${fluxerUrl})${suffix}\n  └ \`${link.discordChannelId}\` · \`${link.fluxerChannelId}\``;

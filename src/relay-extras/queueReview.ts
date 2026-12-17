@@ -1,4 +1,4 @@
-import { TABLES } from '../addons/db/schema';
+import { MIGRATIONS_TABLE, TABLES } from '../addons/db/schema';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { MAX_ATTEMPTS, validMessageId } from '../services/relayAttempt';
 
@@ -31,6 +31,41 @@ export async function queuePreflight(db: Sequelize) {
     )
         throw new Error('Invalid queue counts');
     return { entries, duplicates };
+}
+
+async function ledgerPosition(
+    db: Sequelize,
+    table: 'SequelizeMeta' | typeof MIGRATIONS_TABLE
+) {
+    if (!(await db.getQueryInterface().tableExists(table))) return 'missing';
+    const [row] = await db.query<{ name: unknown }>(
+        `SELECT MAX(name) AS name FROM "${table}"`,
+        { type: QueryTypes.SELECT }
+    );
+    if (row.name === null) return 'empty';
+    if (
+        typeof row.name !== 'string' ||
+        !/^\d{5}-[a-z0-9-]+(?:\.js)?$/.test(row.name)
+    )
+        throw new Error('Invalid migration name');
+    return row.name;
+}
+
+export async function migrationPreflight(db: Sequelize) {
+    const relay = await ledgerPosition(db, 'SequelizeMeta');
+    const addons = await ledgerPosition(db, MIGRATIONS_TABLE);
+    const { entries, duplicates } = await queuePreflight(db);
+    const lines = [
+        `Relay (SequelizeMeta): ${relay}`,
+        `Add-ons (addon_migrations): ${addons}`,
+        `Queued messages: ${entries}. Duplicate direction/sourceMessageId groups: ${duplicates}.`,
+    ];
+    if (duplicates)
+        lines.push(
+            'Blocked: duplicate groups prevent the relay 00003 unique index.'
+        );
+    else lines.push('No conflicts with the relay 00003 unique index.');
+    return { report: lines.join('\n'), blocked: duplicates > 0 };
 }
 
 function messageId(value: unknown) {

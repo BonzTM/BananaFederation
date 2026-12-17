@@ -1,5 +1,6 @@
 -- Install as a trusted Fluxer owner. Provision a dedicated, unprivileged
--- bananafederation_bridge login separately. Never pass passwords through this script.
+-- login separately. Set -v bridge_role=LOGIN to override bananafederation_bridge.
+-- Never pass passwords through this script.
 \set ON_ERROR_STOP on
 \if :{?guild_id}
 \else
@@ -9,41 +10,49 @@
 \else
     DO $$ BEGIN RAISE EXCEPTION 'Missing bot_id. Supply -v guild_id=... -v bot_id=...'; END $$;
 \endif
+\if :{?bridge_role}
+\else
+    \set bridge_role bananafederation_bridge
+\endif
 BEGIN;
+SELECT pg_catalog.set_config('bananafederation.bridge_role', :'bridge_role', true);
 CREATE SCHEMA IF NOT EXISTS bananafederation;
 REVOKE ALL ON SCHEMA bananafederation FROM PUBLIC;
-GRANT USAGE ON SCHEMA bananafederation TO bananafederation_bridge;
+GRANT USAGE ON SCHEMA bananafederation TO :"bridge_role";
 
 -- The owner registers each guild once. An empty table denies all writes.
 CREATE TABLE IF NOT EXISTS bananafederation.allowed_guilds (
     guild_id text PRIMARY KEY CHECK (guild_id ~ '^[0-9]{1,20}$'),
     bot_id text NOT NULL CHECK (bot_id ~ '^[0-9]{1,20}$')
 );
-REVOKE ALL ON bananafederation.allowed_guilds FROM PUBLIC, bananafederation_bridge;
+REVOKE ALL ON bananafederation.allowed_guilds FROM PUBLIC, :"bridge_role";
 
 -- Refuse an installation that would let the caller bypass the functions.
 DO $$
+DECLARE
+    bridge_name text := current_setting('bananafederation.bridge_role');
+    bridge_oid oid := quote_ident(bridge_name)::regrole;
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles
-               WHERE rolname = 'bananafederation_bridge'
+               WHERE oid = bridge_oid
                  AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)) THEN
-        RAISE EXCEPTION 'bananafederation_bridge has privileged role attributes';
+        RAISE EXCEPTION 'Bridge role % has privileged role attributes', bridge_name;
     ELSIF EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members
-                  WHERE member = 'bananafederation_bridge'::regrole) THEN
-        RAISE EXCEPTION 'bananafederation_bridge must not be a member of another role';
+                  WHERE member = bridge_oid) THEN
+        RAISE EXCEPTION 'Bridge role % must not be a member of another role', bridge_name;
     ELSIF EXISTS (SELECT 1 FROM pg_catalog.pg_class
-                  WHERE relowner = 'bananafederation_bridge'::regrole
+                  WHERE relowner = bridge_oid
                     AND oid IN ('bananafederation.allowed_guilds'::regclass,
                                 'public.fluxer_kv'::regclass)) THEN
-        RAISE EXCEPTION 'bananafederation_bridge must not own allowed_guilds or fluxer_kv';
-    ELSIF has_table_privilege('bananafederation_bridge', 'public.fluxer_kv', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-        OR has_any_column_privilege('bananafederation_bridge', 'public.fluxer_kv', 'SELECT,INSERT,UPDATE,REFERENCES') THEN
-        RAISE EXCEPTION 'bananafederation_bridge has direct access to public.fluxer_kv';
-    ELSIF has_table_privilege('bananafederation_bridge', 'bananafederation.allowed_guilds', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-        OR has_any_column_privilege('bananafederation_bridge', 'bananafederation.allowed_guilds', 'SELECT,INSERT,UPDATE,REFERENCES') THEN
-        RAISE EXCEPTION 'bananafederation_bridge has direct access to allowed_guilds';
-    ELSIF has_schema_privilege('bananafederation_bridge', 'bananafederation', 'CREATE') THEN
-        RAISE EXCEPTION 'bananafederation_bridge can create objects in bananafederation';
+        RAISE EXCEPTION 'Bridge role % must not own allowed_guilds or fluxer_kv', bridge_name;
+    ELSIF has_table_privilege(bridge_oid, 'public.fluxer_kv', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(bridge_oid, 'public.fluxer_kv', 'SELECT,INSERT,UPDATE,REFERENCES') THEN
+        RAISE EXCEPTION 'Bridge role % has direct access to public.fluxer_kv', bridge_name;
+    ELSIF has_table_privilege(bridge_oid, 'bananafederation.allowed_guilds', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(bridge_oid, 'bananafederation.allowed_guilds', 'SELECT,INSERT,UPDATE,REFERENCES') THEN
+        RAISE EXCEPTION 'Bridge role % has direct access to allowed_guilds', bridge_name;
+    ELSIF has_schema_privilege(bridge_oid, 'bananafederation', 'CREATE') THEN
+        RAISE EXCEPTION 'Bridge role % can create objects in bananafederation', bridge_name;
     END IF;
 END;
 $$;
@@ -72,7 +81,7 @@ AS $$
 $$;
 
 REVOKE ALL ON FUNCTION bananafederation.guild_allowed(text, text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION bananafederation.guild_allowed(text, text) TO bananafederation_bridge;
+GRANT EXECUTE ON FUNCTION bananafederation.guild_allowed(text, text) TO :"bridge_role";
 
 -- Sets webhook_name on up to 500 messages, given by their fluxer_kv row
 -- keys. Only rows that are webhook messages with no user author change.
@@ -116,7 +125,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION bananafederation.set_webhook_names(text[], text, text[]) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION bananafederation.set_webhook_names(text[], text, text[]) TO bananafederation_bridge;
+GRANT EXECUTE ON FUNCTION bananafederation.set_webhook_names(text[], text, text[]) TO :"bridge_role";
 
 -- Gives threads a webhook owns to p_owner (the bot's user ID). Guild-sync
 -- creates forum posts through a webhook, and Fluxer then shows the OP tag
@@ -162,7 +171,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION bananafederation.give_webhook_threads(text, text, text[], text[]) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION bananafederation.give_webhook_threads(text, text, text[], text[]) TO bananafederation_bridge;
+GRANT EXECUTE ON FUNCTION bananafederation.give_webhook_threads(text, text, text[], text[]) TO :"bridge_role";
 
 -- Sets channel_state.created_bucket to at most the given bucket, for up to
 -- 1000 channels. Fluxer's search rebuild never lists messages below a
@@ -206,6 +215,6 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION bananafederation.lower_created_buckets(jsonb) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION bananafederation.lower_created_buckets(jsonb) TO bananafederation_bridge;
+GRANT EXECUTE ON FUNCTION bananafederation.lower_created_buckets(jsonb) TO :"bridge_role";
 
 COMMIT;

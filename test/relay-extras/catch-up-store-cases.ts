@@ -1,4 +1,8 @@
-import { queuePreflight, reviewPage } from '../../src/relay-extras/queueReview';
+import {
+    migrationPreflight,
+    queuePreflight,
+    reviewPage,
+} from '../../src/relay-extras/queueReview';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { it } from 'node:test';
@@ -130,10 +134,24 @@ async function legacyEntry(db: Sequelize, id: string) {
 }
 
 async function rehearseUpgrade(db: Sequelize) {
+    await db.query(
+        'CREATE TABLE "SequelizeMeta" (name varchar(255) PRIMARY KEY)'
+    );
+    await db.query(
+        `INSERT INTO "SequelizeMeta" VALUES ('00002-add-channel-link-indexes.js')`
+    );
+    const clean = await migrationPreflight(db);
+    assert.equal(clean.blocked, false);
+    assert.match(clean.report, /00002-add-channel-link-indexes.js/);
+    assert.match(clean.report, /Queued messages: 0/);
     const duplicate = randomUUID();
     await legacyEntry(db, randomUUID());
     await legacyEntry(db, duplicate);
     assert.deepEqual(await queuePreflight(db), { entries: 2, duplicates: 1 });
+    const blocked = await migrationPreflight(db);
+    assert.equal(blocked.blocked, true);
+    assert.match(blocked.report, /Queued messages: 2.*groups: 1/);
+    assert.match(blocked.report, /Blocked/);
     const upgrade = () =>
         recovery({
             name: '00003-relay-recovery',

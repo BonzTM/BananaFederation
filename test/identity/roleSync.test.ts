@@ -426,10 +426,9 @@ describe('RoleSync bans and timeouts', () => {
         );
         s.members.fluxerBans.set('f1', BAN_REASON);
         s.members.fluxerBans.set('f2', 'spam on Fluxer');
-        s.members.fluxerBans.set(
-            'f3',
-            'Banned on Discord (Bifröst linked account)'
-        );
+        const legacy = 'Banned on Discord (Bifröst linked account)';
+        s.members.fluxerBans.set('f3', legacy);
+        s.members.fluxerBans.set('f5', legacy + ' old detail');
         s.members.fluxerBans.set(
             'f4',
             BAN_REASON + ' escalated by a moderator'
@@ -438,6 +437,7 @@ describe('RoleSync bans and timeouts', () => {
         await s.roles.unban(pairOf(2), LINK.discordGuildId);
         await s.roles.unban(pairOf(3), LINK.discordGuildId);
         await s.roles.unban(pairOf(4), LINK.discordGuildId);
-        assert.deepEqual([...s.members.fluxerBans.keys()], ['f2', 'f3', 'f4']);
+        await s.roles.unban(pairOf(5), LINK.discordGuildId);
+        assert.deepEqual([...s.members.fluxerBans.keys()], ['f2', 'f4']);
     });
 });

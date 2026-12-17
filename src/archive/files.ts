@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdir, rename, rm, statfs } from 'node:fs/promises';
-import { checkDirectory } from './paths';
+import { checkArchiveStorage, checkDirectory } from './paths';
 import { dirname, join } from 'node:path';
 import { Readable, Transform, type TransformCallback } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -70,13 +70,7 @@ export class DiskFileStore implements ArchiveFileStore {
 
     /** Makes the store's folders. Call once before use. */
     async init(): Promise<void> {
-        await mkdir(this.root, { recursive: true, mode: 0o700 });
-        await checkDirectory(this.root);
-        for (const name of ['tmp', 'files']) {
-            const path = join(this.root, name);
-            await mkdir(path, { recursive: true, mode: 0o700 });
-            await checkDirectory(path);
-        }
+        await checkArchiveStorage(this.root);
     }
 
     async put(
