@@ -4,7 +4,11 @@ import {
     initModuleDatabase as migrateAddonDatabase,
     type ModuleDatabaseState,
 } from '../db/moduleMigrator';
-import { ModuleHost, selectAddons, type ModuleFactories } from './host';
+import {
+    ModuleHost,
+    createEnabledModules,
+    type ModuleRegistration,
+} from './host';
 import { IsolationBoundary, type ModuleLogger } from './isolation';
 import { ModeController } from './mode';
 import { moduleDatabaseState, recordModuleDatabaseState } from './state';
@@ -37,7 +41,7 @@ export interface ModulesHandle {
 export async function startModules(
     config: ModulesConfig,
     logger: ModuleLogger,
-    factories: ModuleFactories
+    registrations: readonly ModuleRegistration[]
 ): Promise<ModulesHandle | null> {
     if (!config.enabled) {
         logger.info('[addons] Add-ons are disabled');
@@ -52,7 +56,7 @@ export async function startModules(
 
     const mode = new ModeController(config.initialMode);
     const boundary = new IsolationBoundary(mode, logger);
-    const { addons, missing } = selectAddons(config, factories);
+    const { addons, missing } = createEnabledModules(config, registrations);
     for (const key of missing) {
         logger.warn(`[addons] ${key} is enabled but not implemented yet`);
     }

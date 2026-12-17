@@ -11,29 +11,30 @@ export interface ModuleContext {
     readonly allowApply: boolean;
 }
 
-/** One add-on module: guild-sync, history, identity, archive or name sync. */
+/** One add-on module. */
 export interface FeatureModule {
     readonly name: string;
     start(context: ModuleContext): Promise<void>;
     stop(): Promise<void>;
 }
 
-export type ModuleKey =
-    | 'guildSync'
-    | 'history'
-    | 'identity'
-    | 'archive'
-    | 'nameSync';
-export type ModuleFactories = Partial<Record<ModuleKey, () => FeatureModule>>;
+export interface ModuleRegistration {
+    readonly key: string;
+    readonly enabled: (config: ModulesConfig) => boolean;
+    readonly create?: () => FeatureModule;
+}
 
-const ADDON_KEYS: readonly ModuleKey[] = [
-    'guildSync',
-    'history',
-    'identity',
-    'archive',
-    'nameSync',
-];
-const MAX_ADDONS = ADDON_KEYS.length;
+// Leave headroom above the registry so adding a module needs no core changes.
+export const MAX_MODULES = 16;
+
+function checkModuleCount(count: number): void {
+    if (count > MAX_MODULES) {
+        throw new Error(
+            `At most ${MAX_MODULES} add-ons are supported, got ${count}`
+        );
+    }
+}
+
 /**
  * One deadline for stopping every add-on together. Docker sends SIGKILL
  * 10 s after SIGTERM, so the add-ons get 8 s and the process has the rest
@@ -45,16 +46,16 @@ export const DEFAULT_STOP_TIMEOUT_MS = 8_000;
  * Picks the add-ons to run from the config. An add-on that is switched on
  * but has no implementation yet is reported in `missing`.
  */
-export function selectAddons(
+export function createEnabledModules(
     config: ModulesConfig,
-    factories: ModuleFactories
-): { addons: FeatureModule[]; missing: ModuleKey[] } {
+    registrations: readonly ModuleRegistration[]
+): { addons: FeatureModule[]; missing: string[] } {
+    checkModuleCount(registrations.length);
     const addons: FeatureModule[] = [];
-    const missing: ModuleKey[] = [];
-    for (const key of ADDON_KEYS) {
-        if (!config[key]) continue;
-        const factory = factories[key];
-        if (factory) addons.push(factory());
+    const missing: string[] = [];
+    for (const { key, enabled, create } of registrations.slice()) {
+        if (!enabled(config)) continue;
+        if (create) addons.push(create());
         else missing.push(key);
     }
     return { addons, missing };
@@ -92,12 +93,9 @@ export class ModuleHost {
         private readonly context: ModuleContext,
         private readonly stopTimeoutMs = DEFAULT_STOP_TIMEOUT_MS
     ) {
-        if (addons.length > MAX_ADDONS) {
-            throw new Error(
-                `At most ${MAX_ADDONS} add-ons are supported, got ${addons.length}`
-            );
-        }
-        const names = new Set(addons.map((addon) => addon.name));
+        checkModuleCount(addons.length);
+        this.addons = addons.slice();
+        const names = new Set(this.addons.map((addon) => addon.name));
         if (names.size !== addons.length) {
             throw new Error('Add-on names must be unique');
         }

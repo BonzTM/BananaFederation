@@ -23,7 +23,7 @@ import logger from '../core/logger/logger';
 import { createModuleBootstrap, type ModuleBootstrap } from './bootstrap';
 import { moduleDiscordCommands } from './commands';
 import { initModuleDatabase, startModules } from '../core/modules/start';
-import { moduleFactories } from './modules';
+import { moduleRegistrations } from './modules';
 
 /**
  * The add-on entry point for src/main.ts. It loads the relay's
@@ -57,7 +57,7 @@ export function configureModules(): ModuleBootstrap {
                     relayLookups: new RelayLookups(shared.up),
                 };
             },
-            moduleFactories,
+            moduleRegistrations,
             startModules,
         },
         processHooks: process,

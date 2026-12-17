@@ -3,7 +3,7 @@ import {
     DEFAULT_ARCHIVE_MIN_FREE_GB,
     type ModulesConfig,
 } from '../core/config/modules';
-import type { ModuleFactories } from '../core/modules/host';
+import type { ModuleRegistration } from '../core/modules/host';
 import { createArchiveModule } from '../modules/archive';
 import {
     createGuildSyncModule,
@@ -50,34 +50,62 @@ export type ModuleDeps = Omit<
     BridgePorts;
 
 /** Add-on implementations, each built only when it is switched on. */
-export function moduleFactories(
+export function moduleRegistrations(
     deps: ModuleDeps,
     config: ModulesConfig
-): ModuleFactories {
+): readonly ModuleRegistration[] {
     const sendNotice = discordNoticeSender(
         deps.discordClient,
         deps.isChannelLinked
     );
-    return {
-        guildSync: () => guildAddon(deps, config),
-        history: () =>
-            createHistoryModule({
-                discordClient: deps.discordClient,
-                sequelize: deps.sequelize,
-                listGuildLinks: deps.listGuildLinks,
-                links: deps.links,
-                ports: deps.historyPorts,
-                writer: new FluxerGuildWriter(deps.fluxerClientRef),
-                sendNotice,
-                excludedChannels: config.excludedChannels,
-                commandPrefix: deps.commandPrefix,
-                inlineMax: config.historyInlineMax ?? 0,
-                sendIntervalMs: config.historySendIntervalMs,
-                statusSignal: deps.statusSignal,
-            }),
-        identity: () => identityAddon(deps, config, sendNotice),
-        ...storageFactories(deps, config),
-    };
+    return [
+        {
+            key: 'guildSync',
+            enabled: (c) => c.guildSync,
+            create: () => guildAddon(deps, config),
+        },
+        {
+            key: 'history',
+            enabled: (c) => c.history,
+            create: () => historyAddon(deps, config, sendNotice),
+        },
+        {
+            key: 'identity',
+            enabled: (c) => c.identity,
+            create: () => identityAddon(deps, config, sendNotice),
+        },
+        {
+            key: 'archive',
+            enabled: (c) => !!c.archive,
+            create: archiveFactory(deps, config),
+        },
+        {
+            key: 'nameSync',
+            enabled: (c) => !!c.nameSync,
+            create: nameSyncFactory(deps, config),
+        },
+    ];
+}
+
+function historyAddon(
+    deps: ModuleDeps,
+    config: ModulesConfig,
+    sendNotice: ReturnType<typeof discordNoticeSender>
+) {
+    return createHistoryModule({
+        discordClient: deps.discordClient,
+        sequelize: deps.sequelize,
+        listGuildLinks: deps.listGuildLinks,
+        links: deps.links,
+        ports: deps.historyPorts,
+        writer: new FluxerGuildWriter(deps.fluxerClientRef),
+        sendNotice,
+        excludedChannels: config.excludedChannels,
+        commandPrefix: deps.commandPrefix,
+        inlineMax: config.historyInlineMax ?? 0,
+        sendIntervalMs: config.historySendIntervalMs,
+        statusSignal: deps.statusSignal,
+    });
 }
 
 /** Linked accounts, Discord user ID to Fluxer user ID. */
@@ -189,37 +217,32 @@ function identityAddon(
     });
 }
 
-function storageFactories(deps: ModuleDeps, config: ModulesConfig) {
-    const { archiveDir, fluxerDb } = config;
-    return {
-        ...(archiveDir
-            ? {
-                  archive: () =>
-                      createArchiveModule({
-                          discordClient: deps.discordClient,
-                          sequelize: deps.sequelize,
-                          listGuildLinks: deps.listGuildLinks,
-                          excludedChannels: config.excludedChannels,
-                          dir: archiveDir,
-                          reviewChannels: config.archiveReviewChannels,
-                          minFreeBytes:
-                              (config.archiveMinFreeGb ??
-                                  DEFAULT_ARCHIVE_MIN_FREE_GB) *
-                              1024 ** 3,
-                      }),
-              }
-            : {}),
-        ...(fluxerDb
-            ? {
-                  nameSync: () =>
-                      createNameSyncModule({
-                          discordClient: deps.discordClient,
-                          fluxerClientRef: deps.fluxerClientRef,
-                          sequelize: deps.sequelize,
-                          listGuildLinks: deps.listGuildLinks,
-                          fluxerDb,
-                      }),
-              }
-            : {}),
-    };
+function archiveFactory(deps: ModuleDeps, config: ModulesConfig) {
+    const { archiveDir } = config;
+    if (!archiveDir) return undefined;
+    return () =>
+        createArchiveModule({
+            discordClient: deps.discordClient,
+            sequelize: deps.sequelize,
+            listGuildLinks: deps.listGuildLinks,
+            excludedChannels: config.excludedChannels,
+            dir: archiveDir,
+            reviewChannels: config.archiveReviewChannels,
+            minFreeBytes:
+                (config.archiveMinFreeGb ?? DEFAULT_ARCHIVE_MIN_FREE_GB) *
+                1024 ** 3,
+        });
+}
+
+function nameSyncFactory(deps: ModuleDeps, config: ModulesConfig) {
+    const { fluxerDb } = config;
+    if (!fluxerDb) return undefined;
+    return () =>
+        createNameSyncModule({
+            discordClient: deps.discordClient,
+            fluxerClientRef: deps.fluxerClientRef,
+            sequelize: deps.sequelize,
+            listGuildLinks: deps.listGuildLinks,
+            fluxerDb,
+        });
 }

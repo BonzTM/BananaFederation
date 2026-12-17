@@ -7,7 +7,7 @@ import type { LinkService } from '../modules/links';
 import type { AddonCommandDeps, DiscordCommandFactory } from './commands';
 import type { CatchUpConfig } from '../core/config/catchUp';
 import type { ModulesConfig } from '../core/config/modules';
-import type { ModuleFactories } from '../core/modules/host';
+import type { ModuleRegistration } from '../core/modules/host';
 import type { BridgePorts, ModuleDeps } from './modules';
 import type { ModulesHandle } from '../core/modules/start';
 import {
@@ -55,11 +55,14 @@ export interface ModuleRuntime {
         deps: AddonCommandDeps
     ): Readonly<Record<string, DiscordCommandFactory>>;
     createBridge(services: RelayServices): BridgePorts;
-    moduleFactories(deps: ModuleDeps, config: ModulesConfig): ModuleFactories;
+    moduleRegistrations(
+        deps: ModuleDeps,
+        config: ModulesConfig
+    ): readonly ModuleRegistration[];
     startModules(
         config: ModulesConfig,
         logger: ModuleLogger,
-        factories: ModuleFactories
+        registrations: readonly ModuleRegistration[]
     ): Promise<ModulesHandle | null>;
 }
 
@@ -132,7 +135,7 @@ async function startConfiguredAddons(
     const addons = await runtime.startModules(
         config,
         logger,
-        runtime.moduleFactories(
+        runtime.moduleRegistrations(
             {
                 discordClient: services.discordClient,
                 fluxerClientRef: services.fluxerClientRef,

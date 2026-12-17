@@ -4,8 +4,10 @@ import type { ModulesConfig } from '../../../src/core/config/modules';
 import {
     ModuleHost,
     DEFAULT_STOP_TIMEOUT_MS,
-    selectAddons,
+    MAX_MODULES,
+    createEnabledModules,
     type FeatureModule,
+    type ModuleRegistration,
 } from '../../../src/core/modules/host';
 import { Sequelize } from 'sequelize';
 import {
@@ -52,11 +54,32 @@ function context() {
     };
 }
 
-describe('selectAddons', () => {
-    it('returns implemented add-ons and lists the missing ones', () => {
-        const { addons, missing } = selectAddons(ALL_ON, {
-            guildSync: () => fakeAddon('guild-sync'),
+function registrations(
+    create: () => FeatureModule
+): readonly ModuleRegistration[] {
+    return [
+        { key: 'guildSync', enabled: (config) => config.guildSync, create },
+        { key: 'history', enabled: (config) => config.history },
+        { key: 'identity', enabled: (config) => config.identity },
+    ];
+}
+
+describe('createEnabledModules', () => {
+    it('rejects too many registrations before selection', () => {
+        const entries = Array.from({ length: MAX_MODULES + 1 }, (_, i) => ({
+            key: String(i),
+            enabled: () => false,
+        }));
+        assert.throws(() => createEnabledModules(ALL_ON, entries), {
+            message: `At most ${MAX_MODULES} add-ons are supported, got ${entries.length}`,
         });
+    });
+
+    it('returns implemented add-ons and lists the missing ones', () => {
+        const { addons, missing } = createEnabledModules(
+            ALL_ON,
+            registrations(() => fakeAddon('guild-sync'))
+        );
         assert.deepEqual(
             addons.map((addon) => addon.name),
             ['guild-sync']
@@ -65,9 +88,9 @@ describe('selectAddons', () => {
     });
 
     it('skips add-ons that are switched off', () => {
-        const { addons, missing } = selectAddons(
+        const { addons, missing } = createEnabledModules(
             { ...ALL_ON, guildSync: false, history: false, identity: false },
-            { guildSync: () => fakeAddon('guild-sync') }
+            registrations(() => fakeAddon('guild-sync'))
         );
         assert.equal(addons.length, 0);
         assert.equal(missing.length, 0);
@@ -75,6 +98,15 @@ describe('selectAddons', () => {
 });
 
 describe('AddonHost', () => {
+    it('rejects too many add-ons', () => {
+        const addons = Array.from({ length: MAX_MODULES + 1 }, (_, i) =>
+            fakeAddon(String(i))
+        );
+        assert.throws(() => new ModuleHost(addons, context()), {
+            message: `At most ${MAX_MODULES} add-ons are supported, got ${addons.length}`,
+        });
+    });
+
     it('rejects duplicate add-on names', () => {
         assert.throws(
             () => new ModuleHost([fakeAddon('a'), fakeAddon('a')], context()),
@@ -143,13 +175,25 @@ describe('AddonHost', () => {
 });
 
 describe('startAddons', () => {
+    it('never creates or starts a disabled registration', async (t) => {
+        const addon = fakeAddon('disabled');
+        const create = t.mock.fn(() => addon);
+        const handle = await startModules(ALL_ON, createRecordingLogger(), [
+            { key: 'disabled', enabled: () => false, create },
+        ]);
+        assert.ok(handle);
+        assert.equal(create.mock.callCount(), 0);
+        assert.deepEqual(addon.calls, []);
+        await handle.stop();
+    });
+
     it('does nothing when add-ons are disabled', async () => {
         const logger = createRecordingLogger();
         const factory = () => fakeAddon('guild-sync');
         const handle = await startModules(
             { ...ALL_ON, enabled: false },
             logger,
-            { guildSync: factory }
+            registrations(factory)
         );
         assert.equal(handle, null);
     });
@@ -160,7 +204,7 @@ describe('startAddons', () => {
         const handle = await startModules(
             { ...ALL_ON, history: false, identity: false },
             logger,
-            { guildSync: () => addon }
+            registrations(() => addon)
         );
         assert.ok(handle);
         assert.equal(handle.degraded(), false);
@@ -185,7 +229,7 @@ describe('startAddons after startup problems', () => {
         const handle = await startModules(
             { ...ALL_ON, enabled: false },
             logger,
-            {}
+            []
         );
         assert.equal(handle, null);
         assert.ok(
@@ -199,16 +243,29 @@ describe('startAddons after startup problems', () => {
 
     it('reports missing or failed add-ons even in intentional read-only mode', async () => {
         const config = { ...ALL_ON, initialMode: 'read-only' as const };
-        const handle = await startModules(config, createRecordingLogger(), {
-            guildSync: () =>
+        const logger = createRecordingLogger();
+        const handle = await startModules(
+            config,
+            logger,
+            registrations(() =>
                 fakeAddon('guild-sync', {
                     start: async () => {
                         throw new Error('failed');
                     },
-                }),
-        });
+                })
+            )
+        );
         assert.ok(handle);
         assert.ok(handle.degraded());
+        assert.deepEqual(
+            logger.entries
+                .filter((entry) => entry.level === 'warn')
+                .map((entry) => entry.message),
+            [
+                '[addons] history is enabled but not implemented yet',
+                '[addons] identity is enabled but not implemented yet',
+            ]
+        );
         await handle.stop();
     });
 
@@ -218,9 +275,11 @@ describe('startAddons after startup problems', () => {
         const state = await initModuleDatabase(ALL_ON, sqlite, logger);
         assert.equal(state, 'failed');
         const addon = fakeAddon('guild-sync');
-        const handle = await startModules(ALL_ON, logger, {
-            guildSync: () => addon,
-        });
+        const handle = await startModules(
+            ALL_ON,
+            logger,
+            registrations(() => addon)
+        );
         assert.equal(handle, null);
         assert.deepEqual(addon.calls, []);
         assert.ok(

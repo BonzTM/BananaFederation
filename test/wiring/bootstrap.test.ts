@@ -47,13 +47,13 @@ interface Harness {
     signals: Map<string, () => void>;
     exits: number[];
     kills: string[];
-    factoryDeps: ModuleDeps[];
+    registrationDeps: ModuleDeps[];
     logger: ReturnType<typeof createRecordingLogger>;
 }
 
 function fakeRuntime(
     calls: string[],
-    factoryDeps: ModuleDeps[],
+    registrationDeps: ModuleDeps[],
     stop: () => Promise<void>,
     started: boolean
 ): ModuleRuntime {
@@ -76,10 +76,10 @@ function fakeRuntime(
             calls.push('bridge');
             return {} as BridgePorts;
         },
-        moduleFactories: (deps) => {
-            calls.push('factories');
-            factoryDeps.push(deps);
-            return {};
+        moduleRegistrations: (deps) => {
+            calls.push('registrations');
+            registrationDeps.push(deps);
+            return [];
         },
         startModules: async () => {
             calls.push('start');
@@ -107,7 +107,7 @@ function harness(
     const signals = new Map<string, () => void>();
     const exits: number[] = [];
     const kills: string[] = [];
-    const factoryDeps: ModuleDeps[] = [];
+    const registrationDeps: ModuleDeps[] = [];
     const logger = createRecordingLogger();
     const processHooks: ProcessHooks = {
         pid: 42,
@@ -121,7 +121,7 @@ function harness(
         signals,
         exits,
         kills,
-        factoryDeps,
+        registrationDeps,
         logger,
         deps: {
             modules: parsed.config.MODULES,
@@ -132,7 +132,7 @@ function harness(
             discordOwnerId: 'owner',
             runtime: fakeRuntime(
                 calls,
-                factoryDeps,
+                registrationDeps,
                 stop,
                 options.started ?? false
             ),
@@ -194,11 +194,11 @@ describe('createAddonBootstrap', () => {
 });
 
 describe('AddonBootstrap.start', () => {
-    it('builds the bridge, then the factories, then starts', async () => {
+    it('builds the bridge, then the registrations, then starts', async () => {
         const h = harness(GUILD_SYNC_ON, { started: true });
         await createModuleBootstrap(h.deps).start(services);
-        assert.deepEqual(h.calls, ['bridge', 'factories', 'start']);
-        const [deps] = h.factoryDeps;
+        assert.deepEqual(h.calls, ['bridge', 'registrations', 'start']);
+        const [deps] = h.registrationDeps;
         assert.equal(deps.discordClient, services.discordClient);
         assert.equal(deps.fluxerClientRef, services.fluxerClientRef);
         assert.equal(deps.commandPrefix, '!b ');
