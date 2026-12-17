@@ -1,5 +1,5 @@
 import { QueryTypes, type Sequelize } from 'sequelize';
-import { TABLES } from '../addons/db/schema';
+import { TABLES } from '../core/db/schema';
 import type { MessagePair, Side } from './types';
 
 /**

@@ -1,4 +1,4 @@
-import type { KeyedQueue } from '../relay-extras/queue';
+import type { KeyedQueue } from '../core/util/keyedQueue';
 import type { AddonLogger } from '../addons/isolation';
 import { isNotFound } from '../guild-sync/notFound';
 import type { FileFetcher } from './fileFetch';

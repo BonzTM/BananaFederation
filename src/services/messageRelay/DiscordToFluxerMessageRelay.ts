@@ -1,7 +1,7 @@
 import type { ChannelLink } from '../../db/entities/ChannelLink';
 import { Message, MessageType, OmitPartialGroupDMChannel } from 'discord.js';
 import MessageRelay from './MessageRelay';
-import logger from '../../utils/logging/logger';
+import logger from '../../core/logger/logger';
 import {
     isFluxerApiBlockError,
     isFluxerApiBlocked,

@@ -1,10 +1,10 @@
 import { QueryTypes, type Sequelize } from 'sequelize';
-import { TABLES } from '../../addons/db/schema';
+import { TABLES } from '../../core/db/schema';
 import type { Side } from '../types';
 
 /**
  * The database reads catch-up needs. message_links and queued_messages
- * are the relay's tables (src/db/migrations/00001-baseline.ts) and exist on
+ * are the relay's tables (src/core/db/migrations/00001-baseline.ts) and exist on
  * SQLite and Postgres alike, so their SQL stays plain. The history tables
  * exist only while the add-on migrations ran ('ready'), on Postgres.
  *

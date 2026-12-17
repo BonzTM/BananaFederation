@@ -1,8 +1,8 @@
-import { checkConfigStorage } from '../storage';
+import { checkConfigStorage } from '../util/storage';
 import { createLogger, format, transports } from 'winston';
 import path from 'path';
 import { LoggerColors as Colors, getLevelColor } from './LoggerColors';
-import { CONFIG_PATH, isProduction } from '../env';
+import { CONFIG_PATH, isProduction } from '../config/env';
 
 const splatSymbol = Symbol.for('splat');
 

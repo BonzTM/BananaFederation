@@ -1,4 +1,4 @@
-import type { SyncDirection } from '../addons/db/schema';
+import type { SyncDirection } from '../core/db/schema';
 
 /**
  * Permission translation by flag name (design: Permission translation).

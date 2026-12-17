@@ -24,7 +24,7 @@ import { contentHash } from '../../src/history/format';
 import { MAX_JOBS } from '../../src/history/store';
 import { SURVEY_MAX_PAGES, estimateMinutes } from '../../src/history/survey';
 import type { HistoryJob } from '../../src/history/types';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { FakeLinker } from '../guild-sync/fake-store';
 import { channel, discordGuild, mapRow } from '../guild-sync/fixtures';
 import { FakeHistoryPorts, FakeHistoryStore } from './fakes';

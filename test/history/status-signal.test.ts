@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { StatusSignal } from '../../src/guild-sync/statusSignal';
 import { importLinks, noticeCategory } from '../../src/history';
 import type { HistoryImporter } from '../../src/history/importer';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 describe('StatusSignal', () => {
     it('reaches the listener until it stops listening', () => {

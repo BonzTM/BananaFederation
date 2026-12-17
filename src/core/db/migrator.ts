@@ -1,8 +1,8 @@
 import path from 'path';
 import { Umzug, SequelizeStorage } from 'umzug';
 import sequelize from './sequelize';
-import { DB_DIALECT, DB_HOST, DB_PORT, DB_NAME } from '../utils/env';
-import logger from '../utils/logging/logger';
+import { DB_DIALECT, DB_HOST, DB_PORT, DB_NAME } from '../config/env';
+import logger from '../logger/logger';
 
 const storage = new SequelizeStorage({ sequelize });
 

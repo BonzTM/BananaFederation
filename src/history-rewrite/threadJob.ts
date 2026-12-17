@@ -1,5 +1,5 @@
 import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
-import { TABLES } from '../addons/db/schema';
+import { TABLES } from '../core/db/schema';
 import type { Tx } from './fluxerWrites';
 import { idOf, type StoredRow } from './kvRows';
 import type { KvRow, ReplyTarget } from './plan';

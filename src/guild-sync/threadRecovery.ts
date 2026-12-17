@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
-import { TABLES, type SnapshotSide } from '../addons/db/schema';
+import { TABLES, type SnapshotSide } from '../core/db/schema';
 import { validMessageId } from '../services/relayAttempt';
 import type { ThreadPair } from './threadMirror';
 import { UnrecordedWriteError } from '../addons/isolation';

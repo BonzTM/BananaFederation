@@ -2,7 +2,7 @@ import { EmbedBuilder, type Client } from 'discord.js';
 import type { Sequelize } from 'sequelize';
 import DiscordCommandHandler, {
     type DiscordCommandHandlerMessage,
-} from '../commands/discord/DiscordCommandHandler';
+} from '../core/commands/DiscordCommandHandler';
 import { SyncDiscordCommandHandler } from '../guild-sync/commandHandler';
 import type { LinkedGuild } from '../guild-sync/cycle';
 import { PostgresHistoryStore } from '../history/store';
@@ -10,9 +10,9 @@ import { PostgresGuildSyncStore } from '../guild-sync/store';
 import type { StatusSignal } from '../guild-sync/statusSignal';
 import { PendingResets } from '../guild-sync/threadReset';
 import type { ThreadResetLauncher } from '../guild-sync/threadResetJob';
-import { EmbedColors } from '../utils/embeds';
+import { EmbedColors } from '../core/commands/embeds';
 import type { AddonConfig } from './config';
-import type { AddonDatabaseState } from './db/migrator';
+import type { AddonDatabaseState } from '../core/db/moduleMigrator';
 import { addonDatabaseState } from './state';
 
 /** Builds a command handler once the relay has created the Discord client. */

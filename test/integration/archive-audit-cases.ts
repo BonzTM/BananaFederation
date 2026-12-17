@@ -11,7 +11,7 @@ import { parseRawMessage } from '../../src/archive/parse';
 import { openReviewDatabase } from '../../src/db/review';
 import type { PostgresArchiveStore } from '../../src/archive/store';
 import { rawMessage, attachment } from '../archive/fakes';
-import { TABLES } from '../../src/addons/db/schema';
+import { TABLES } from '../../src/core/db/schema';
 
 const now = new Date('2026-11-26T12:00:00Z');
 type Fixture = { store: PostgresArchiveStore; db: Sequelize };

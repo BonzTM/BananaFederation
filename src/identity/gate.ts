@@ -1,4 +1,4 @@
-import { isCommandString } from '../commands/parseCommandString';
+import { isCommandString } from '../core/commands/parseCommandString';
 import { RollingLimit } from './limits';
 import type { Side } from './store';
 

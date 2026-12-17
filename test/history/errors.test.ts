@@ -10,7 +10,7 @@ import {
 } from '../../src/history/errors';
 import { WaitThrottle, WAIT_POLL_MS, importLinks } from '../../src/history';
 import type { HistoryImporter } from '../../src/history/importer';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 const withFields = (message: string, extra: Record<string, unknown>) =>
     Object.assign(new Error(message), extra);

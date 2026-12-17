@@ -1,6 +1,6 @@
-import type { SnapshotSide } from '../addons/db/schema';
+import type { SnapshotSide } from '../core/db/schema';
 import { UnrecordedWriteError, type AddonLogger } from '../addons/isolation';
-import { KeyedQueue } from '../relay-extras/queue';
+import { KeyedQueue } from '../core/util/keyedQueue';
 import type { ChannelLinker, LinkedChannel } from './links';
 import {
     MemoryParkedMessages,

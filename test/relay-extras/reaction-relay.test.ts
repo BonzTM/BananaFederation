@@ -5,7 +5,7 @@ import {
     type ReactionEvent,
 } from '../../src/relay-extras/reactionRelay';
 import type { ReactionEmoji, Side } from '../../src/relay-extras/types';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { FakePlatform, findPairFake, THUMBS } from './fakes';
 
 const CUSTOM_D: ReactionEmoji = {

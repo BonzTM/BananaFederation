@@ -1,4 +1,4 @@
-import type { SyncDirection } from '../addons/db/schema';
+import type { SyncDirection } from '../core/db/schema';
 import type { MissingCopy } from './diff';
 import type { GuardSettings } from './guards';
 import { presentIds, threadProtected } from './guards';

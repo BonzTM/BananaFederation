@@ -1,4 +1,4 @@
-import { SYNC_MODES, type SyncMode } from '../addons/db/schema';
+import { SYNC_MODES, type SyncMode } from '../core/db/schema';
 import type { LinkedGuild } from './cycle';
 import { summarizePlan, type Plan } from './plan';
 import type { GuildSyncStore, SyncSettings } from './store';

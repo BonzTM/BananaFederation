@@ -7,10 +7,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/addons/db/migrator';
-import { TABLES } from '../../src/addons/db/schema';
+import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
+import { TABLES } from '../../src/core/db/schema';
 import { SqlCatchUpStore } from '../../src/relay-extras/catchUp/store';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { idAt, NOW } from '../relay-extras/catch-up-fakes';
 import {
     CHANNEL_LINK,

@@ -5,10 +5,10 @@ import {
     Message,
     PermissionResolvable,
 } from '@fluxerjs/core';
-import CommandHandler from '../CommandHandler';
-import logger from '../../utils/logging/logger';
-import { EmbedColors } from '../../utils/embeds';
-import { DELETE_INVOCATION } from '../../utils/env';
+import CommandHandler from './CommandHandler';
+import logger from '../logger/logger';
+import { EmbedColors } from './embeds';
+import { DELETE_INVOCATION } from '../config/env';
 
 // @fluxerjs/core does not expose ownerId on the Guild type declaration
 interface FluxerGuildWithOwner {

@@ -5,7 +5,7 @@ import {
 import { UnrecordedWriteError } from '../../src/addons/isolation';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { SnapshotSide } from '../../src/addons/db/schema';
+import type { SnapshotSide } from '../../src/core/db/schema';
 import type { ThreadMessage } from '../../src/guild-sync/store';
 import {
     oldestFirst,
@@ -16,7 +16,7 @@ import {
     type ThreadCatchUpSource,
 } from '../../src/guild-sync/threadCatchUp';
 import { snowflakeBefore } from '../../src/relay-extras/catchUp/select';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 const HOUR = 60 * 60_000;
 const NOW = Date.UTC(2026, 10, 27, 12, 0, 0);

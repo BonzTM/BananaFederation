@@ -13,7 +13,7 @@ import {
     oldestFirstPerParent,
 } from '../../src/guild-sync/postOrder';
 import type { GuildSnapshot, ThreadSnap } from '../../src/guild-sync/snapshot';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { FakeGuild } from './fake-guild';
 import { FakeAssets, FakeStore } from './fake-store';
 import { channel, discordGuild, fluxerGuild, mapRow } from './fixtures';

@@ -5,7 +5,7 @@ import type { MapRow, PlanOp } from '../../src/guild-sync/ops';
 import type { Plan } from '../../src/guild-sync/plan';
 import type { ChannelSnap } from '../../src/guild-sync/snapshot';
 import { archivedName } from '../../src/guild-sync/writes';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { FakeGuild } from './fake-guild';
 import { FakeAssets, FakeStore } from './fake-store';
 import { channel, discordGuild, fluxerGuild, mapRow } from './fixtures';

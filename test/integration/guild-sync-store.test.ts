@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { DataTypes, QueryTypes, Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/addons/db/migrator';
-import { TABLES, type ObjectKind } from '../../src/addons/db/schema';
+import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
+import { TABLES, type ObjectKind } from '../../src/core/db/schema';
 import { EMPTY_BODY } from '../../src/guild-sync/plan';
 import { stableJson } from '../../src/guild-sync/snapshot';
 import { latestIntent } from '../../src/guild-sync/adopt';
@@ -18,7 +18,7 @@ import {
 } from '../../src/guild-sync/store';
 import { PostgresHistoryStore } from '../../src/history/store';
 import { PostgresIdentityStore } from '../../src/identity/store';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { channel, discordGuild } from '../guild-sync/fixtures';
 
 /**

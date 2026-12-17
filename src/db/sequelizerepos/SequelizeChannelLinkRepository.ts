@@ -1,6 +1,6 @@
 import { nanoid } from 'nanoid';
 import { ChannelLink } from '../entities/ChannelLink';
-import { ChannelLinkModel } from '../models';
+import { ChannelLinkModel } from '../../core/db/models';
 import { ChannelLinkRepository } from '../repositories/ChannelLinkRepository';
 
 export class SequelizeChannelLinkRepository implements ChannelLinkRepository {

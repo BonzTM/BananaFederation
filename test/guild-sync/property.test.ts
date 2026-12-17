@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { runCycle, type CycleDeps } from '../../src/guild-sync/cycle';
 import { isRemoval, type MapRow, type PlanOp } from '../../src/guild-sync/ops';
 import type { Plan } from '../../src/guild-sync/plan';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import {
     DEFAULT_SETTINGS,
     FakeReader,

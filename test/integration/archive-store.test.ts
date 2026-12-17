@@ -3,8 +3,8 @@ import { archiveAuditCases } from './archive-audit-cases';
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { DataTypes, Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/addons/db/migrator';
-import { TABLES } from '../../src/addons/db/schema';
+import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
+import { TABLES } from '../../src/core/db/schema';
 import { parseRawMessage } from '../../src/archive/parse';
 import {
     FILE_RETRY_MS,
@@ -12,7 +12,7 @@ import {
     PostgresArchiveStore,
 } from '../../src/archive/store';
 import type { FileRef, RawMessage } from '../../src/archive/types';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { attachment, rawMessage } from '../archive/fakes';
 
 /** The archive tables (migration 00015) and their queries, on Postgres. */

@@ -4,7 +4,7 @@ import { it } from 'node:test';
 import { Sequelize } from 'sequelize';
 import { Events, type Client as Fluxer } from '@fluxerjs/core';
 import type { Client as Discord } from 'discord.js';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { RelayHealth, databaseAvailable } from '../../src/services/RelayHealth';
 import { responseJson } from '../../src/utils/responseJson';
 

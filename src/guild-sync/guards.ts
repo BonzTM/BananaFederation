@@ -1,4 +1,4 @@
-import type { SyncDirection } from '../addons/db/schema';
+import type { SyncDirection } from '../core/db/schema';
 import type { Finding, MapRow, PlanOp, SyncKind } from './ops';
 import { destIdOf, isRemoval, sourceIdOf } from './ops';
 import type { IdMap } from './idmap';

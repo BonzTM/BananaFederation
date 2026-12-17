@@ -8,7 +8,7 @@ import {
     SideRelay,
     type AlreadyCopied,
 } from '../../src/relay-extras/catchUp/gate';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 function gate(open: boolean, copied: AlreadyCopied = async () => false) {
     return new RelayGate(copied, createRecordingLogger(), open);

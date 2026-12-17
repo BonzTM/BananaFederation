@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { DataTypes, Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/addons/db/migrator';
-import { TABLES } from '../../src/addons/db/schema';
+import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
+import { TABLES } from '../../src/core/db/schema';
 import { PostgresMentionStore } from '../../src/history/mentionStore';
 import { PostgresHistoryStore } from '../../src/history/store';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 /** Mention tables (migration 00013) and their queries, on real Postgres. */
 const url = process.env.BF_TEST_POSTGRES_URL;

@@ -3,7 +3,7 @@ import { DEFAULT_ARCHIVE_MIN_FREE_GB, type AddonConfig } from './config';
 import {
     initAddonDatabase as migrateAddonDatabase,
     type AddonDatabaseState,
-} from './db/migrator';
+} from '../core/db/moduleMigrator';
 import { AddonHost, selectAddons, type AddonFactories } from './host';
 import { IsolationBoundary, type AddonLogger } from './isolation';
 import { AddonModeController } from './mode';

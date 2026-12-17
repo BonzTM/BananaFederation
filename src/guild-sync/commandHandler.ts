@@ -1,8 +1,8 @@
 import { EmbedBuilder, type Client } from 'discord.js';
 import DiscordCommandHandler, {
     type DiscordCommandHandlerMessage,
-} from '../commands/discord/DiscordCommandHandler';
-import { EmbedColors } from '../utils/embeds';
+} from '../core/commands/DiscordCommandHandler';
+import { EmbedColors } from '../core/commands/embeds';
 import {
     describeStatus,
     parseSyncCommand,

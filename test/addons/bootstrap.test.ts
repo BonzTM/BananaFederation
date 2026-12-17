@@ -12,7 +12,7 @@ import {
 import type { DiscordCommandFactory } from '../../src/addons/commands';
 import type { AddonDeps } from '../../src/addons/index';
 import type { RelayServices } from '../../src/guild-sync/relayBridge';
-import { createRecordingLogger } from './fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 const GUILD_SYNC_ON = {
     BF_ADDONS_ENABLED: 'true',

@@ -6,7 +6,7 @@
  * Bitfields are decimal strings so a snapshot round-trips through JSONB.
  */
 
-import type { SnapshotSide } from '../addons/db/schema';
+import type { SnapshotSide } from '../core/db/schema';
 
 /** Channel kinds guild-sync manages. Anything else is skipped. */
 export const SYNCED_CHANNEL_TYPES = {

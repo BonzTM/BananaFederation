@@ -105,9 +105,9 @@ async function probes(db) {
 }
 
 async function verify() {
-    const db = load('./dist/db/sequelize').default;
+    const db = load('./dist/core/db/sequelize').default;
     try {
-        const migrations = load('./dist/db/migrator');
+        const migrations = load('./dist/core/db/migrator');
         await migrations.initDatabase();
         await migrations.initDatabase();
         assert.deepEqual(await migrations.default.pending(), []);

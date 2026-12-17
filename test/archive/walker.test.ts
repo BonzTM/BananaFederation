@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { EventEmitter } from 'node:events';
 import { Events, type Client } from 'discord.js';
-import { KeyedQueue } from '../../src/relay-extras/queue';
+import { KeyedQueue } from '../../src/core/util/keyedQueue';
 import { listenToArchiveEdits } from '../../src/archive/events';
 import type { FileOutcome } from '../../src/archive/fileFetch';
 import type { MessageRow } from '../../src/archive/store';
 import type { FileRef, RawUser } from '../../src/archive/types';
 import { ArchiveWalker, toPage } from '../../src/archive/walker';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { attachment, progress, rawMessage } from './fakes';
 
 const NOW = new Date('2026-11-26T12:00:00Z');

@@ -1,8 +1,8 @@
 import session from 'express-session';
 import type { RequestHandler } from 'express';
 import SequelizeSessionInit from 'connect-session-sequelize';
-import sequelize from '../db/sequelize';
-import { SESSION_SECRET } from '../utils/env';
+import sequelize from '../core/db/sequelize';
+import { SESSION_SECRET } from '../core/config/env';
 
 export interface StoredGuild {
     id: string;

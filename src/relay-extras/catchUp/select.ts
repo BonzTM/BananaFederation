@@ -1,4 +1,4 @@
-import { cutoffBefore } from '../../utils/snowflake';
+import { cutoffBefore } from '../../core/util/snowflake';
 import type { Side } from '../types';
 
 /**

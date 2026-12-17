@@ -1,5 +1,5 @@
 import { QueryTypes, type Sequelize } from 'sequelize';
-import { TABLES } from '../addons/db/schema';
+import { TABLES } from '../core/db/schema';
 import { MAX_FILE_BYTES, SHA256 } from './files';
 
 const files = TABLES.archiveFiles;

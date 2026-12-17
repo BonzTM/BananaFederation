@@ -4,7 +4,7 @@ import {
     DISCORD_APP_ID,
     DISCORD_CLIENT_SECRET,
     WEB_PUBLIC_URL,
-} from '../../utils/env';
+} from '../../core/config/env';
 import type { StoredGuild, StoredIdentity } from '../session';
 
 const API_BASE = 'https://discord.com/api/v10';

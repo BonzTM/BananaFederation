@@ -1,4 +1,4 @@
-import type { PlanStatus, SyncDirection } from '../addons/db/schema';
+import type { PlanStatus, SyncDirection } from '../core/db/schema';
 import type { Finding, PlanOp } from './ops';
 import type { RestoreItem } from './restore';
 

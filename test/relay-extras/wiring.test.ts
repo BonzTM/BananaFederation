@@ -17,7 +17,7 @@ import {
     withRelayExtras,
     type RelayExtras,
 } from '../../src/relay-extras';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 const OFF: AddonConfig = {
     enabled: true,

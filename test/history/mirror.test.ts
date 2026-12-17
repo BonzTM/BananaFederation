@@ -4,7 +4,7 @@ import { HistoryEditor, type EditorThreads } from '../../src/history/editor';
 import { CopyFormatter, contentHash } from '../../src/history/format';
 import type { HistoryMode } from '../../src/history/importer';
 import { HistoryMirror } from '../../src/history/mirror';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { FakeLinker } from '../guild-sync/fake-store';
 import { FakeHistoryPorts, FakeHistoryStore } from './fakes';
 

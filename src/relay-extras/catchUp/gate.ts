@@ -1,7 +1,7 @@
 import type { Message as FluxerMessage } from '@fluxerjs/core';
 import type { Message, OmitPartialGroupDMChannel } from 'discord.js';
 import type { AddonLogger } from '../../addons/isolation';
-import { KeyedQueue } from '../queue';
+import { KeyedQueue } from '../../core/util/keyedQueue';
 import type { Side } from '../types';
 
 /**

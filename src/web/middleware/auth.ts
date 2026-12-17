@@ -3,7 +3,7 @@ import { PermissionFlagsBits } from 'discord.js';
 import { PermissionFlags as FluxerPermissionFlags } from '@fluxerjs/util';
 import { guildPermissions as discordGuildPermissions } from '../oauth/discordOAuth';
 import { guildPermissions as fluxerGuildPermissions } from '../oauth/fluxerOAuth';
-import { DISCORD_OWNER_ID, FLUXER_OWNER_ID } from '../../utils/env';
+import { DISCORD_OWNER_ID, FLUXER_OWNER_ID } from '../../core/config/env';
 
 export const DiscordManageGuild = PermissionFlagsBits.ManageGuild;
 export const DiscordManageWebhooks = PermissionFlagsBits.ManageWebhooks;

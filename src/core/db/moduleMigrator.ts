@@ -1,32 +1,32 @@
 import type { QueryInterface, Sequelize } from 'sequelize';
 import { SequelizeStorage, Umzug, type RunnableMigration } from 'umzug';
-import type { AddonConfig } from '../config';
-import type { AddonLogger } from '../isolation';
-import * as baseline from './migrations/00001-addon-baseline';
-import * as appliedFields from './migrations/00002-object-map-applied-fields';
-import * as adminApproval from './migrations/00003-settings-admin-approval';
-import * as threads from './migrations/00004-threads';
-import * as historyIdentity from './migrations/00005-history-identity';
-import * as parkedMessages from './migrations/00006-parked-messages';
-import * as historyResilience from './migrations/00007-history-resilience';
-import * as enforceDrift from './migrations/00008-settings-enforce-drift';
-import * as historySkipStreak from './migrations/00009-history-skip-streak';
-import * as historyFailureTracking from './migrations/00010-history-failure-tracking';
-import * as statusMessage from './migrations/00011-settings-status-message';
-import * as destMissing from './migrations/00012-object-map-dest-missing';
-import * as historyMentions from './migrations/00013-history-mentions';
-import * as failureCounts from './migrations/00014-failure-counts';
-import * as discordArchive from './migrations/00015-discord-archive';
-import * as outcomes from './migrations/00020-history-outcomes';
-import * as archiveReview from './migrations/00019-archive-review';
-import * as recovery from './migrations/00018-thread-recovery';
-import * as cleanup from './migrations/00017-identity-cleanup';
-import * as nativeHistory from './migrations/00016-native-history';
+import type { AddonConfig } from '../../addons/config';
+import type { AddonLogger } from '../../addons/isolation';
+import * as baseline from './moduleMigrations/00001-addon-baseline';
+import * as appliedFields from './moduleMigrations/00002-object-map-applied-fields';
+import * as adminApproval from './moduleMigrations/00003-settings-admin-approval';
+import * as threads from './moduleMigrations/00004-threads';
+import * as historyIdentity from './moduleMigrations/00005-history-identity';
+import * as parkedMessages from './moduleMigrations/00006-parked-messages';
+import * as historyResilience from './moduleMigrations/00007-history-resilience';
+import * as enforceDrift from './moduleMigrations/00008-settings-enforce-drift';
+import * as historySkipStreak from './moduleMigrations/00009-history-skip-streak';
+import * as historyFailureTracking from './moduleMigrations/00010-history-failure-tracking';
+import * as statusMessage from './moduleMigrations/00011-settings-status-message';
+import * as destMissing from './moduleMigrations/00012-object-map-dest-missing';
+import * as historyMentions from './moduleMigrations/00013-history-mentions';
+import * as failureCounts from './moduleMigrations/00014-failure-counts';
+import * as discordArchive from './moduleMigrations/00015-discord-archive';
+import * as outcomes from './moduleMigrations/00020-history-outcomes';
+import * as archiveReview from './moduleMigrations/00019-archive-review';
+import * as recovery from './moduleMigrations/00018-thread-recovery';
+import * as cleanup from './moduleMigrations/00017-identity-cleanup';
+import * as nativeHistory from './moduleMigrations/00016-native-history';
 import { MIGRATIONS_MODEL, MIGRATIONS_TABLE } from './schema';
 
 /**
  * Add-on migrations, listed explicitly in order. The relay's migrations stay
- * in `src/db/migrations` and its own Umzug storage; these run after them
+ * in `src/core/db/migrations` and its own Umzug storage; these run after them
  * with a separate storage table, so the two never interleave.
  */
 const MIGRATIONS: RunnableMigration<QueryInterface>[] = [

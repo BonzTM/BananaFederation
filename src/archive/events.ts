@@ -5,7 +5,7 @@ import {
     type PartialMessage,
     type ReadonlyCollection,
 } from 'discord.js';
-import type { KeyedQueue } from '../relay-extras/queue';
+import type { KeyedQueue } from '../core/util/keyedQueue';
 import type { ArchiveUpkeep } from './upkeep';
 
 type Wrap = <A extends unknown[]>(

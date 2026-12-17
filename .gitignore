@@ -7,8 +7,8 @@ node_modules/
 *.sqlite*
 *.key
 *.pem
-config/
-logs/
+/config/
+/logs/
 .idea/
 docs/.vitepress/dist
 docs/.vitepress/cache

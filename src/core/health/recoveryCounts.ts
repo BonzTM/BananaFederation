@@ -1,5 +1,5 @@
 import { QueryTypes, type Sequelize } from 'sequelize';
-import { TABLES as T } from './schema';
+import { TABLES as T } from '../db/schema';
 
 // Count unfinished imports, including active sends. Alert on persistent
 // reservations. An in-flight send alone does not prove a delivery failure.

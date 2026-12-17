@@ -1,4 +1,4 @@
-import { snowflakeMillis } from '../utils/snowflake';
+import { snowflakeMillis } from '../core/util/snowflake';
 import type { IdMap } from './idmap';
 import type { PlanOp, SyncKind } from './ops';
 import type { GuildSnapshot } from './snapshot';

@@ -8,8 +8,8 @@ import {
     DB_PASS,
     DB_PORT,
     DB_USER,
-} from '../utils/env';
-import logger from '../utils/logging/logger';
+} from '../config/env';
+import logger from '../logger/logger';
 
 let sequelize: Sequelize;
 

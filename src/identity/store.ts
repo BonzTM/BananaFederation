@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { QueryTypes, type Sequelize } from 'sequelize';
-import type { SnapshotSide } from '../addons/db/schema';
-import { TABLES } from '../addons/db/schema';
+import type { SnapshotSide } from '../core/db/schema';
+import { TABLES } from '../core/db/schema';
 
 export type Side = SnapshotSide;
 

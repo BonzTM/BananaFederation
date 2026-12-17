@@ -11,7 +11,7 @@ import { Sequelize } from 'sequelize';
 import { initAddonDatabase, startAddons } from '../../src/addons/index';
 import { IsolationBoundary } from '../../src/addons/isolation';
 import { AddonModeController } from '../../src/addons/mode';
-import { createRecordingLogger } from './fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 const ALL_ON: AddonConfig = {
     enabled: true,

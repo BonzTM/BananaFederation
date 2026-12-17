@@ -11,7 +11,7 @@ Run commands from the existing bridge Compose project on the Docker host. Replac
 1. [Build and verify the new image](../README.md#build-an-isolated-candidate).
 2. Record the running image’s repository and digest, service names, mounts and secret locations.
 3. Retain the old image and a private copy of the existing Compose configuration.
-4. Check the [changed defaults](../src/utils/env.ts) below.
+4. Check the [changed defaults](../src/core/config/env.ts) below.
 
 | Setting | Old default | New default |
 | --- | --- | --- |
@@ -107,7 +107,7 @@ After a rollback, the restored database lacks links created during the first att
 2. Inspect `docker compose logs <bridge-service>` for `00003-relay-recovery.js` followed by `Database migrations up to date.`
 3. With `BF_ADDONS_ENABLED=true`, check `[addons] Applied migrations` for `00017-identity-cleanup`, `00018-thread-recovery`, `00019-archive-review` and `00020-history-outcomes`.
 
-Only `BF_ADDONS_ENABLED` gates [add-on migrations](../src/addons/db/migrator.ts). Individual feature switches do not. On failure, look for both messages:
+Only `BF_ADDONS_ENABLED` gates [add-on migrations](../src/core/db/moduleMigrator.ts). Individual feature switches do not. On failure, look for both messages:
 
 ```text
 [addons] Add-on migrations failed. Add-ons stay off; the relay keeps running.

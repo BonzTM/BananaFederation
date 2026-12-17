@@ -10,7 +10,7 @@ import {
     UnrecordedWriteError,
 } from '../../src/addons/isolation';
 import { AddonModeController } from '../../src/addons/mode';
-import { createRecordingLogger } from './fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 function setup() {
     const mode = new AddonModeController('apply');

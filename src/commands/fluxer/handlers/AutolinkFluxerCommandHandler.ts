@@ -10,10 +10,13 @@ import { LinkService } from '../../../services/LinkService';
 import { WebhookService } from '../../../services/WebhookService';
 import DiscordEntityResolver from '../../../services/entityResolver/DiscordEntityResolver';
 import { matchChannels, ChannelInfo } from '../../../utils/channelMatcher';
-import FluxerCommandHandler from '../FluxerCommandHandler';
-import { COMMAND_PREFIX } from '../../../utils/env';
-import logger from '../../../utils/logging/logger';
-import { chunkDescriptionLines, EmbedColors } from '../../../utils/embeds';
+import FluxerCommandHandler from '../../../core/commands/FluxerCommandHandler';
+import { COMMAND_PREFIX } from '../../../core/config/env';
+import logger from '../../../core/logger/logger';
+import {
+    chunkDescriptionLines,
+    EmbedColors,
+} from '../../../core/commands/embeds';
 
 export default class AutolinkFluxerCommandHandler extends FluxerCommandHandler {
     constructor(

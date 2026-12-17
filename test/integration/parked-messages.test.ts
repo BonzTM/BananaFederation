@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { DataTypes, Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/addons/db/migrator';
+import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
 import {
     PostgresParkedMessages,
     type ParkedMessage,
 } from '../../src/guild-sync/parkedMessages';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 /**
  * Runs the parked-message store against a real Postgres

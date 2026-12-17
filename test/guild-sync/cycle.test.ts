@@ -9,7 +9,7 @@ import {
 import type { ReadResult } from '../../src/guild-sync/health';
 import { isRemoval } from '../../src/guild-sync/ops';
 import type { Plan } from '../../src/guild-sync/plan';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import {
     DEFAULT_SETTINGS,
     FakeReader,

@@ -13,7 +13,7 @@ import {
     type SnapshotSide,
     type SyncDirection,
     type SyncMode,
-} from '../addons/db/schema';
+} from '../core/db/schema';
 import type { MissingUpdate, GuardSettings } from './guards';
 import type { ShrinkLimits } from './health';
 import { INTENT_WINDOW_MS, MAX_INTENTS, type CreateIntent } from './adopt';

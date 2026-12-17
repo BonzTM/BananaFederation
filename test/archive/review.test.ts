@@ -8,8 +8,8 @@ import { ArchiveReview } from '../../src/archive/review';
 import type { ReviewedPage } from '../../src/archive/reviewStore';
 import { discordArchiveSource } from '../../src/archive/source';
 import type { ArchiveSource } from '../../src/archive/types';
-import { KeyedQueue } from '../../src/relay-extras/queue';
-import { createRecordingLogger } from '../addons/fakes';
+import { KeyedQueue } from '../../src/core/util/keyedQueue';
+import { createRecordingLogger } from '../support/fakes';
 import { rawMessage, progress } from './fakes';
 
 const now = new Date('2026-12-15T12:00:00Z');

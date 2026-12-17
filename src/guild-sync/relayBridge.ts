@@ -42,7 +42,7 @@ import { renderedMentions } from '../history/mentions';
 import { copyWebhook, NO_MENTIONS } from '../history/quietWebhook';
 import type { IdentityPorts, MemberState, UserInfo } from '../identity';
 import type { Side } from '../identity/store';
-import type { SnapshotSide } from '../addons/db/schema';
+import type { SnapshotSide } from '../core/db/schema';
 import type { ChannelLink } from '../db/entities/ChannelLink';
 import type DiscordEntityResolver from '../services/entityResolver/DiscordEntityResolver';
 import type FluxerEntityResolver from '../services/entityResolver/FluxerEntityResolver';

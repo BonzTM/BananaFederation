@@ -25,7 +25,7 @@ import {
     type ResetStart,
 } from '../../src/guild-sync/threadResetJob';
 import type { GuildWriter } from '../../src/guild-sync/writers/writer';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import {
     DEFAULT_SETTINGS,
     FakeStore,

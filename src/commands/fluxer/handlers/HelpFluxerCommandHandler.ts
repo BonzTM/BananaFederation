@@ -1,7 +1,7 @@
 import { Client, EmbedBuilder, Message, PermissionFlags } from '@fluxerjs/core';
-import FluxerCommandHandler from '../FluxerCommandHandler';
+import FluxerCommandHandler from '../../../core/commands/FluxerCommandHandler';
 import { getHelpMessage } from '../../../commands/commandList';
-import { EmbedColors } from '../../../utils/embeds';
+import { EmbedColors } from '../../../core/commands/embeds';
 
 export default class HelpFluxerCommandHandler extends FluxerCommandHandler {
     constructor(client: Client) {

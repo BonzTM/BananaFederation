@@ -5,7 +5,7 @@ import type { FileRetry, MessageRow } from '../../src/archive/store';
 import type { FileRef } from '../../src/archive/types';
 import { ArchiveUpkeep } from '../../src/archive/upkeep';
 import { FileGoneError } from '../../src/services/fluxerFiles';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { attachment, rawMessage } from './fakes';
 
 const NOW = new Date('2026-11-26T12:00:00Z');

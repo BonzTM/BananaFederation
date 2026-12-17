@@ -8,9 +8,9 @@ assert.equal(fs.existsSync('/run/secrets/admin_password'), false);
 assert.equal(fs.existsSync('/run/secrets/bridge_password'), true);
 process.env.BF_DISCORD_TOKEN = 'fixture';
 process.env.BF_FLUXER_TOKEN = 'fixture';
-const db = load('./dist/db/sequelize').default;
+const db = load('./dist/core/db/sequelize').default;
 async function test() {
-    const migrations = load('./dist/db/migrator');
+    const migrations = load('./dist/core/db/migrator');
     assert.equal(db.getDialect(), 'postgres');
     assert.equal(process.env.BF_DB_HOST, 'postgres');
     assert.equal(process.env.BF_DB_NAME, 'bananafederation');
@@ -28,7 +28,7 @@ async function test() {
     });
     const { databaseAvailable } = load('./dist/services/RelayHealth');
     assert.equal(await databaseAvailable(db), true);
-    const { runAddonMigrations } = load('./dist/addons/db/migrator');
+    const { runAddonMigrations } = load('./dist/core/db/moduleMigrator');
     const applied = await runAddonMigrations(db, {
         info: () => {},
         warn: () => {},

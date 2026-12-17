@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import type { ThreadMessage } from '../../src/guild-sync/store';
 import { historyPair } from '../../src/relay-extras/historyPairs';
 import { excludingChannels, pairFinder } from '../../src/relay-extras/pairs';
-import { KeyedQueue } from '../../src/relay-extras/queue';
+import { KeyedQueue } from '../../src/core/util/keyedQueue';
 import { PAIR } from './fakes';
 
 const THREAD: ThreadMessage = {

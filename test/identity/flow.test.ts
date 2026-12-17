@@ -18,7 +18,7 @@ import type {
     PendingLink,
     Side,
 } from '../../src/identity/store';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { FakeLinker } from '../guild-sync/fake-store';
 import { FakeHistoryPorts, FakeHistoryStore } from '../history/fakes';
 

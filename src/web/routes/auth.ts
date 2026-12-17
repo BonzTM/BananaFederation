@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { randomBytes } from 'crypto';
 import * as discordOAuth from '../oauth/discordOAuth';
 import * as fluxerOAuth from '../oauth/fluxerOAuth';
-import logger from '../../utils/logging/logger';
+import logger from '../../core/logger/logger';
 import { isOwner } from '../middleware/auth';
 import type { MeResponse } from '../types';
 

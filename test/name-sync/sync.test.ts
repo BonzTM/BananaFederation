@@ -11,7 +11,7 @@ import {
 } from '../../src/name-sync/sync';
 import { FluxerNameWriter, NAME_BATCH } from '../../src/name-sync/writer';
 import { copyRoutes } from '../../src/name-sync';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 const NOW = new Date('2026-11-27T12:00:00Z');
 const EPOCH = BigInt(1_420_070_400_000);

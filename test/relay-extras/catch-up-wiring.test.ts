@@ -20,7 +20,7 @@ import {
     markFluxerApiBlocked,
     markFluxerApiOk,
 } from '../../src/utils/fluxerApiGuard';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import {
     CONFIG,
     fakeClock,

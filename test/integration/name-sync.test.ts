@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { DataTypes, QueryTypes, Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/addons/db/migrator';
-import { TABLES } from '../../src/addons/db/schema';
+import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
+import { TABLES } from '../../src/core/db/schema';
 import {
     bigintPart,
     bucketOf,
@@ -14,7 +14,7 @@ import {
 import { keyFrom, PRIMARY_KEYS } from '../../src/history-rewrite/kvRows';
 import { PostgresNameStore } from '../../src/name-sync/store';
 import { FluxerNameWriter } from '../../src/name-sync/writer';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 /** Name sync's SQL on Postgres: its store, and the Fluxer-side function. */
 const url = process.env.BF_TEST_POSTGRES_URL;

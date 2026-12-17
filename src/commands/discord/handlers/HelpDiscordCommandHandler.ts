@@ -1,9 +1,9 @@
 import { Client, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import DiscordCommandHandler, {
     DiscordCommandHandlerMessage,
-} from '../DiscordCommandHandler';
+} from '../../../core/commands/DiscordCommandHandler';
 import { getHelpMessage } from '../../../commands/commandList';
-import { EmbedColors } from '../../../utils/embeds';
+import { EmbedColors } from '../../../core/commands/embeds';
 
 export default class HelpDiscordCommandHandler extends DiscordCommandHandler {
     constructor(client: Client) {

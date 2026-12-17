@@ -1,7 +1,7 @@
 import type { ChannelLink } from '../../db/entities/ChannelLink';
 import { Message } from '@fluxerjs/core';
 import MessageRelay from './MessageRelay';
-import logger from '../../utils/logging/logger';
+import logger from '../../core/logger/logger';
 import { formatJoinMessage } from '../../utils/formatJoinMessage';
 import MessageQueueService, { toSerializable } from '../MessageQueueService';
 import { WebhookMessageData, WebhookService } from '../WebhookService';

@@ -12,7 +12,7 @@ import {
     type StatusMessenger,
     type StatusTimers,
 } from '../../src/guild-sync/statusBoard';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { DEFAULT_SETTINGS, FakeStore } from './fake-store';
 
 const LINK = 'link-1';

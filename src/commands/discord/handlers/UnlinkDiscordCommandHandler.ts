@@ -3,10 +3,10 @@ import { LinkService } from '../../../services/LinkService';
 import { WebhookService } from '../../../services/WebhookService';
 import DiscordCommandHandler, {
     DiscordCommandHandlerMessage,
-} from '../DiscordCommandHandler';
-import { COMMAND_PREFIX } from '../../../utils/env';
-import logger from '../../../utils/logging/logger';
-import { EmbedColors } from '../../../utils/embeds';
+} from '../../../core/commands/DiscordCommandHandler';
+import { COMMAND_PREFIX } from '../../../core/config/env';
+import logger from '../../../core/logger/logger';
+import { EmbedColors } from '../../../core/commands/embeds';
 
 type PendingUnlink =
     | { type: 'guild'; fluxerGuildId: string }

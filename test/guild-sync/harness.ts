@@ -3,7 +3,7 @@ import type { AddonMode } from '../../src/addons/config';
 import { runCycle, type CycleDeps } from '../../src/guild-sync/cycle';
 import type { Plan } from '../../src/guild-sync/plan';
 import type { GuildSnapshot } from '../../src/guild-sync/snapshot';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { FakeGuild } from './fake-guild';
 import {
     DEFAULT_SETTINGS,

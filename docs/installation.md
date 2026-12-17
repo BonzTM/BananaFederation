@@ -20,7 +20,7 @@ The [Discord client](../src/discord.ts) requests Guilds, Guild Messages and Mess
 
 ## Choose one PostgreSQL setup
 
-Both Compose options use PostgreSQL and a local image. Set `BF_IMAGE` to override the local tag. SQLite is limited to base-only development. [Add-ons require PostgreSQL](../src/addons/db/migrator.ts).
+Both Compose options use PostgreSQL and a local image. Set `BF_IMAGE` to override the local tag. SQLite is limited to base-only development. [Add-ons require PostgreSQL](../src/core/db/moduleMigrator.ts).
 
 ### New database with Compose
 

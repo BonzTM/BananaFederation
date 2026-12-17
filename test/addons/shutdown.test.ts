@@ -6,7 +6,7 @@ import {
     type ShutdownProcess,
     type ShutdownSignal,
 } from '../../src/addons/shutdown';
-import { createRecordingLogger } from './fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 function fakeProcess() {
     const listeners = new Map<ShutdownSignal, () => void>();

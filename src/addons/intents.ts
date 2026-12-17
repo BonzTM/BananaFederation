@@ -1,6 +1,6 @@
 import { GatewayIntentBits, Partials } from 'discord.js';
 import type { AddonConfig } from './config';
-import type { AddonDatabaseState } from './db/migrator';
+import type { AddonDatabaseState } from '../core/db/moduleMigrator';
 import { addonDatabaseState } from './state';
 
 /**

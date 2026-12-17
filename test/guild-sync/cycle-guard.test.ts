@@ -8,7 +8,7 @@ import {
 } from '../../src/guild-sync/cycleGuard';
 import { runAll, type GuildSyncDeps } from '../../src/guild-sync/index';
 import type { GuildSyncStore } from '../../src/guild-sync/store';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { D_GUILD, F_GUILD, discordGuild } from './fixtures';
 import { setup } from './harness';
 

@@ -1,4 +1,4 @@
-import { FLUXER_BASE_URL } from './env';
+import { FLUXER_BASE_URL } from '../core/config/env';
 
 export const generateDiscordBotInviteLink = (
     clientId: string,

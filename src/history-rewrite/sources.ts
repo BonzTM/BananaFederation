@@ -1,5 +1,5 @@
 import { QueryTypes, type Sequelize } from 'sequelize';
-import { TABLES } from '../addons/db/schema';
+import { TABLES } from '../core/db/schema';
 import type { CopyRow, ReplyTarget } from './plan';
 
 /** One copy to rewrite, with its Discord original from the archive. */

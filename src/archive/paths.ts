@@ -1,4 +1,4 @@
-import { requireWritableDirectory } from '../utils/storage';
+import { requireWritableDirectory } from '../core/util/storage';
 import { lstat, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 

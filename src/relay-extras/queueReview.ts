@@ -1,4 +1,4 @@
-import { MIGRATIONS_TABLE, TABLES } from '../addons/db/schema';
+import { MIGRATIONS_TABLE, TABLES } from '../core/db/schema';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { MAX_ATTEMPTS, validMessageId } from '../services/relayAttempt';
 

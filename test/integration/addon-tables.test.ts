@@ -6,9 +6,9 @@ import { SequelizeStorage } from 'umzug';
 import {
     createAddonUmzug,
     runAddonMigrations,
-} from '../../src/addons/db/migrator';
-import { TABLES } from '../../src/addons/db/schema';
-import { createRecordingLogger } from '../addons/fakes';
+} from '../../src/core/db/moduleMigrator';
+import { TABLES } from '../../src/core/db/schema';
+import { createRecordingLogger } from '../support/fakes';
 
 /**
  * Runs the add-on migrations against a real Postgres. Set
@@ -54,7 +54,7 @@ describe('add-on tables on Postgres', { skip: !url }, () => {
             createdAt: { type: DataTypes.DATE, allowNull: false },
         });
         // The relay's migrator registers its storage model on the same
-        // instance at startup (src/db/migrator.ts). Mirror that here.
+        // instance at startup (src/core/db/migrator.ts). Mirror that here.
         await new SequelizeStorage({ sequelize: db }).executed();
         guildLinkId = randomUUID();
         await db.query(

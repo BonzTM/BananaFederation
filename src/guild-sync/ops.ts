@@ -1,8 +1,4 @@
-import type {
-    ObjectKind,
-    ObjectState,
-    SyncDirection,
-} from '../addons/db/schema';
+import type { ObjectKind, ObjectState, SyncDirection } from '../core/db/schema';
 
 /** Object kinds a plan can act on. Overwrites ride on channel updates. */
 export type SyncKind = Exclude<ObjectKind, 'overwrite'>;

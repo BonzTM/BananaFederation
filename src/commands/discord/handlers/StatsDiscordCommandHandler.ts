@@ -1,17 +1,17 @@
 import { Client, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import DiscordCommandHandler, {
     DiscordCommandHandlerMessage,
-} from '../DiscordCommandHandler';
+} from '../../../core/commands/DiscordCommandHandler';
 import { formatDuration } from '../../../utils/duration';
-import { getHeapUsageMB } from '../../../utils/memory';
+import { getHeapUsageMB } from '../../../core/util/memory';
 import StatsService from '../../../services/statsService/StatsService';
-import { EmbedColors } from '../../../utils/embeds';
+import { EmbedColors } from '../../../core/commands/embeds';
 import {
     DISCORD_APP_ID,
     FLUXER_APP_ID,
     GIT_COMMIT,
     REPO_URL,
-} from '../../../utils/env';
+} from '../../../core/config/env';
 import {
     generateDiscordBotInviteLink,
     generateFluxerBotInviteLink,

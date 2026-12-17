@@ -3,11 +3,14 @@ import { Client, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import { LinkService } from '../../../services/LinkService';
 import DiscordCommandHandler, {
     DiscordCommandHandlerMessage,
-} from '../DiscordCommandHandler';
+} from '../../../core/commands/DiscordCommandHandler';
 import FluxerEntityResolver from '../../../services/entityResolver/FluxerEntityResolver';
-import logger from '../../../utils/logging/logger';
-import { chunkDescriptionLines, EmbedColors } from '../../../utils/embeds';
-import { DISCORD_OWNER_ID } from '../../../utils/env';
+import logger from '../../../core/logger/logger';
+import {
+    chunkDescriptionLines,
+    EmbedColors,
+} from '../../../core/commands/embeds';
+import { DISCORD_OWNER_ID } from '../../../core/config/env';
 
 export default class ListDiscordCommandHandler extends DiscordCommandHandler {
     constructor(

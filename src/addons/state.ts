@@ -1,4 +1,4 @@
-import type { AddonDatabaseState } from './db/migrator';
+import type { AddonDatabaseState } from '../core/db/moduleMigrator';
 
 /**
  * The result of the add-on migrations at startup. The relay's src/index.ts

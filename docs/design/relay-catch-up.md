@@ -14,7 +14,7 @@ A checkpoint records **handoff coverage**. Queue expiry, destination deletion or
 
 ## Thread and forum recovery
 
-**Upgrade warning.** The first scan under [migration 00018](../../src/addons/db/migrations/00018-thread-recovery.ts) can revisit the full configured age window. Review unrecorded legacy posts before enabling a candidate. A pre-upgrade send with no surviving mapping can still duplicate.
+**Upgrade warning.** The first scan under [migration 00018](../../src/core/db/moduleMigrations/00018-thread-recovery.ts) can revisit the full configured age window. Review unrecorded legacy posts before enabling a candidate. A pre-upgrade send with no surviving mapping can still duplicate.
 
 [Startup](../../src/guild-sync/threadCatchUpStart.ts) holds up to 1,000 live creates. Further creates go directly to the relay. Live edits and deletes take precedence over a stale page. The relay remembers changes to up to 1,000 messages during the pass. Overflow prevents further scanned sends until the pass ends.
 

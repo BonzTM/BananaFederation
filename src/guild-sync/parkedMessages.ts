@@ -1,5 +1,5 @@
 import { QueryTypes, type Sequelize } from 'sequelize';
-import { SNAPSHOT_SIDES, TABLES, type SnapshotSide } from '../addons/db/schema';
+import { SNAPSHOT_SIDES, TABLES, type SnapshotSide } from '../core/db/schema';
 
 /**
  * Thread replies held until their thread exists on the other side, or

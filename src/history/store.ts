@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { QueryTypes, type Sequelize } from 'sequelize';
-import { TABLES } from '../addons/db/schema';
+import { TABLES } from '../core/db/schema';
 import { MAX_MAP_ROWS } from '../guild-sync/store';
 import { capMentions } from './mentions';
 import type {

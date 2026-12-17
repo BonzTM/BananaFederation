@@ -9,7 +9,7 @@ import {
     type CatchUpLink,
 } from '../../src/relay-extras/catchUp/runner';
 import { snowflakeBefore } from '../../src/relay-extras/catchUp/select';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import {
     CONFIG,
     fakeClock,

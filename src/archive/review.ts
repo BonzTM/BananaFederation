@@ -1,5 +1,5 @@
 import type { AddonLogger } from '../addons/isolation';
-import type { KeyedQueue } from '../relay-extras/queue';
+import type { KeyedQueue } from '../core/util/keyedQueue';
 import { describe } from './members';
 import { completeMessage } from './parse';
 import type {

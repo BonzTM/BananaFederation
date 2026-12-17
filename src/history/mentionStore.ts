@@ -1,5 +1,5 @@
 import { QueryTypes, type Sequelize } from 'sequelize';
-import { TABLES } from '../addons/db/schema';
+import { TABLES } from '../core/db/schema';
 import { capMentions } from './mentions';
 import { HistoryDataError, parseImported } from './store';
 import type { ImportedMessage } from './types';

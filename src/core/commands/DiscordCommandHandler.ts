@@ -5,9 +5,9 @@ import {
     OmitPartialGroupDMChannel,
     PermissionResolvable,
 } from 'discord.js';
-import CommandHandler from '../CommandHandler';
-import { EmbedColors } from '../../utils/embeds';
-import { DELETE_INVOCATION } from '../../utils/env';
+import CommandHandler from './CommandHandler';
+import { EmbedColors } from './embeds';
+import { DELETE_INVOCATION } from '../config/env';
 
 export type DiscordCommandHandlerMessage = OmitPartialGroupDMChannel<
     Message<boolean>

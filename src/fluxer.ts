@@ -7,14 +7,14 @@ import {
     Message,
     PartialMessage,
 } from '@fluxerjs/core';
-import CommandRegistry from './commands/CommandRegistry';
+import CommandRegistry from './core/commands/CommandRegistry';
 import {
     isCommandString,
     parseCommandString,
-} from './commands/parseCommandString';
-import { EmbedColors } from './utils/embeds';
-import logger from './utils/logging/logger';
-import FluxerCommandHandler from './commands/fluxer/FluxerCommandHandler';
+} from './core/commands/parseCommandString';
+import { EmbedColors } from './core/commands/embeds';
+import logger from './core/logger/logger';
+import FluxerCommandHandler from './core/commands/FluxerCommandHandler';
 import {
     COMMAND_PREFIX,
     DELETE_INVOCATION,
@@ -26,7 +26,7 @@ import {
     FLUXER_MEDIA_URL,
     FLUXER_STATIC_CDN_URL,
     FLUXER_INVITE_URL,
-} from './utils/env';
+} from './core/config/env';
 import { LinkService } from './services/LinkService';
 import LinkFluxerCommandHandler from './commands/fluxer/handlers/LinkFluxerCommandHandler';
 import UnlinkFluxerCommandHandler from './commands/fluxer/handlers/UnlinkFluxerCommandHandler';

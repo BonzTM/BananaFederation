@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { DataTypes, QueryTypes, Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/addons/db/migrator';
-import { TABLES } from '../../src/addons/db/schema';
+import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
+import { TABLES } from '../../src/core/db/schema';
 import {
     bigintPart,
     bigintValue,
@@ -12,7 +12,7 @@ import {
 } from '../../src/fluxer-db/keys';
 import { RewriteJob, type FluxerSide } from '../../src/history-rewrite/job';
 import { BridgeSource } from '../../src/history-rewrite/sources';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 /**
  * The rewrite job against Postgres: Fluxer's fluxer_kv table (layout and

@@ -1,6 +1,6 @@
 import { Channel, Client, Guild, GuildEmoji, Message } from 'discord.js';
 import NodeCache from 'node-cache';
-import logger from '../../utils/logging/logger';
+import logger from '../../core/logger/logger';
 import EntityResolver from '../entityResolver/EntityResolver';
 
 const EMOJI_FAILURE_TTL_SECONDS = 30;

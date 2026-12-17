@@ -7,7 +7,7 @@ import { before, beforeEach, after, it } from 'node:test';
 
 let dir: string;
 let Queue: typeof import('../../src/services/MessageQueueService').default;
-let Row: typeof import('../../src/db/models/QueuedMessageModel').QueuedMessageModel;
+let Row: typeof import('../../src/core/db/models/QueuedMessageModel').QueuedMessageModel;
 const direction = 'discord_to_fluxer';
 const payload = { content: 'fixture', username: 'member', avatarURL: '' };
 const channel = '00000000-0000-4000-8000-000000000001';
@@ -25,7 +25,7 @@ before(async () => {
     process.env.BF_DISCORD_TOKEN = 'fixture';
     process.env.BF_FLUXER_TOKEN = 'fixture';
     Queue = (await import('../../src/services/MessageQueueService')).default;
-    Row = (await import('../../src/db/models/QueuedMessageModel'))
+    Row = (await import('../../src/core/db/models/QueuedMessageModel'))
         .QueuedMessageModel;
     await Row.sync();
 });

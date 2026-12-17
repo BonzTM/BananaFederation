@@ -6,7 +6,7 @@ import {
     PIN_EVIDENCE_WAIT_MS,
     PinRelay,
 } from '../../src/relay-extras/pinRelay';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { FakePlatform, findPairFake } from './fakes';
 
 function setup() {

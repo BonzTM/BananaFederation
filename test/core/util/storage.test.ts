@@ -3,8 +3,11 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { it } from 'node:test';
-import { checkArchiveStorage } from '../../src/archive/paths';
-import { checkConfigStorage, StorageError } from '../../src/utils/storage';
+import { checkArchiveStorage } from '../../../src/archive/paths';
+import {
+    checkConfigStorage,
+    StorageError,
+} from '../../../src/core/util/storage';
 
 it('reports blocked log and archive directories before starting writers', async (t) => {
     if (process.getuid?.() === 0) {

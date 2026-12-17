@@ -34,7 +34,7 @@ before(async () => {
 });
 after(async () => {
     const { QueuedMessageModel: Row } =
-        await import('../../src/db/models/QueuedMessageModel');
+        await import('../../src/core/db/models/QueuedMessageModel');
     await Row.sequelize?.close();
     await rm(work, { recursive: true, force: true });
 });
@@ -259,7 +259,7 @@ async function relayQueueing(webhook: FluxerWebhook) {
     const { default: Queue } =
         await import('../../src/services/MessageQueueService');
     const { QueuedMessageModel: Row } =
-        await import('../../src/db/models/QueuedMessageModel');
+        await import('../../src/core/db/models/QueuedMessageModel');
     await Row.sync();
     const deps = {
         linkService: {
@@ -372,7 +372,7 @@ async function drainOnce(
     await loadWebhookService();
     const queue = await import('../../src/services/MessageQueueService');
     const { QueuedMessageModel } =
-        await import('../../src/db/models/QueuedMessageModel');
+        await import('../../src/core/db/models/QueuedMessageModel');
     const run = {
         updates: [] as Record<string, unknown>[],
         links: [] as unknown[],

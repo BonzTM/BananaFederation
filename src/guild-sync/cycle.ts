@@ -1,4 +1,4 @@
-import type { SyncDirection } from '../addons/db/schema';
+import type { SyncDirection } from '../core/db/schema';
 import type { AddonLogger } from '../addons/isolation';
 import type { AddonMode } from '../addons/config';
 import { INTENT_WINDOW_MS, markAdoptions } from './adopt';

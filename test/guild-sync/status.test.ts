@@ -7,7 +7,7 @@ import {
     type StatusView,
 } from '../../src/guild-sync/status';
 import { EMPTY_BODY, restoreLines } from '../../src/guild-sync/plan';
-import { EmbedColors } from '../../src/utils/embeds';
+import { EmbedColors } from '../../src/core/commands/embeds';
 import { DEFAULT_SETTINGS } from './fake-store';
 
 const AT = new Date('2026-11-25T12:00:00Z');

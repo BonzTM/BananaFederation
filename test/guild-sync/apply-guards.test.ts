@@ -13,7 +13,7 @@ import { diff } from '../../src/guild-sync/diff';
 import type { PlanOp } from '../../src/guild-sync/ops';
 import type { Plan } from '../../src/guild-sync/plan';
 import type { ChannelSnap, ThreadSnap } from '../../src/guild-sync/snapshot';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { FakeGuild } from './fake-guild';
 import {
     FakeAssets,

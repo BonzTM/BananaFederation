@@ -1,5 +1,5 @@
 import { GuildLink } from '../entities/GuildLink';
-import { GuildLinkModel } from '../models';
+import { GuildLinkModel } from '../../core/db/models';
 import { GuildLinkRepository } from '../repositories/GuildLinkRepository';
 
 export class SequelizeGuildLinkRepository implements GuildLinkRepository {

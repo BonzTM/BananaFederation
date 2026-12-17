@@ -11,7 +11,7 @@ import {
 } from '../../src/guild-sync/notices';
 import type { PlanOp } from '../../src/guild-sync/ops';
 import { EMPTY_BODY, type Plan } from '../../src/guild-sync/plan';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 const plan = (overrides: Partial<Plan> = {}): Plan => ({
     id: 'plan-1',

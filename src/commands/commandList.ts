@@ -2,12 +2,12 @@ import {
     EmbedBuilder as DiscordEmbedBuilder,
     MessageReplyOptions,
 } from 'discord.js';
-import { COMMAND_PREFIX } from '../utils/env';
+import { COMMAND_PREFIX } from '../core/config/env';
 import {
     MessageSendOptions,
     EmbedBuilder as FluxerEmbedBuilder,
 } from '@fluxerjs/core';
-import { EmbedColors } from '../utils/embeds';
+import { EmbedColors } from '../core/commands/embeds';
 
 export interface CommandInfo {
     description: string;

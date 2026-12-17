@@ -7,7 +7,7 @@ import { RepeatingTask } from '../addons/loop';
 import type { LinkedGuild } from '../guild-sync/cycle';
 import type { GuildSnapshot } from '../guild-sync/snapshot';
 import { PostgresGuildSyncStore } from '../guild-sync/store';
-import { KeyedQueue } from '../relay-extras/queue';
+import { KeyedQueue } from '../core/util/keyedQueue';
 import { listenToArchiveEdits } from './events';
 import { FileFetcher } from './fileFetch';
 import { DiskFileStore } from './files';

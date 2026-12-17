@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { archivePass, type ArchiveParts } from '../../src/archive';
 import type { ChannelProgress } from '../../src/archive/types';
 import type { GuildSnapshot } from '../../src/guild-sync/snapshot';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { progress } from './fakes';
 
 const LINK = { id: 'link-1', discordGuildId: '100', fluxerGuildId: 'f1' };

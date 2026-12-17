@@ -1,9 +1,9 @@
-import { StorageError } from './utils/storage';
+import { StorageError } from './core/util/storage';
 import { checkArchiveStorage } from './archive/paths';
 import { CachedChannelLinkRepository } from './db/cachedrepos/CachedChannelLinkRepository';
 import { CachedGuildLinkRepository } from './db/cachedrepos/CachedGuildLinkRepository';
 import { CachedMessageLinkRepository } from './db/cachedrepos/CachedMessageLinkRepository';
-import { initDatabase } from './db/migrator';
+import { initDatabase } from './core/db/migrator';
 import { SequelizeChannelLinkRepository } from './db/sequelizerepos/SequelizeChannelLinkRepository';
 import { SequelizeGuildLinkRepository } from './db/sequelizerepos/SequelizeGuildLinkRepository';
 import { SequelizeMessageLinkRepository } from './db/sequelizerepos/SequelizeMessageLinkRepository';
@@ -30,13 +30,13 @@ import {
     QUEUE_TTL_MS,
     REPO_URL,
     WEB_PORT,
-} from './utils/env';
+} from './core/config/env';
 import { createWebApp } from './web/app';
 import {
     generateDiscordBotInviteLink,
     generateFluxerBotInviteLink,
 } from './utils/generateBotInvite';
-import logger from './utils/logging/logger';
+import logger from './core/logger/logger';
 // the add-on bootstrap (src/addons/runtime.ts).
 import { configureAddons, monitorRelay } from './addons/runtime';
 import DiscordStatsService from './services/statsService/DiscordStatsService';

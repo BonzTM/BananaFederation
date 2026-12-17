@@ -1,15 +1,15 @@
 import { Client, EmbedBuilder, Message, PermissionFlags } from '@fluxerjs/core';
-import FluxerCommandHandler from '../FluxerCommandHandler';
+import FluxerCommandHandler from '../../../core/commands/FluxerCommandHandler';
 import { formatDuration } from '../../../utils/duration';
 import StatsService from '../../../services/statsService/StatsService';
-import { getHeapUsageMB } from '../../../utils/memory';
-import { EmbedColors } from '../../../utils/embeds';
+import { getHeapUsageMB } from '../../../core/util/memory';
+import { EmbedColors } from '../../../core/commands/embeds';
 import {
     DISCORD_APP_ID,
     FLUXER_APP_ID,
     GIT_COMMIT,
     REPO_URL,
-} from '../../../utils/env';
+} from '../../../core/config/env';
 import {
     generateDiscordBotInviteLink,
     generateFluxerBotInviteLink,

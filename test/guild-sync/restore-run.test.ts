@@ -7,7 +7,7 @@ import {
     type RestoreRunDeps,
 } from '../../src/guild-sync/restoreCycle';
 import { HISTORY_LOCK_KEY } from '../../src/guild-sync/store';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { FakeLinker, FakeReader, FakeStore } from './fake-store';
 import { channel, discordGuild, mapRow } from './fixtures';
 import { LINK, NOW } from './harness';

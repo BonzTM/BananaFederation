@@ -4,7 +4,7 @@ import type { FlowDeps } from '../../src/identity/flow';
 import { FAILED_REPLY, answer, dryRunNotice } from '../../src/identity/index';
 import { emptyTally } from '../../src/identity/roleSync';
 import type { IdentityStore } from '../../src/identity/store';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 /** A store with one account already linked, so `unlink` sends two DMs. */
 function linkedStore(): IdentityStore {

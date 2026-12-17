@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { DISCORD_APP_ID, FLUXER_APP_ID } from '../../utils/env';
+import { DISCORD_APP_ID, FLUXER_APP_ID } from '../../core/config/env';
 import {
     generateDiscordBotInviteLink,
     generateFluxerBotInviteLink,

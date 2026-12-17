@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildMetadata } from '../../src/utils/buildMetadata';
+import { buildMetadata } from '../../src/core/config/buildMetadata';
 import { relayWebhookName } from '../../src/utils/relayWebhookName';
 
 describe('BananaFederation build links', () => {

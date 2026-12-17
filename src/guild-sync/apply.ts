@@ -1,5 +1,5 @@
 import { isNotFound } from './notFound';
-import type { ObjectState, SyncDirection } from '../addons/db/schema';
+import type { ObjectState, SyncDirection } from '../core/db/schema';
 import type { FailureLedger } from './failures';
 import { UnrecordedWriteError, type AddonLogger } from '../addons/isolation';
 import {

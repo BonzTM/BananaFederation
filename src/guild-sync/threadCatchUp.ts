@@ -1,4 +1,4 @@
-import type { SnapshotSide } from '../addons/db/schema';
+import type { SnapshotSide } from '../core/db/schema';
 import { withTimeout } from '../addons/host';
 import {
     FreshThreadReservationError,

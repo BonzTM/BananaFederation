@@ -11,10 +11,13 @@ import FluxerEntityResolver from '../../../services/entityResolver/FluxerEntityR
 import { matchChannels, ChannelInfo } from '../../../utils/channelMatcher';
 import DiscordCommandHandler, {
     DiscordCommandHandlerMessage,
-} from '../DiscordCommandHandler';
-import { COMMAND_PREFIX } from '../../../utils/env';
-import logger from '../../../utils/logging/logger';
-import { chunkDescriptionLines, EmbedColors } from '../../../utils/embeds';
+} from '../../../core/commands/DiscordCommandHandler';
+import { COMMAND_PREFIX } from '../../../core/config/env';
+import logger from '../../../core/logger/logger';
+import {
+    chunkDescriptionLines,
+    EmbedColors,
+} from '../../../core/commands/embeds';
 
 export default class AutolinkDiscordCommandHandler extends DiscordCommandHandler {
     constructor(

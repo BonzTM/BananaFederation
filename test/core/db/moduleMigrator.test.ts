@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 import { Sequelize } from 'sequelize';
-import type { AddonConfig } from '../../src/addons/config';
+import type { AddonConfig } from '../../../src/addons/config';
 import {
     AddonDatabaseError,
     initAddonDatabase,
     runAddonMigrations,
-} from '../../src/addons/db/migrator';
-import { createRecordingLogger } from './fakes';
+} from '../../../src/core/db/moduleMigrator';
+import { createRecordingLogger } from '../../support/fakes';
 
 const OFF: AddonConfig = {
     enabled: false,

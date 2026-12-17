@@ -1,4 +1,4 @@
-import { isCommandString } from '../commands/parseCommandString';
+import { isCommandString } from '../core/commands/parseCommandString';
 import { defuseCommand } from '../history/format';
 
 /**
@@ -12,12 +12,12 @@ import { defuseCommand } from '../history/format';
  *   space, so it cannot run as a command on the other side.
  */
 
-/** The relay's default prefix, as src/utils/env.ts sets it. */
+/** The relay's default prefix, as src/core/config/env.ts sets it. */
 export const DEFAULT_COMMAND_PREFIX = '!b ';
 
 /**
  * The relay's command prefix (BF_COMMAND_PREFIX). Read here rather than
- * from src/utils/env.ts, which exits the process when tokens are missing.
+ * from src/core/config/env.ts, which exits the process when tokens are missing.
  */
 export function relayCommandPrefix(
     env: NodeJS.ProcessEnv = process.env

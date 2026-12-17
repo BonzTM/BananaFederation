@@ -5,11 +5,14 @@ import {
     PermissionsBitField,
 } from '@fluxerjs/core';
 import { LinkService } from '../../../services/LinkService';
-import FluxerCommandHandler from '../FluxerCommandHandler';
+import FluxerCommandHandler from '../../../core/commands/FluxerCommandHandler';
 import DiscordEntityResolver from '../../../services/entityResolver/DiscordEntityResolver';
-import logger from '../../../utils/logging/logger';
-import { chunkDescriptionLines, EmbedColors } from '../../../utils/embeds';
-import { FLUXER_OWNER_ID } from '../../../utils/env';
+import logger from '../../../core/logger/logger';
+import {
+    chunkDescriptionLines,
+    EmbedColors,
+} from '../../../core/commands/embeds';
+import { FLUXER_OWNER_ID } from '../../../core/config/env';
 
 export default class ListFluxerCommandHandler extends FluxerCommandHandler {
     constructor(

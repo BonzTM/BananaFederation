@@ -11,7 +11,7 @@ import {
 } from '../../src/identity/roleSync';
 import { BAN_REASON, MAX_BANS_PER_HOUR } from '../../src/identity/moderation';
 import type { AccountPair } from '../../src/identity/store';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { DEFAULT_SETTINGS, FakeStore } from '../guild-sync/fake-store';
 import {
     D_GUILD,

@@ -8,18 +8,18 @@ import {
 } from './relayAttempt';
 import type MetricsService from './MetricsService';
 import { Op } from 'sequelize';
-import { QueuedMessageModel } from '../db/models/QueuedMessageModel';
+import { QueuedMessageModel } from '../core/db/models/QueuedMessageModel';
 import WebhookEmbed from './WebhookEmbed';
 import { LinkService } from './LinkService';
 import { WebhookMessageData, WebhookService } from './WebhookService';
-import logger from '../utils/logging/logger';
+import logger from '../core/logger/logger';
 import {
     isFluxerApiBlockError,
     isFluxerApiBlocked,
     markFluxerApiBlocked,
 } from '../utils/fluxerApiGuard';
 import type { ChannelLink } from '../db/entities/ChannelLink';
-import { KeyedQueue } from '../relay-extras/queue';
+import { KeyedQueue } from '../core/util/keyedQueue';
 
 export type SerializableEmbed = ReturnType<WebhookEmbed['toPlainObject']>;
 

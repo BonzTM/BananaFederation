@@ -1,4 +1,4 @@
-import type { SyncDirection } from '../addons/db/schema';
+import type { SyncDirection } from '../core/db/schema';
 import type { IdMap } from './idmap';
 import type { FieldChange, JsonValue, PlanOp } from './ops';
 import { bitOf, mergePermissions, NO_BITS } from './permissions';

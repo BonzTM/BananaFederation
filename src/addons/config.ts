@@ -294,7 +294,7 @@ const MAX_PORT = 65_535;
 
 /**
  * Parses BF_FLUXER_DB_HOST, _PORT, _NAME, _USER and _PASS (or _PASS_FILE,
- * read by src/utils/env.ts). The host and password are required only while
+ * read by src/core/config/env.ts). The host and password are required only while
  * name sync is on.
  */
 function parseFluxerDb(
@@ -353,7 +353,7 @@ function disabledConfig(errors: readonly string[]): AddonConfig {
     };
 }
 
-// Match src/utils/env.ts and src/db/sequelize.ts. The add-ons need PostgreSQL.
+// Match src/core/config/env.ts and src/core/db/sequelize.ts. The add-ons need PostgreSQL.
 function databaseError(env: Env) {
     const dialect = env.BF_DB_DIALECT || 'sqlite';
     return dialect === 'postgres'

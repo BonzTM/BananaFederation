@@ -3,7 +3,7 @@ import { Sequelize } from 'sequelize';
 import { prepareRelay, relayCases } from './catch-up-store-cases';
 
 /**
- * The relay's default database is SQLite (src/db/sequelize.ts), so the
+ * The relay's default database is SQLite (src/core/db/sequelize.ts), so the
  * catch-up queries over its tables must run there too: an in-memory one.
  */
 describe('SqlCatchUpStore on SQLite', () => {

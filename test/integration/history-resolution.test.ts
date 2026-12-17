@@ -5,18 +5,18 @@ import { Sequelize } from 'sequelize';
 import {
     runAddonMigrations,
     createAddonUmzug,
-} from '../../src/addons/db/migrator';
-import { TABLES as T } from '../../src/addons/db/schema';
-import { up as baseline } from '../../src/db/migrations/00001-baseline';
-import { up as recovery } from '../../src/db/migrations/00003-relay-recovery';
+} from '../../src/core/db/moduleMigrator';
+import { TABLES as T } from '../../src/core/db/schema';
+import { up as baseline } from '../../src/core/db/migrations/00001-baseline';
+import { up as recovery } from '../../src/core/db/migrations/00003-relay-recovery';
 import { runSyncCommand } from '../../src/guild-sync/command';
 import { PostgresGuildSyncStore } from '../../src/guild-sync/store';
 import { contentHash } from '../../src/history/format';
 import { PostgresHistoryStore } from '../../src/history/store';
 import { databaseAvailable } from '../../src/services/RelayHealth';
-import { recoveryCounts } from '../../src/addons/db/health';
+import { recoveryCounts } from '../../src/core/health/recoveryCounts';
 import { rehearse, resumeUpgrade } from './history-rehearsal';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 const url = process.env.BF_TEST_POSTGRES_URL;
 const name = 'bananafederation_test_history_resolution';

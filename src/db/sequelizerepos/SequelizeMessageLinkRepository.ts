@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import { MessageLink } from '../entities/MessageLink';
 import { MessageLinkRepository } from '../repositories/MessageLinkRepository';
-import { MessageLinkModel } from '../models/MessageLinkModel';
+import { MessageLinkModel } from '../../core/db/models/MessageLinkModel';
 
 export class SequelizeMessageLinkRepository implements MessageLinkRepository {
     async createMessageLink(

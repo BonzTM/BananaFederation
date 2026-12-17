@@ -2,7 +2,7 @@
 # Only synthetic data. No existing database, volume, credentials or network.
 set -euo pipefail
 umask 077
-if [[ ! -f dist/archive/verifyCli.js ]] || ! compgen -G 'dist/db/migrations/*.js' >/dev/null; then
+if [[ ! -f dist/archive/verifyCli.js ]] || ! compgen -G 'dist/core/db/migrations/*.js' >/dev/null; then
     echo 'Build the bridge with corepack pnpm run build before the restore rehearsal.' >&2
     exit 1
 fi

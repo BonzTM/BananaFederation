@@ -2,8 +2,8 @@ import { checkFluxerLayout } from '../../src/history-rewrite/preflight';
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { DataTypes, QueryTypes, Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/addons/db/migrator';
-import { TABLES } from '../../src/addons/db/schema';
+import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
+import { TABLES } from '../../src/core/db/schema';
 import { bigintValue, bucketOf } from '../../src/fluxer-db/keys';
 import { keyFrom, primaryKey } from '../../src/history-rewrite/kvRows';
 import {
@@ -11,7 +11,7 @@ import {
     ThreadJob,
     threadFluxer,
 } from '../../src/history-rewrite/threadJob';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 /** Moving a forum post to its Discord ID, on Postgres. */
 const url = process.env.BF_TEST_POSTGRES_URL;

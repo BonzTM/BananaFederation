@@ -9,7 +9,7 @@ import { GuildLink } from '../../db/entities/GuildLink';
 import { LinkService } from '../../services/LinkService';
 import { WebhookService } from '../../services/WebhookService';
 import { matchChannels } from '../../utils/channelMatcher';
-import logger from '../../utils/logging/logger';
+import logger from '../../core/logger/logger';
 import type { FluxerClientRef } from '../clientRefs';
 import {
     DiscordManageWebhooks,

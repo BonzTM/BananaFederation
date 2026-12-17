@@ -2,19 +2,19 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { Sequelize } from 'sequelize';
 import { SequelizeStorage, Umzug } from 'umzug';
-import { runAddonMigrations } from '../../src/addons/db/migrator';
+import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
 import { PostgresArchiveStore } from '../../src/archive/store';
 import { DiskFileStore } from '../../src/archive/files';
 import { parseRawMessage } from '../../src/archive/parse';
 import { PostgresHistoryStore } from '../../src/history/store';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { attachment, rawMessage } from '../archive/fakes';
 
 const now = new Date('2026-12-15T00:00:00Z');
 
 async function migrate(db: Sequelize) {
     const runner = new Umzug({
-        migrations: { glob: 'dist/db/migrations/*.js' },
+        migrations: { glob: 'dist/core/db/migrations/*.js' },
         context: db.getQueryInterface(),
         storage: new SequelizeStorage({ sequelize: db }),
         logger: undefined,

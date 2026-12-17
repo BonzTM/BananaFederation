@@ -1,7 +1,7 @@
 import { deliveryFixture } from './thread-delivery-fixture';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { SnapshotSide } from '../../src/addons/db/schema';
+import type { SnapshotSide } from '../../src/core/db/schema';
 import { diff } from '../../src/guild-sync/diff';
 import { mirrorMayWrite } from '../../src/guild-sync/index';
 import { MemoryParkedMessages } from '../../src/guild-sync/parkedMessages';
@@ -19,7 +19,7 @@ import {
 } from '../../src/guild-sync/threadMirror';
 import { ThreadRelay } from '../../src/guild-sync/threadRelay';
 import { UnrecordedWriteError } from '../../src/addons/isolation';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { DEFAULT_SETTINGS, FakeLinker } from './fake-store';
 import { channel, discordGuild, fluxerGuild, mapRow } from './fixtures';
 

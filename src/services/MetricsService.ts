@@ -1,7 +1,7 @@
 import { RelayHealth } from './RelayHealth';
 import http from 'http';
 import { Counter, Gauge, Registry, collectDefaultMetrics } from 'prom-client';
-import logger from '../utils/logging/logger';
+import logger from '../core/logger/logger';
 
 export default class MetricsService {
     private readonly registry = new Registry();

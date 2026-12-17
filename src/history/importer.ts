@@ -1,4 +1,4 @@
-import { cutoffBefore, snowflakeMillis } from '../utils/snowflake';
+import { cutoffBefore, snowflakeMillis } from '../core/util/snowflake';
 import { randomUUID } from 'node:crypto';
 import { disposition } from '../services/relayAttempt';
 import type { AddonLogger } from '../addons/isolation';

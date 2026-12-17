@@ -6,16 +6,20 @@ import {
     GatewayIntentBits,
     Partials,
 } from 'discord.js';
-import { COMMAND_PREFIX, DELETE_INVOCATION, DISCORD_TOKEN } from './utils/env';
-import { EmbedColors } from './utils/embeds';
-import logger from './utils/logging/logger';
+import {
+    COMMAND_PREFIX,
+    DELETE_INVOCATION,
+    DISCORD_TOKEN,
+} from './core/config/env';
+import { EmbedColors } from './core/commands/embeds';
+import logger from './core/logger/logger';
 import { isFluxerApiBlocked } from './utils/fluxerApiGuard';
-import CommandRegistry from './commands/CommandRegistry';
-import DiscordCommandHandler from './commands/discord/DiscordCommandHandler';
+import CommandRegistry from './core/commands/CommandRegistry';
+import DiscordCommandHandler from './core/commands/DiscordCommandHandler';
 import {
     isCommandString,
     parseCommandString,
-} from './commands/parseCommandString';
+} from './core/commands/parseCommandString';
 import { LinkService } from './services/LinkService';
 import LinkDiscordCommandHandler from './commands/discord/handlers/LinkDiscordCommandHandler';
 import UnlinkDiscordCommandHandler from './commands/discord/handlers/UnlinkDiscordCommandHandler';

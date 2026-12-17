@@ -1,5 +1,5 @@
 import { QueryTypes, type Sequelize } from 'sequelize';
-import { TABLES } from '../addons/db/schema';
+import { TABLES } from '../core/db/schema';
 import type { DiscordNames } from './names';
 
 /** One Fluxer copy of a Discord member's message. */

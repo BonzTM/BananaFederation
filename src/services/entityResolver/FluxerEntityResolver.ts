@@ -1,6 +1,6 @@
 import { Channel, Client, Guild, GuildEmoji, Message } from '@fluxerjs/core';
 import NodeCache from 'node-cache';
-import logger from '../../utils/logging/logger';
+import logger from '../../core/logger/logger';
 import {
     isFluxerApiBlockError,
     isFluxerApiBlocked,

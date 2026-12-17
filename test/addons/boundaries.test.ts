@@ -11,6 +11,10 @@ interface Edge {
 }
 const base = process.cwd();
 const roots = ['src', 'dashboard/src'];
+const coreExceptions = new Map([
+    ['src/core/db/moduleMigrator.ts -> src/addons/config', 2],
+    ['src/core/db/moduleMigrator.ts -> src/addons/isolation', 7],
+]);
 
 function dependencies(from: string) {
     const source = readFileSync(from, 'utf8');
@@ -71,6 +75,12 @@ function enforce({ from, to, typeOnly }: Edge) {
         return;
     }
     assert.ok(!to.startsWith('dashboard/'), label);
+    if (
+        from.startsWith('src/core/') &&
+        to.startsWith('src/') &&
+        !to.startsWith('src/core/')
+    )
+        assert.ok(typeOnly && coreExceptions.has(label), label);
     if (to.startsWith('src/history-rewrite'))
         assert.ok(from.startsWith('src/history-rewrite/'), label);
     if (to.startsWith('src/fluxer-db/')) {
@@ -94,8 +104,8 @@ it('keeps direct Fluxer storage access, offline rewrites and the browser separat
         .filter((f) => /new\s+Sequelize\s*\(/.test(readFileSync(f, 'utf8')))
         .sort();
     assert.deepEqual(pools, [
+        'src/core/db/sequelize.ts',
         'src/db/review.ts',
-        'src/db/sequelize.ts',
         'src/fluxer-db/pool.ts',
         'src/history-rewrite/cli.ts',
     ]);

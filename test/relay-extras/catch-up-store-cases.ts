@@ -10,8 +10,8 @@ import type { Sequelize } from 'sequelize';
 import {
     up as recovery,
     down as rollback,
-} from '../../src/db/migrations/00003-relay-recovery';
-import { up as baseline } from '../../src/db/migrations/00001-baseline';
+} from '../../src/core/db/migrations/00003-relay-recovery';
+import { up as baseline } from '../../src/core/db/migrations/00001-baseline';
 import { SqlCatchUpStore } from '../../src/relay-extras/catchUp/store';
 import { HOUR, idAt, NOW } from './catch-up-fakes';
 

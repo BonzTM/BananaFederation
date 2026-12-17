@@ -5,10 +5,10 @@ import { WebhookService } from '../../../services/WebhookService';
 import FluxerEntityResolver from '../../../services/entityResolver/FluxerEntityResolver';
 import DiscordCommandHandler, {
     DiscordCommandHandlerMessage,
-} from '../DiscordCommandHandler';
-import { COMMAND_PREFIX } from '../../../utils/env';
-import logger from '../../../utils/logging/logger';
-import { EmbedColors } from '../../../utils/embeds';
+} from '../../../core/commands/DiscordCommandHandler';
+import { COMMAND_PREFIX } from '../../../core/config/env';
+import logger from '../../../core/logger/logger';
+import { EmbedColors } from '../../../core/commands/embeds';
 
 type PendingLink =
     | { type: 'guild'; fluxerGuildId: string; guildName: string }

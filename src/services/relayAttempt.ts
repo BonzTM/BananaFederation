@@ -1,4 +1,4 @@
-import type { QueuedMessageModel } from '../db/models/QueuedMessageModel';
+import type { QueuedMessageModel } from '../core/db/models/QueuedMessageModel';
 import { isFluxerApiBlockError } from '../utils/fluxerApiGuard';
 import type { WebhookMessageData } from './WebhookService';
 

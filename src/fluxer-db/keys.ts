@@ -12,7 +12,7 @@
  *   (id >> 22) / 864000000 (packages/snowflake/src/SnowflakeBuckets.ts).
  */
 
-import { TIMESTAMP_SHIFT, snowflakeMillis } from '../utils/snowflake';
+import { TIMESTAMP_SHIFT, snowflakeMillis } from '../core/util/snowflake';
 
 const SEPARATOR = '\u001f';
 const SNOWFLAKE = /^\d{1,20}$/;

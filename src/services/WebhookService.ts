@@ -23,7 +23,7 @@ import {
     Client as DiscordClient,
     WebhookClient,
 } from 'discord.js';
-import logger from '../utils/logging/logger';
+import logger from '../core/logger/logger';
 import WebhookEmbed from './WebhookEmbed';
 // pings, native replies and stickers (src/relay-extras/fidelity).
 import {

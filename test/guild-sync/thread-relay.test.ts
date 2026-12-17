@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Client } from '@fluxerjs/core';
 import type { WebhookClient } from 'discord.js';
-import type { SnapshotSide } from '../../src/addons/db/schema';
+import type { SnapshotSide } from '../../src/core/db/schema';
 import type {
     ThreadMessage,
     ThreadRelayStore,
@@ -26,7 +26,7 @@ import {
     fluxerThreadWebhook,
 } from '../../src/guild-sync/threadWebhook';
 import { excludedLinks, type LinkedChannel } from '../../src/guild-sync/links';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { FakeLinker } from './fake-store';
 
 class FakeThreadStore implements ThreadRelayStore {

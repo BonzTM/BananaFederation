@@ -1,6 +1,6 @@
 import type { AddonLogger } from '../addons/isolation';
 import type { FindPair } from './pairs';
-import { KeyedQueue } from './queue';
+import { KeyedQueue } from '../core/util/keyedQueue';
 import { guarded, otherSide, type MessageRef, type Side } from './types';
 
 /**

@@ -6,7 +6,7 @@ import {
     FLUXER_BASE_URL,
     FLUXER_CLIENT_SECRET,
     WEB_PUBLIC_URL,
-} from '../../utils/env';
+} from '../../core/config/env';
 import type { StoredGuild, StoredIdentity } from '../session';
 
 // Account OAuth (authorize/token/@me) lives on the central Fluxer web app,

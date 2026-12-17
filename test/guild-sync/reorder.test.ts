@@ -6,7 +6,7 @@ import { ORDER_PENDING } from '../../src/guild-sync/order';
 import type { PlanOp } from '../../src/guild-sync/ops';
 import type { Plan } from '../../src/guild-sync/plan';
 import { channelMoves } from '../../src/guild-sync/writes';
-import { createRecordingLogger } from '../addons/fakes';
+import { createRecordingLogger } from '../support/fakes';
 import { FakeGuild } from './fake-guild';
 import { FakeAssets, FakeLinker, FakeStore } from './fake-store';
 import {

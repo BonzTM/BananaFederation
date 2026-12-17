@@ -1,12 +1,12 @@
 import { databaseAvailable, type RelayHealth } from '../services/RelayHealth';
 import type HealthCheckService from '../services/HealthCheckService';
-import { recoveryCounts } from './db/health';
+import { recoveryCounts } from '../core/health/recoveryCounts';
 import { addonDatabaseState } from './state';
 import type { AddonsHandle } from './index';
-import sequelize from '../db/sequelize';
+import sequelize from '../core/db/sequelize';
 import { RelayBridge } from '../guild-sync/relayBridge';
-import { COMMAND_PREFIX, DISCORD_OWNER_ID } from '../utils/env';
-import logger from '../utils/logging/logger';
+import { COMMAND_PREFIX, DISCORD_OWNER_ID } from '../core/config/env';
+import logger from '../core/logger/logger';
 import { createAddonBootstrap, type AddonBootstrap } from './bootstrap';
 import { addonDiscordCommands } from './commands';
 import { addonFactories, initAddonDatabase, startAddons } from './index';

@@ -1,7 +1,7 @@
-import { OBJECT_KINDS, type ObjectKind } from '../addons/db/schema';
-import type { PlanStatus } from '../addons/db/schema';
+import { OBJECT_KINDS, type ObjectKind } from '../core/db/schema';
+import type { PlanStatus } from '../core/db/schema';
 import type { JobTotals } from '../history/types';
-import { EmbedColors } from '../utils/embeds';
+import { EmbedColors } from '../core/commands/embeds';
 import type { resolveMode } from './cycle';
 import type { MappedCounts, SyncSettings } from './store';
 
