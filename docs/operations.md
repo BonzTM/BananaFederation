@@ -67,17 +67,16 @@ The [importer](../src/history/importer.ts) retries automatically after a timeout
 
 **Warning.** These are operator procedures for an approved maintenance window. They change Fluxer-side access. They are separate from normal application migrations.
 
-- Provision a dedicated `bananafederation_bridge` login through the database administration system. Do not give it ownership, role escalation, schema creation, table mutation or other privileged memberships. Keep database credentials in a runtime secret. Separate this login from the offline maintenance owner.
-- Review [fluxer-bridge.sql](../deploy/fluxer-bridge.sql). Run it as a trusted owner using `psql -X -f deploy/fluxer-bridge.sql` against the intended isolated Fluxer copy first. The script no longer provisions or rotates a password. It checks for broad write privileges and installs restricted functions in one transaction.
-- Prepare an operator-reviewed `approved-targets.csv` in a private directory. Use the exact header below. Match each guild, channel or thread, current webhook and import evidence independently. Use an exact bot ID only for approved sync-created threads. Leave optional numeric columns empty for denied operations. Set a floor only from a verified oldest native copy. Do not grant a historical hook access to unrelated targets.
+1. Create a dedicated unprivileged `bananafederation_bridge` login. Give it no table access, ownership or role memberships. Keep its password in a runtime secret.
+2. As the Fluxer owner, run [fluxer-bridge.sql](../deploy/fluxer-bridge.sql) once per linked guild against the Fluxer database. Replace the example IDs below. Find the guild's `id` in Fluxer's `GET /users/@me/guilds` response. Use the `id` from `GET /users/@me` authenticated as the bridge bot for `bot_id`.
 
-~~~csv
-guild_id,channel_id,hook_id,rename,bot_id,oldest_bucket
+~~~sh
+psql -X -v guild_id=111111 -v bot_id=222222 -f deploy/fluxer-bridge.sql
 ~~~
 
-**Warning.** [fluxer-scope.sql](../deploy/fluxer-scope.sql) replaces the entire grant list. Retain the prior reviewed manifest. Run `psql -X -f /absolute/path/to/deploy/fluxer-scope.sql` from the private directory using PostgreSQL 16 psql and an owner connection. The script checks the header and rejects empty or duplicate inputs. Revoke access through the administrative system in an emergency.
+Inside a registered guild the bridge role can change the display name of any webhook-authored message without a user author, give webhook-owned threads to the registered bot and lower a channel's search floor, and make no other changes.
 
-Verify the intended role cannot edit the allowlist or KV table. Check an authorized fixture and an unauthorized fixture per operation. Confirm actual row changes. An unmatched target can return zero changes even when the pass completes. Review grants again after new links, hook rotation and thread moves. Protect and back up the manifest. The grant is per target and hook. The current application still selects individual messages within that scope.
+Rerunning updates that guild's bot and preserves other guilds. New channels, threads and hooks need no registration. Name sync skips unregistered guilds and retries automatically. After restoring Fluxer's database from a dump, rerun the script for each linked guild and restart the bridge.
 
 **Offline maintenance.** [History repair](design/history-rewrite.md) changes message IDs and references. Validate the exact Fluxer version, schema markers, triggers, KV layout and index semantics. The automated layout check covers columns, types, relation resolution and primary key. It cannot prove API compatibility. Stop all writers. Keep a network fence in place throughout. Session inspection is a point-in-time check. Plan without `--apply` first. Use a protected file manifest for thread moves. The bucket operation now requires `--buckets --apply`. Never reuse owner credentials in the running bridge. Verify API reads, replies, pins, search, attachments, edits and deletion rights in rehearsal before an independent production decision.
 

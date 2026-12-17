@@ -5,10 +5,13 @@ import { DataTypes, QueryTypes, Sequelize } from 'sequelize';
 import { runAddonMigrations } from '../../src/addons/db/migrator';
 import { TABLES } from '../../src/addons/db/schema';
 import {
+    bigintPart,
+    bucketOf,
     bigintValue,
     messagePartitionKey,
     messageRowKey,
 } from '../../src/fluxer-db/keys';
+import { keyFrom, PRIMARY_KEYS } from '../../src/history-rewrite/kvRows';
 import { PostgresNameStore } from '../../src/name-sync/store';
 import { FluxerNameWriter } from '../../src/name-sync/writer';
 import { createRecordingLogger } from '../addons/fakes';
@@ -41,7 +44,10 @@ async function freshDatabase(name: string): Promise<Sequelize> {
 /** deploy/fluxer-bridge.sql without its psql-only directives. */
 function bridgeFunctions(): string {
     const sql = readFileSync('deploy/fluxer-bridge.sql', 'utf8');
-    return 'BEGIN;\n' + sql.slice(sql.indexOf('CREATE SCHEMA'));
+    return sql
+        .slice(sql.indexOf('BEGIN;'))
+        .replace(":'guild_id'", "'100'")
+        .replace(":'bot_id'", "'1565044763378319360'");
 }
 
 describe('name sync on Postgres', { skip: !url }, () => {
@@ -107,12 +113,105 @@ describe('name sync on Postgres', { skip: !url }, () => {
                 expires_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now(),
                 sort_id bigint, PRIMARY KEY (table_name, row_key))`);
         await fluxer.query(bridgeFunctions());
-        await fluxer.query(`INSERT INTO bananafederation.allowed_targets
-            (guild_id, channel_id, hook_id, rename, bot_id, oldest_bucket) VALUES
-            ('100','300','8',true,null,null), ('100','300','7',true,null,null),
-            ('100','901','7',false,'1565044763378319360',null),
-            ('100','950','7',false,null,158), ('100','951','7',false,null,100)`);
     });
+
+    it('refuses a bridge that owns the scope table even after revocation', async () => {
+        const install = bridgeFunctions()
+            .replace('BEGIN;', '')
+            .replace('COMMIT;', '');
+        await assert.rejects(
+            fluxer.transaction(async (transaction) => {
+                await fluxer.query(
+                    `ALTER TABLE bananafederation.allowed_guilds OWNER TO bananafederation_bridge;
+                     REVOKE ALL ON bananafederation.allowed_guilds FROM bananafederation_bridge;
+                     ${install}`,
+                    { transaction }
+                );
+                throw new Error('Installer accepted table ownership');
+            }),
+            /must not own/
+        );
+    });
+
+    it('refuses a non-inherited role that the bridge can assume', async () => {
+        const install = bridgeFunctions()
+            .replace('BEGIN;', '')
+            .replace('COMMIT;', '');
+        await assert.rejects(
+            fluxer.transaction(async (transaction) => {
+                await fluxer.query(
+                    `
+                CREATE ROLE name_sync_test_owner NOLOGIN;
+                GRANT UPDATE ON public.fluxer_kv TO name_sync_test_owner;
+                GRANT name_sync_test_owner TO bananafederation_bridge WITH INHERIT FALSE, SET TRUE;
+                ${install}`,
+                    { transaction }
+                );
+                throw new Error('Installer accepted role membership');
+            }),
+            /must not be a member of another role/
+        );
+    });
+
+    it('removes legacy grants and overloads on upgrade and preserves other guilds', async () => {
+        await fluxer.query(`
+            CREATE TABLE bananafederation.allowed_targets (channel_id text);
+            CREATE FUNCTION bananafederation.set_webhook_names(text[],text) RETURNS int LANGUAGE sql AS 'SELECT 0';
+            CREATE FUNCTION bananafederation.give_webhook_threads(text) RETURNS int LANGUAGE sql AS 'SELECT 0';
+            INSERT INTO bananafederation.allowed_guilds VALUES ('999','123');
+        `);
+        await fluxer.query(bridgeFunctions());
+        const [result] = await fluxer.query(
+            `
+            SELECT to_regclass('bananafederation.allowed_targets') AS targets,
+                   to_regprocedure('bananafederation.set_webhook_names(text[],text)') AS names,
+                   to_regprocedure('bananafederation.give_webhook_threads(text)') AS threads,
+                   bananafederation.guild_allowed('999','123') AS retained`,
+            { type: QueryTypes.SELECT }
+        );
+        assert.deepEqual(result, {
+            targets: null,
+            names: null,
+            threads: null,
+            retained: true,
+        });
+    });
+
+    async function channel(
+        id: string,
+        guild: string | null,
+        type: number,
+        owner?: string,
+        deleted = false
+    ) {
+        const data = {
+            channel_id: bigintValue(id),
+            soft_deleted: deleted,
+            guild_id: guild ? bigintValue(guild) : null,
+            type,
+            owner_id: owner ? bigintValue(owner) : null,
+        };
+        await fluxer.query(
+            `INSERT INTO fluxer_kv (table_name, partition_key, row_key, row_data)
+             VALUES ('channels', $1, $1, $2::jsonb)`,
+            {
+                bind: [
+                    keyFrom(data, PRIMARY_KEYS.channels),
+                    JSON.stringify(data),
+                ],
+            }
+        );
+    }
+
+    function nameWriter() {
+        return new FluxerNameWriter({
+            rows: <T extends object>(sql: string, bind: readonly unknown[]) =>
+                fluxer.query<T>(sql, {
+                    bind: [...bind],
+                    type: QueryTypes.SELECT,
+                }),
+        });
+    }
 
     it('allows the bridge role to run probes without allowing direct writes', async () => {
         await fluxer.transaction(async (transaction) => {
@@ -125,7 +224,7 @@ describe('name sync on Postgres', { skip: !url }, () => {
             }>(
                 `SELECT
                 has_table_privilege('public.fluxer_kv','UPDATE') AS direct,
-                has_table_privilege('bananafederation.allowed_targets','INSERT') AS scope`,
+                has_table_privilege('bananafederation.allowed_guilds','SELECT,INSERT,UPDATE,DELETE,TRUNCATE') AS scope`,
                 { transaction, type: QueryTypes.SELECT }
             );
             assert.deepEqual(rights, { direct: false, scope: false });
@@ -140,7 +239,12 @@ describe('name sync on Postgres', { skip: !url }, () => {
                         type: QueryTypes.SELECT,
                     }),
             });
+            const bot = '1565044763378319360';
             await writer.check();
+            const logger = createRecordingLogger();
+            assert.equal(await writer.allows('100', bot, logger), true);
+            assert.equal(await writer.allows('101', bot, logger), false);
+            assert.equal(await writer.allows('100', '42', logger), false);
         });
     });
 
@@ -216,17 +320,17 @@ describe('name sync on Postgres', { skip: !url }, () => {
     });
 
     it("lowers a channel's search bound only when it is above the bucket", async () => {
-        const key = (id: string) =>
-            `{"__fluxer_type":"bigint","value":"${id}"}`;
         for (const [id, bucket] of [
             ['950', 434],
             ['951', 100],
+            ['952', 434],
         ] as const) {
+            await channel(id, id === '952' ? '101' : '100', 0);
             await fluxer.query(
                 `INSERT INTO fluxer_kv (table_name, partition_key, row_key, row_data) VALUES ('channel_state', $1, $1, $2::jsonb)`,
                 {
                     bind: [
-                        key(id),
+                        bigintPart(id),
                         JSON.stringify({
                             channel_id: bigintValue(id),
                             created_bucket: bucket,
@@ -235,19 +339,18 @@ describe('name sync on Postgres', { skip: !url }, () => {
                 }
             );
         }
-        const writer = new FluxerNameWriter({
-            rows: <T extends object>(sql: string, bind: readonly unknown[]) =>
-                fluxer.query<T>(sql, {
-                    bind: [...bind],
-                    type: QueryTypes.SELECT,
-                }),
-        });
+        const writer = nameWriter();
         // 573091117793280000 is in bucket 158.
         const oldest = new Map([
             ['950', '573091117793280000'],
             ['951', '573091117793280000'],
+            ['952', '573091117793280000'],
         ]);
-        assert.equal(await writer.lowerBuckets(new Map([['950', '1']])), 0);
+
+        assert.equal(
+            await writer.lowerBuckets(new Map([['951', '573091117793280000']])),
+            0
+        );
         assert.equal(await writer.lowerBuckets(oldest), 1);
         assert.equal(await writer.lowerBuckets(oldest), 0);
         const rows = await fluxer.query<{ id: string; b: number }>(
@@ -258,7 +361,9 @@ describe('name sync on Postgres', { skip: !url }, () => {
         assert.deepEqual(rows, [
             { id: '950', b: 158 },
             { id: '951', b: 100 },
+            { id: '952', b: 434 },
         ]);
+        assert.equal(await writer.lowerBuckets(new Map([['950', '1']])), 1);
         await fluxer.query(
             `DELETE FROM fluxer_kv WHERE table_name = 'channel_state'`
         );
@@ -308,50 +413,53 @@ describe('name sync on Postgres', { skip: !url }, () => {
         ]);
     });
 
-    it('renames only webhook copies without a user author', async () => {
-        const row = (id: string, fields: object) => ({
-            channel_id: bigintValue('300'),
-            message_id: bigintValue(id),
+    async function message(
+        channelId: string,
+        messageId: string,
+        fields: object
+    ) {
+        const data = {
+            channel_id: bigintValue(channelId),
+            message_id: bigintValue(messageId),
+            bucket: bucketOf(messageId),
             webhook_name: 'Old',
             ...fields,
-        });
-        const rows = [
-            ['1011', row('1011', { webhook_id: bigintValue('8') })],
-            [
-                '1012',
-                row('1012', {
-                    webhook_id: bigintValue('7'),
-                    author_id: bigintValue('9'),
-                }),
-            ],
-            ['1013', row('1013', {})],
-        ] as const;
-        for (const [id, data] of rows) {
-            await fluxer.query(
-                `INSERT INTO fluxer_kv (table_name, partition_key, row_key, row_data) VALUES ('messages', $1, $2, $3::jsonb)`,
-                {
-                    bind: [
-                        messagePartitionKey('300', id),
-                        messageRowKey('300', id),
-                        JSON.stringify(data),
-                    ],
-                }
-            );
-        }
-        const writer = new FluxerNameWriter({
-            rows: <T extends object>(sql: string, bind: readonly unknown[]) =>
-                fluxer.query<T>(sql, {
-                    bind: [...bind],
-                    type: QueryTypes.SELECT,
-                }),
-        });
-        await writer.check();
-        const copies = ['1011', '1012', '1013'].map((id) => ({
-            channelId: '300',
-            messageId: id,
-            webhookId: '8',
-            webhookToken: null,
-        }));
+        };
+        await fluxer.query(
+            `INSERT INTO fluxer_kv (table_name, partition_key, row_key, row_data, sort_id)
+             VALUES ('messages', $1, $2, $3::jsonb, $4)`,
+            {
+                bind: [
+                    messagePartitionKey(channelId, messageId),
+                    messageRowKey(channelId, messageId),
+                    JSON.stringify(data),
+                    messageId,
+                ],
+            }
+        );
+        return { channelId, messageId, webhookId: '8', webhookToken: null };
+    }
+
+    it('renames only matching webhook copies without a user author in an allowed thread', async () => {
+        await channel('300', '100', 11, '8');
+        await channel('301', '101', 11, '8');
+        await channel('302', null, 1);
+        await channel('303', '100', 11, '8', true);
+        const hook = { webhook_id: bigintValue('8') };
+        const copies = [
+            await message('300', '1011', hook),
+            await message('300', '1012', {
+                webhook_id: bigintValue('7'),
+                author_id: bigintValue('9'),
+            }),
+            await message('300', '1013', {}),
+            await message('301', '1014', hook),
+            await message('302', '1015', hook),
+            await message('303', '1016', hook),
+            await message('304', '1017', hook),
+            await message('300', '1018', { webhook_id: '8' }),
+        ];
+        const writer = nameWriter();
         assert.equal(
             await writer.rename([{ ...copies[0], webhookId: '9' }], 'Jake'),
             0
@@ -363,100 +471,106 @@ describe('name sync on Postgres', { skip: !url }, () => {
         assert.equal(await writer.rename(copies, 'Jake'), 1);
         assert.equal(await writer.rename(copies, 'Jake'), 0);
         const names = await fluxer.query<{ id: string; name: string }>(
-            `SELECT row_data->'message_id'->>'value' AS id, row_data->>'webhook_name' AS name FROM fluxer_kv ORDER BY 1`,
+            `SELECT row_data->'message_id'->>'value' AS id, row_data->>'webhook_name' AS name FROM fluxer_kv WHERE table_name = 'messages' ORDER BY 1`,
             { type: QueryTypes.SELECT }
         );
         assert.deepEqual(
             names.map((n) => n.name),
-            ['Jake', 'Old', 'Old']
+            ['Jake', 'Old', 'Old', 'Old', 'Old', 'Old', 'Old', 'Old']
         );
         await assert.rejects(writer.rename(copies, ''));
     });
 
-    it("gives webhook-owned threads to the bot and leaves people's threads alone", async () => {
-        const insert = (table: string, key: string, data: object) =>
-            fluxer.query(
-                `INSERT INTO fluxer_kv (table_name, partition_key, row_key, row_data) VALUES ($1, $2, $2, $3::jsonb)`,
+    it('requires the full live channel key before authorizing a rename', async () => {
+        const copy = await message('305', '1019', {
+            webhook_id: bigintValue('8'),
+        });
+        await fluxer.query(
+            `INSERT INTO fluxer_kv (table_name, partition_key, row_key, row_data)
+             VALUES ('channels', $1, $1, $2::jsonb)`,
+            {
+                bind: [
+                    bigintPart('305'),
+                    JSON.stringify({
+                        channel_id: bigintValue('305'),
+                        guild_id: bigintValue('100'),
+                        soft_deleted: false,
+                        type: 11,
+                    }),
+                ],
+            }
+        );
+        const writer = nameWriter();
+        assert.equal(await writer.rename([copy], 'Jake'), 0);
+        await channel('305', '100', 11);
+        assert.equal(await writer.rename([copy], 'Jake'), 1);
+    });
+
+    async function insertThreads() {
+        for (const id of ['7', '8']) {
+            const data = {
+                webhook_id: bigintValue(id),
+                webhook_token: 'fixture',
+            };
+            await fluxer.query(
+                `INSERT INTO fluxer_kv (table_name, partition_key, row_key, row_data)
+                 VALUES ('webhooks', $1, $1, $2::jsonb)`,
                 {
                     bind: [
-                        table,
-                        key,
-                        JSON.stringify({
-                            guild_id: bigintValue('100'),
-                            ...data,
-                        }),
+                        keyFrom(data, ['webhook_id', 'webhook_token']),
+                        JSON.stringify(data),
                     ],
                 }
             );
-        await insert('webhooks', 'w7', { webhook_id: bigintValue('7') });
-        await insert('channels', 't1', {
-            channel_id: bigintValue('901'),
-            type: 11,
-            owner_id: bigintValue('7'),
-        });
-        await insert('channels', 't2', {
-            channel_id: bigintValue('902'),
-            type: 11,
-            owner_id: bigintValue('55'),
-        });
-        await insert('channels', 't4', {
-            channel_id: bigintValue('904'),
-            type: 11,
-            owner_id: bigintValue('7'),
-        });
-        await insert('channels', 't5', {
-            channel_id: bigintValue('905'),
-            type: 11,
-            owner_id: bigintValue('7'),
-            guild_id: bigintValue('101'),
-        });
-        await insert('webhooks', 'w8', { webhook_id: bigintValue('8') });
-        await insert('channels', 't6', {
-            channel_id: bigintValue('906'),
-            type: 11,
-            owner_id: bigintValue('8'),
-        });
-        await insert('channels', 'c1', {
-            channel_id: bigintValue('903'),
-            type: 0,
-            owner_id: bigintValue('7'),
-        });
-        const writer = new FluxerNameWriter({
-            rows: <T extends object>(sql: string, bind: readonly unknown[]) =>
-                fluxer.query<T>(sql, {
-                    bind: [...bind],
-                    type: QueryTypes.SELECT,
-                }),
-        });
+        }
+        await channel('901', '100', 11, '7');
+        await channel('902', '100', 11, '55');
+        await channel('903', '100', 0, '7');
+        await channel('904', '100', 10, '7');
+        await channel('905', '101', 11, '7');
+        await channel('906', '100', 12, '8');
+        await channel('907', '100', 11, '7', true);
+    }
+
+    it('gives new webhook-owned threads only to the registered bot in their guild', async () => {
+        await insertThreads();
+        const writer = nameWriter();
         assert.equal(
-            await writer.giveWebhookThreads('1565044763378319360', '100', {
-                threads: ['901', '902', '903', '905', '906'],
-                hooks: ['7'],
-            }),
-            1
-        );
-        assert.equal(
-            await writer.giveWebhookThreads('1565044763378319360', '100', {
-                threads: ['901', '902', '903', '905', '906'],
+            await writer.giveWebhookThreads('42', '100', {
+                threads: ['901'],
                 hooks: ['7'],
             }),
             0
         );
         assert.equal(
-            await writer.giveWebhookThreads('1565044763378319360', '100', {
+            await writer.giveWebhookThreads('1565044763378319360', '101', {
+                threads: ['905'],
+                hooks: ['7'],
+            }),
+            0
+        );
+        const bot = '1565044763378319360';
+        const scope = {
+            threads: ['901', '902', '903', '905', '906', '907'],
+            hooks: ['7', '55'],
+        };
+        assert.equal(await writer.giveWebhookThreads(bot, '100', scope), 1);
+        assert.equal(await writer.giveWebhookThreads(bot, '100', scope), 0);
+        assert.equal(
+            await writer.giveWebhookThreads(bot, '100', {
                 threads: ['904', '906'],
                 hooks: ['7', '8'],
             }),
-            0
+            2
         );
         const owners = await fluxer.query<{ id: string; owner: string }>(
             `SELECT row_data->'channel_id'->>'value' AS id, row_data->'owner_id'->>'value' AS owner
-             FROM fluxer_kv WHERE table_name = 'channels' ORDER BY 1`,
+             FROM fluxer_kv WHERE table_name = 'channels' AND row_data->'channel_id'->>'value' BETWEEN '901' AND '907' ORDER BY 1`,
             { type: QueryTypes.SELECT }
         );
         assert.deepEqual(
             owners.map((o) => o.owner),
-            ['1565044763378319360', '55', '7', '7', '7', '8']
+            [bot, '55', '7', bot, '7', bot, '7']
         );
     });
 });

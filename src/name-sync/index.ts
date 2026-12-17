@@ -156,6 +156,18 @@ function userChanged(before: User | PartialUser, after: User): boolean {
     );
 }
 
+// The host logs the thrown error. Keep driver metadata and credentials out of it.
+function startupError(error: unknown, password: string): Error {
+    const message =
+        error instanceof Error ? error.message : 'Unknown database error';
+    const detail = /\w+:\/\/|(?:password|pwd|host|dbname)\s*=/i.test(message)
+        ? 'Database connection failed (connection details omitted)'
+        : message.split(password).join('[redacted]');
+    return new Error(
+        `Fluxer name sync startup failed. Check deploy/fluxer-bridge.sql and database access. ${detail}`
+    );
+}
+
 /**
  * Name sync: when a Discord member's name changes, every Fluxer copy of
  * their messages shows the new name (docs/design/history-rewrite.md).
@@ -169,39 +181,22 @@ export function createNameSyncAddon(deps: NameSyncAddonDeps): Addon {
         name: ADDON_NAME,
         async start(context: AddonContext) {
             const logger: AddonLogger = context.logger;
-            db = openFluxerDb(deps.fluxerDb, 'bananafederation-name-sync');
-            const writer = new FluxerNameWriter(db);
+            const pool = openFluxerDb(
+                deps.fluxerDb,
+                'bananafederation-name-sync'
+            );
+            const writer = new FluxerNameWriter(pool);
             const store = new PostgresNameStore(deps.sequelize);
             try {
                 await writer.check();
                 await store.retryFailed();
+                db = pool;
             } catch (error) {
-                await db.close();
-                db = null;
-                throw error;
+                await pool.close();
+                throw startupError(error, deps.fluxerDb.password);
             }
-            const sync = new PostgresGuildSyncStore(deps.sequelize);
-            const run = linkPass(deps, context, store, sync, db);
+            task = nameTask(deps, context, store, db, writer);
             detach = listen(deps.discordClient, store, logger);
-            let seededAt = 0;
-            task = new RepeatingTask(
-                async () => {
-                    const links = await applyLinks(deps, sync, context);
-                    const seed = Date.now() - seededAt > SEED_EVERY_MS;
-                    let more = false;
-                    for (const link of links) {
-                        if (seed)
-                            await store.seed(link.discordGuildId, link.id);
-                        more = (await run(link)) || more;
-                    }
-                    if (seed && links.length > 0) seededAt = Date.now();
-                    return more;
-                },
-                BUSY_DELAY_MS,
-                IDLE_DELAY_MS,
-                () =>
-                    logger.error('[name-sync] Pass failed, retrying next cycle')
-            );
             task.start(FIRST_DELAY_MS);
         },
         async stop() {
@@ -213,6 +208,47 @@ export function createNameSyncAddon(deps: NameSyncAddonDeps): Addon {
             db = null;
         },
     };
+}
+
+function nameTask(
+    deps: NameSyncAddonDeps,
+    context: AddonContext,
+    store: PostgresNameStore,
+    db: FluxerDb,
+    scope: FluxerNameWriter
+): RepeatingTask {
+    const sync = new PostgresGuildSyncStore(deps.sequelize);
+    const run = linkPass(deps, context, store, sync, db);
+
+    const seededAt = new Map<string, number>();
+    return new RepeatingTask(
+        async () => {
+            const links = await applyLinks(deps, sync, context);
+            const bot = deps.fluxerClientRef.current?.user?.id;
+            let more = false;
+            for (const link of links) {
+                if (
+                    !(await scope.allows(
+                        link.fluxerGuildId,
+                        bot,
+                        context.logger,
+                        link.id
+                    ))
+                )
+                    continue;
+                if (Date.now() - (seededAt.get(link.id) ?? 0) > SEED_EVERY_MS) {
+                    await store.seed(link.discordGuildId, link.id);
+                    seededAt.set(link.id, Date.now());
+                }
+                more = (await run(link)) || more;
+            }
+            return more;
+        },
+        BUSY_DELAY_MS,
+        IDLE_DELAY_MS,
+        () =>
+            context.logger.error('[name-sync] Pass failed, retrying next cycle')
+    );
 }
 
 function linkPass(

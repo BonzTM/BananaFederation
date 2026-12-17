@@ -80,6 +80,66 @@ describe('live updates', () => {
 });
 
 describe('FluxerNameWriter', () => {
+    it('warns once for a malformed guild and still checks the next guild', async () => {
+        const logger = createRecordingLogger();
+        const writer = new FluxerNameWriter({
+            rows: async <T extends object>(
+                _sql: string,
+                bind: readonly unknown[]
+            ) => {
+                assert.deepEqual(bind, ['101', '42']);
+                return [{ allowed: true }] as unknown as T[];
+            },
+        });
+        assert.equal(
+            await writer.allows('invalid', '42', logger, 'link-1'),
+            false
+        );
+        assert.equal(
+            await writer.allows('invalid', '42', logger, 'link-1'),
+            false
+        );
+        assert.equal(await writer.allows('101', '42', logger), true);
+        assert.equal(logger.entries.length, 1);
+        assert.equal(logger.entries[0].level, 'warn');
+        assert.match(
+            logger.entries[0].message,
+            /link-1.*invalid Fluxer guild ID/
+        );
+    });
+
+    it('retries missing scope independently and caches only authorized guild and bot pairs', async () => {
+        const logger = createRecordingLogger();
+        let registered = false;
+        let probes = 0;
+        const writer = new FluxerNameWriter({
+            rows: async <T extends object>(
+                _sql: string,
+                bind: readonly unknown[]
+            ) => {
+                probes++;
+                const allowed =
+                    (registered || bind[0] === '101') && bind[1] === '42';
+                return [{ allowed }] as unknown as T[];
+            },
+        });
+        assert.equal(await writer.allows('100', undefined, logger), false);
+        assert.equal(probes, 0);
+        assert.equal(await writer.allows('100', '42', logger), false);
+        assert.equal(await writer.allows('101', '42', logger), true);
+        assert.equal(await writer.allows('100', '42', logger), false);
+        assert.equal(logger.entries.length, 1);
+        assert.match(
+            logger.entries[0].message,
+            /100.*fluxer-bridge.sql.*guild_id and bot_id/
+        );
+        registered = true;
+        assert.equal(await writer.allows('100', '42', logger), true);
+        assert.equal(await writer.allows('100', '42', logger), true);
+        assert.equal(probes, 4);
+        assert.equal(await writer.allows('100', '99', logger), false);
+    });
+
     it('sends row keys in batches and adds up the counts', async () => {
         const calls: unknown[][] = [];
         const writer = new FluxerNameWriter({

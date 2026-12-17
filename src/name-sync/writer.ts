@@ -1,4 +1,10 @@
-import { snowflake, bucketOf, messageRowKey } from '../fluxer-db/keys';
+import type { AddonLogger } from '../addons/isolation';
+import {
+    FluxerKeyError,
+    snowflake,
+    bucketOf,
+    messageRowKey,
+} from '../fluxer-db/keys';
 import type { FluxerDb } from '../fluxer-db/pool';
 import type { CopyRef } from './store';
 import { chunks } from './names';
@@ -19,8 +25,55 @@ export class FluxerNameWriter {
         private readonly guard?: () => Promise<void>
     ) {}
 
-    /** Checks the function exists and the role may run it. */
+    private readonly authorized = new Map<string, string>();
+    private readonly warned = new Set<string>();
+
+    /** Only positive checks are cached. The database enforces scope on every write. */
+    async allows(
+        guild: string,
+        bot: string | undefined,
+        logger: AddonLogger,
+        linkId?: string
+    ): Promise<boolean> {
+        if (!bot) return false;
+        if (this.authorized.get(guild) === bot) return true;
+        try {
+            snowflake(guild);
+        } catch (error) {
+            if (!(error instanceof FluxerKeyError)) throw error;
+            const key = `link:${linkId ?? guild}`;
+            if (!this.warned.has(key)) {
+                this.warned.add(key);
+                logger.warn(
+                    `[name-sync] Skipping link ${linkId ?? '(unknown)'} with invalid Fluxer guild ID.`
+                );
+            }
+            return false;
+        }
+        snowflake(bot);
+        const [scope] = await this.db.rows<{ allowed: unknown }>(
+            'SELECT bananafederation.guild_allowed($1, $2) AS allowed',
+            [guild, bot]
+        );
+        if (scope?.allowed === true) {
+            this.authorized.set(guild, bot);
+            return true;
+        }
+        if (!this.warned.has(guild)) {
+            this.warned.add(guild);
+            logger.warn(
+                `[name-sync] Skipping Fluxer guild ${guild}. Run deploy/fluxer-bridge.sql with guild_id and bot_id for bot ${bot}.`
+            );
+        }
+        return false;
+    }
+
+    /** Check database access without needing a linked guild or a connected bot. */
     async check(): Promise<void> {
+        await this.db.rows('SELECT bananafederation.guild_allowed($1, $2)', [
+            '1',
+            '1',
+        ]);
         await this.setBatch([], 'check', []);
         await this.giveWebhookThreads('1', '1', { threads: [], hooks: [] });
         countOf(
