@@ -61,7 +61,7 @@ export class RelayGate {
         if (!this.open && !this.recurring)
             return this.queue.run(queueKey(side, channelId), relay);
         return this.queue.run(queueKey(side, channelId), async () => {
-            if (await this.copiedOrUnknown(side, messageId)) return;
+            if (await this.isCopied(side, messageId)) return;
             await relay();
         });
     }
@@ -81,22 +81,18 @@ export class RelayGate {
         return box.value as T;
     }
 
-    /**
-     * A recurring scan can safely revisit an unknown result after the
-     * store recovers. A one-shot gate preserves the original live policy.
-     */
-    private async copiedOrUnknown(
-        side: Side,
-        messageId: string
-    ): Promise<boolean> {
+    private async isCopied(side: Side, messageId: string): Promise<boolean> {
         try {
             return await this.alreadyCopied(side, messageId);
-        } catch {
-            const action = this.recurring ? 'deferred to recovery' : 'relaying';
+        } catch (error) {
+            const name =
+                error instanceof Error ? error.constructor?.name : undefined;
+            const kind =
+                name && /^[A-Za-z]{1,48}Error$/.test(name) ? name : 'Error';
             this.logger.warn(
-                `[catch-up] Copy check for live ${side} message ${messageId} failed, ${action}`
+                `[catch-up] Copy check for live ${side} message ${messageId} failed, relaying (${kind})`
             );
-            return this.recurring;
+            return false;
         }
     }
 }

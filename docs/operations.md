@@ -45,7 +45,7 @@ The [inspection CLI](../src/relay-extras/queueReviewCli.ts) opens only the Banan
 | State | Operator action |
 | --- | --- |
 | `pending` | Check throttling, database access and the retry window. A drain can still send. |
-| `unknown` | Compare the source, target and mapping independently. The remote may have accepted the message. The worker holds the entry without resending. |
+| `in_flight` | A send is in progress or was interrupted. The next eligible drain retries an interrupted send without a link or receipt. A duplicate is possible. |
 | `receipt` | Verify the destination ID and mapping. The worker can retry linking until the attempt cap. Preserve a conflict for repair. |
 | `terminal` | Review expiry, rejection or failed edits. Verify the source and destination before planning a repair. |
 

@@ -91,20 +91,23 @@ describe('catch-up gate', () => {
         assert.match(logger.entries[0].message, /m1 failed, relaying/);
     });
 
-    it('defers an unknown live copy to the recurring scan', async () => {
+    it('relays between recurring scans when the copy check fails', async () => {
         const logger = createRecordingLogger();
         const gate = new RelayGate(
             async () => {
-                throw new Error('store unavailable');
+                throw new TypeError('store unavailable');
             },
             logger,
             false,
             true
         );
-        await gate.live('discord', 'c', 'm1', async () =>
-            assert.fail('duplicate risk')
-        );
-        assert.match(logger.entries[0].message, /deferred to recovery/);
+        const sent: string[] = [];
+        await gate.live('discord', 'c', 'm1', async () => {
+            sent.push('m1');
+        });
+        assert.deepEqual(sent, ['m1']);
+        assert.match(logger.entries[0].message, /failed, relaying.*TypeError/);
+        assert.doesNotMatch(logger.entries[0].message, /store unavailable/);
     });
 
     it('passes a failed catch-up on to its caller', async () => {

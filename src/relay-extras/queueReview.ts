@@ -49,7 +49,7 @@ function reviewRow(row: Record<string, unknown>) {
         typeof retryCount !== 'number' ||
         !Number.isSafeInteger(retryCount) ||
         retryCount < 0 ||
-        (state !== 'unknown' &&
+        (state !== 'in_flight' &&
             state !== 'receipt' &&
             state !== 'terminal' &&
             state !== 'pending')
@@ -71,7 +71,7 @@ export async function reviewPage(db: Sequelize, after: string | null) {
     if (after !== null && !UUID.test(after)) throw new Error('Invalid cursor');
     const rows = await db.query<Record<string, unknown>>(
         `SELECT id, direction, "channelLinkId", "sourceMessageId", "deliveredMessageId", "retryCount",
-         CASE WHEN uncertain THEN 'unknown'
+         CASE WHEN uncertain THEN 'in_flight'
               WHEN "deliveredMessageId" IS NOT NULL THEN 'receipt'
               WHEN "retryCount" >= :attempts THEN 'terminal'
               ELSE 'pending' END AS state

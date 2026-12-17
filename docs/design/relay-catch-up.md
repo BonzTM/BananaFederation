@@ -10,7 +10,7 @@
 - Save a monotonic checkpoint only after the page was processed. A new handoff needs a recorded link, history pair or queue entry. Invalid cursors, failed reads, failed handoffs or a deadline inside a page prevent advancement. A full page schedules continuation. A missing channel counts as a failure. An unsupported channel type is skipped.
 - Bound one pass to 1,000 links, ten minutes of starting work and 30 seconds per list wait. Rotate the starting link. More than 1,000 guild links stops the scan. Allow 1.05 seconds between handoffs. The wait deadline cannot cancel an SDK operation already in progress.
 
-A checkpoint records **handoff coverage**. Queue expiry, destination deletion or an old copy with different contents can coexist with a complete scan. A failed copy check on a live create defers it to recovery when recurring scans are enabled. Recovery depends on the source remaining readable and inside the configured window. Missed content may age out.
+A checkpoint records **handoff coverage**. Queue expiry, destination deletion or an old copy with different contents can coexist with a complete scan. If the copy check fails, the bridge logs a warning and relays the live message. Recovery depends on the source remaining readable and inside the configured window. Missed content may age out.
 
 ## Thread and forum recovery
 
@@ -38,18 +38,18 @@ The startup pass covers at most 50 linked guilds, 500 active threads per side an
 With the [queue](../../src/services/MessageQueueService.ts) enabled, ordinary channel creates and replays use a unique row per direction and source message. Run a single writer. The in-process locks coordinate gateway events, scans and drains within that writer.
 
 1. Check for a queued copy or a recorded message link. Resolve the target and webhook.
-2. Save a body-free reservation before the webhook POST. A failed reservation stops the send.
+2. Save a reservation with the payload before the webhook POST. A failed reservation stops the send.
 3. On a valid destination ID, save the receipt before creating the message link. Delete the row only after linking. A drain can finish a pending link without sending again. A conflicting receipt stays for review.
-4. On a timeout, lost response, invalid ID, HTTP 5xx or failure of both receipt writes, keep the reservation for [operator review](../operations.md#queue-inspection). An interruption before the POST can leave the same evidence. Never infer delivery from that marker.
-5. On a rate limit or recognized Fluxer block, keep the retry payload. Use [backoff](../../src/services/relayAttempt.ts) from 30 seconds to five minutes with up to five seconds of jitter. Honor longer retry guidance up to one day, subject to expiry. A rejected reply or sticker can use the existing field fallback. Other permanent request failures discard the body.
+4. On a timeout, lost response, invalid ID or HTTP 5xx, keep the payload and retry. A retry after a lost response can post a second copy. If both receipt writes fail after a confirmed send, create the message link from the delivered ID without sending again. An interruption during the POST leaves the reservation in place. The next drain sends it.
+5. Retry every 30 seconds. See [the retry delay](../../src/services/relayAttempt.ts). On a rate limit or recognized Fluxer block, honor longer retry guidance up to one day, subject to expiry. A drain started by platform recovery retries failed rows for that destination at once. It never bypasses a rate limit. A rejected reply or sticker can use the existing field fallback. Other permanent request failures discard the body.
 
-Drains process up to 100 rows per pass. They run at startup, on recovery and every 30 seconds. A queued edit replaces the unsent payload without extending its lifetime. A delete cancels unsent work. A change after a saved receipt first completes the mapping. A change during uncertain delivery leaves the hold in place. Failed edits and missed events still require investigation.
+Drains process up to 100 rows per pass. They run at startup, on recovery and every 30 seconds. A queued edit replaces the unsent payload without extending its lifetime. A delete cancels unsent work. A change after a saved receipt first completes the mapping. An edit replaces the payload of an interrupted send. A delete cancels its retry. Failed edits and missed events still require investigation.
 
-Payloads expire after `BF_QUEUE_TTL_MS` (five minutes by default) or 20 failed attempts. The drain clears expired bodies. A long outage can exceed this window. Unsent terminal records age out seven days after enqueue or at TTL if longer. Unknown outcomes and unresolved receipts survive expiry. Each successful delivery adds database writes. Measure latency and backlog before rollout.
+Payloads expire after `BF_QUEUE_TTL_MS` (five minutes by default) or 20 failed attempts. The drain clears expired bodies. A long outage can exceed this window. Unsent terminal records age out seven days after enqueue or at TTL if longer. Interrupted sends expire like other unsent work. Unresolved receipts survive expiry. Each successful delivery adds database writes. Measure latency and backlog before rollout.
 
 ## Limits of the evidence
 
-The database and remote webhook cannot commit atomically. The reservation trades possible omissions for protection against blind reposts. A handoff can still need repair. Channel reservations require the queue. Ordinary thread replies use the add-on reservation independently. Join notices, forum creation, history imports and queue-disabled channel sends have separate behavior. Legacy queued payloads have no pre-send reservation evidence. Review them before an upgrade.
+The database and remote webhook cannot commit atomically. The queue prefers delivery over omission. A lost response can therefore produce a second copy. A handoff can still need repair. Channel reservations require the queue. Ordinary thread replies use the add-on reservation independently. Join notices, forum creation, history imports and queue-disabled channel sends have separate behavior. Legacy queued payloads have no pre-send reservation evidence. Review them before an upgrade.
 
 The scan cannot infer a delete from absence. It does not compare existing message bodies, attachments, pins or reactions. It does not guarantee a gap-free destination or replay downtime edits. Never delete a link or advance a cursor manually to force a retry.
 

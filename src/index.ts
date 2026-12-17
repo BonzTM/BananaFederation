@@ -177,7 +177,7 @@ const main = async () => {
 
     healthCheckService.setOnDiscordRecovered(() => {
         queueService
-            ?.drain(webhookService, linkService)
+            ?.drain(webhookService, linkService, 'fluxer_to_discord')
             .catch(() =>
                 logger.error('Queue drain on Discord recovery failed')
             );
@@ -185,7 +185,7 @@ const main = async () => {
     healthCheckService.setOnFluxerRecovered(() => {
         fluxerRestartAttempts = 0;
         queueService
-            ?.drain(webhookService, linkService)
+            ?.drain(webhookService, linkService, 'discord_to_fluxer')
             .catch(() => logger.error('Queue drain on Fluxer recovery failed'));
     });
     healthCheckService.setOnFluxerDown((count) => {

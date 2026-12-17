@@ -1,4 +1,3 @@
-import { disposition } from './relayAttempt';
 import {
     EMBED_RETRY_DELAY_MS,
     embedFallback,
@@ -141,13 +140,10 @@ export class WebhookService {
                 webhookToken
             );
             if (!webhook) return null;
-            const webhookClient = new WebhookClient(
-                {
-                    id: webhookId,
-                    token: webhookToken,
-                },
-                { rest: { retries: 0 } }
-            );
+            const webhookClient = new WebhookClient({
+                id: webhookId,
+                token: webhookToken,
+            });
             return webhookClient;
         } catch (error: unknown) {
             logger.error('Error getting or creating Discord webhook');
@@ -310,8 +306,7 @@ export class WebhookService {
      */
     async sendCopyViaFluxerWebhook(
         webhook: FluxerWebhook,
-        data: WebhookMessageData,
-        allowServerErrorRetry = true
+        data: WebhookMessageData
     ): Promise<FluxerCopyResult> {
         let payload = data;
         // The copy as it was before any embed fallback: kept for the queue
@@ -325,13 +320,7 @@ export class WebhookService {
                 return { ok: true, ...sent, payload };
             } catch (error: unknown) {
                 if (tried.size === 0) whole = payload;
-                // Channel sends quarantine an ambiguous POST. Only explicit field rejections can be retried.
-                const next =
-                    allowServerErrorRetry ||
-                    (disposition(error) === 'rejected' &&
-                        rejectedField(error, payload.fidelity))
-                        ? await this.nextFallback(error, payload, tried)
-                        : null;
+                const next = await this.nextFallback(error, payload, tried);
                 if (!next) {
                     logger.error(
                         `Error sending message via Fluxer webhook${describeRejection(error, payload)}`

@@ -38,19 +38,11 @@ export function disposition(error: unknown) {
     return 'unknown';
 }
 
-export function retryAt(
-    error: unknown,
-    attempt: number,
-    now: number,
-    random: number
-) {
+export function retryAt(error: unknown, now: number) {
     const seconds = (error as { retryAfter?: unknown } | null)?.retryAfter;
     const server =
         typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0
             ? Math.min(Math.ceil(seconds * 1000), 86_400_000)
             : 0;
-    const backoff = Math.min(300_000, 30_000 * 2 ** Math.min(attempt, 4));
-    return new Date(
-        now + Math.max(server, backoff) + Math.floor(5000 * random)
-    );
+    return new Date(now + Math.max(server, 30_000));
 }

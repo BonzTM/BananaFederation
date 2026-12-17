@@ -256,10 +256,8 @@ function bridgeRecording(sent: WebhookMessageData[], starter?: unknown) {
         webhookService: {
             sendCopyViaFluxerWebhook: async (
                 _hook: unknown,
-                payload: WebhookMessageData,
-                retryServerErrors: boolean
+                payload: WebhookMessageData
             ) => {
-                assert.equal(retryServerErrors, false);
                 sent.push(payload);
                 return { ok: true, messageId: 'f-copy', payload };
             },

@@ -128,15 +128,6 @@ export default class MessageQueueService {
             const where = { direction, sourceMessageId };
             const row = await QueuedMessageModel.findOne({ where });
             if (!row) return;
-            if (row.uncertain) {
-                await row.update({
-                    lastError: edit
-                        ? 'Edit during unknown delivery'
-                        : 'Delete during unknown delivery',
-                });
-                handled = true;
-                return;
-            }
             if (row.deliveredMessageId) {
                 await this.restoreReceipt(row, links, row.deliveredMessageId);
                 return;
@@ -146,7 +137,6 @@ export default class MessageQueueService {
                 await QueuedMessageModel.destroy({
                     where: {
                         ...where,
-                        uncertain: false,
                         deliveredMessageId: null,
                     },
                 });
@@ -178,7 +168,6 @@ export default class MessageQueueService {
                 {
                     where: {
                         id: row.id,
-                        uncertain: false,
                         deliveredMessageId: null,
                         retryCount: { [Op.lt]: MAX_ATTEMPTS },
                         createdAt: {
@@ -189,6 +178,7 @@ export default class MessageQueueService {
             );
         } catch {
             await row.update({
+                uncertain: false,
                 payload: '{}',
                 lastError: 'Edit failed',
                 retryCount: MAX_ATTEMPTS,
@@ -221,16 +211,29 @@ export default class MessageQueueService {
         await row.destroy();
     }
 
-    drain(webhooks: WebhookService, links: LinkService): Promise<void> {
-        this.draining ??= this.drainBatch(webhooks, links).finally(() => {
-            this.draining = null;
+    drain(
+        webhooks: WebhookService,
+        links: LinkService,
+        recovered?: Direction
+    ): Promise<void> {
+        if (this.draining && !recovered) return this.draining;
+        // A running batch may already have skipped the recovered destination.
+        const run = () => this.drainBatch(webhooks, links, recovered);
+        const batch = this.draining ? this.draining.then(run, run) : run();
+        const active = batch.finally(() => {
+            if (this.draining === active) this.draining = null;
         });
-        return this.draining;
+        this.draining = active;
+        return active;
     }
 
-    private async drainBatch(webhooks: WebhookService, links: LinkService) {
+    private async drainBatch(
+        webhooks: WebhookService,
+        links: LinkService,
+        recovered?: Direction
+    ) {
         await this.expire();
-        const batch = await this.batch();
+        const batch = await this.batch(recovered);
         for (const item of batch) {
             await this.pending.run(
                 item.direction + item.sourceMessageId,
@@ -238,10 +241,11 @@ export default class MessageQueueService {
                     const entry = await QueuedMessageModel.findByPk(item.id);
                     if (
                         entry &&
-                        !entry.uncertain &&
                         entry.retryCount < MAX_ATTEMPTS &&
                         (!entry.retryAfter ||
-                            entry.retryAfter.getTime() <= Date.now())
+                            entry.retryAfter.getTime() <= Date.now() ||
+                            (entry.direction === recovered &&
+                                entry.lastError === 'Delivery failed'))
                     )
                         await this.retry(entry, webhooks, links);
                 }
@@ -253,12 +257,16 @@ export default class MessageQueueService {
     private async expire() {
         const now = Date.now();
         const [expired] = await QueuedMessageModel.update(
-            { retryCount: MAX_ATTEMPTS, payload: '{}', lastError: 'Expired' },
+            {
+                uncertain: false,
+                retryCount: MAX_ATTEMPTS,
+                payload: '{}',
+                lastError: 'Expired',
+            },
             {
                 where: {
                     createdAt: { [Op.lt]: new Date(now - this.ttlMs) },
                     deliveredMessageId: null,
-                    uncertain: false,
                     retryCount: { [Op.lt]: MAX_ATTEMPTS },
                 },
             }
@@ -275,13 +283,12 @@ export default class MessageQueueService {
                     ),
                 },
                 deliveredMessageId: null,
-                uncertain: false,
                 retryCount: { [Op.gte]: MAX_ATTEMPTS },
             },
         });
     }
 
-    private batch() {
+    private batch(recovered?: Direction) {
         const eligible = isFluxerApiBlocked()
             ? {
                   [Op.or]: [
@@ -298,13 +305,16 @@ export default class MessageQueueService {
             ],
             limit: 100,
             where: {
-                uncertain: false,
                 retryCount: { [Op.lt]: MAX_ATTEMPTS },
                 ...eligible,
+                ...(recovered ? { direction: recovered } : {}),
                 [Op.and]: [
                     {
                         [Op.or]: [
                             { retryAfter: null },
+                            ...(recovered
+                                ? [{ lastError: 'Delivery failed' }]
+                                : []),
                             { retryAfter: { [Op.lte]: new Date() } },
                         ],
                     },
@@ -320,12 +330,7 @@ export default class MessageQueueService {
             order: [['createdAt', 'ASC']],
         });
         const review = await QueuedMessageModel.count({
-            where: {
-                [Op.or]: [
-                    { uncertain: true },
-                    { retryCount: { [Op.gte]: MAX_ATTEMPTS } },
-                ],
-            },
+            where: { retryCount: { [Op.gte]: MAX_ATTEMPTS } },
         });
         this.metrics.queueAge.set(
             oldest
@@ -410,18 +415,15 @@ export default class MessageQueueService {
     ) {
         if (isFluxerApiBlockError(error)) markFluxerApiBlocked();
         this.metrics?.messageRelayErrors.inc({ direction: entry.direction });
-        if (entry.uncertain) {
-            logger.error(`Queue entry ${entry.id} needs delivery review`);
-            if (entry.isNewRecord)
-                throw new Error('Could not reserve delivery');
-            return;
-        }
+        if (entry.isNewRecord && entry.uncertain)
+            throw new Error('Could not reserve delivery');
         if (
             !entry.deliveredMessageId &&
             (error instanceof InvalidPayload ||
                 disposition(error) === 'rejected')
         ) {
             await persist(entry, {
+                uncertain: false,
                 retryCount: MAX_ATTEMPTS,
                 payload: '{}',
                 lastError: 'Preparation rejected',
@@ -430,9 +432,15 @@ export default class MessageQueueService {
             return;
         }
         const retryCount = entry.retryCount + 1;
-        const lastError = entry.deliveredMessageId
+        const now = Date.now();
+        const retryAfter = entry.deliveredMessageId
+            ? null
+            : retryAt(error, now);
+        const lastError = !retryAfter
             ? 'Receipt pending'
-            : 'Delivery failed';
+            : retryAfter.getTime() > now + 30_000
+              ? 'Throttled'
+              : 'Delivery failed';
         const payload =
             entry.deliveredMessageId || retryCount >= MAX_ATTEMPTS
                 ? '{}'
@@ -440,12 +448,11 @@ export default class MessageQueueService {
                   ? JSON.stringify(toSerializable(live))
                   : entry.payload;
         await persist(entry, {
+            uncertain: false,
             retryCount,
             lastError,
             payload,
-            retryAfter: entry.deliveredMessageId
-                ? null
-                : retryAt(error, entry.retryCount, Date.now(), Math.random()),
+            retryAfter,
         });
         logger.warn(
             `Queue entry ${entry.id} attempt ${retryCount} failed (${lastError})`
@@ -461,12 +468,7 @@ export default class MessageQueueService {
         await persist(entry, {
             uncertain: false,
             retryCount,
-            retryAfter: retryAt(
-                error,
-                entry.retryCount,
-                Date.now(),
-                Math.random()
-            ),
+            retryAfter: retryAt(error, Date.now()),
             lastError: 'Throttled',
             payload:
                 retryCount >= MAX_ATTEMPTS
@@ -487,39 +489,37 @@ export default class MessageQueueService {
             entry.createdAt?.getTime() < Date.now() - this.ttlMs
         ) {
             await persist(entry, {
+                uncertain: false,
                 retryCount: MAX_ATTEMPTS,
                 payload: '{}',
                 lastError: 'Expired',
             });
             return null;
         }
-        // Commit the marker before the remote side effect. No message body is
-        // needed to hold an ambiguous result across restarts.
+        // The per-source lock serializes sends. A restart can drain the saved copy.
         await persist(entry, {
             uncertain: true,
             lastError: 'Outcome unknown',
-            payload: '{}',
+            payload: JSON.stringify(toSerializable(payload)),
             retryAfter: null,
         });
-        // A failed ORM update may mutate the instance. Never infer that a
-        // POST is retryable from that instance after the reservation commits.
+        const result = await send(payload);
+        if (!result.ok) {
+            await this.rejected(entry, result.error, result.payload);
+            return null;
+        }
+        if (!validMessageId(result.messageId))
+            throw new Error('Missing delivery receipt');
         try {
-            const result = await send(payload);
-            if (!result.ok) {
-                await this.rejected(entry, result.error, result.payload);
-                return null;
-            }
-            if (!validMessageId(result.messageId))
-                throw new Error('Missing delivery receipt');
             await this.receipt(entry, result.messageId);
-            return result.messageId;
         } catch {
+            // The link can still record the confirmed delivery.
             this.metrics?.messageRelayErrors.inc({
                 direction: entry.direction,
             });
-            logger.error(`Queue entry ${entry.id} needs delivery review`);
-            return null;
+            logger.error(`Queue entry ${entry.id} could not store receipt`);
         }
+        return result.messageId;
     }
 
     private async rejected(
@@ -527,17 +527,18 @@ export default class MessageQueueService {
         error: unknown,
         payload: WebhookMessageData
     ) {
+        const outcome = disposition(error);
+        if (outcome === 'unknown') return this.failed(entry, error, payload);
         if (isFluxerApiBlockError(error)) markFluxerApiBlocked();
         this.metrics?.messageRelayErrors.inc({ direction: entry.direction });
-        const outcome = disposition(error);
         if (outcome === 'throttled') return this.defer(entry, payload, error);
-        if (outcome === 'rejected')
-            await entry.update({
-                uncertain: false,
-                retryCount: MAX_ATTEMPTS,
-                lastError: 'Rejected',
-            });
-        logger.warn(`Queue entry ${entry.id} needs review (${outcome})`);
+        await entry.update({
+            uncertain: false,
+            payload: '{}',
+            retryCount: MAX_ATTEMPTS,
+            lastError: 'Rejected',
+        });
+        logger.warn(`Queue entry ${entry.id} needs review (rejected)`);
     }
 
     private async receipt(entry: QueuedMessageModel, id: string) {
@@ -624,7 +625,7 @@ async function prepare(
             channel.fluxerWebhookToken
         );
         return (data: WebhookMessageData) =>
-            service.sendCopyViaFluxerWebhook(hook, data, false);
+            service.sendCopyViaFluxerWebhook(hook, data);
     }
     const hook = await service.getDiscordWebhook(
         channel.discordWebhookId,

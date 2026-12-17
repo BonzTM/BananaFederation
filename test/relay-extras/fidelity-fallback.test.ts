@@ -328,13 +328,27 @@ describe('queued copies with extended relay fields', () => {
         assert.equal(run.links.length, 1);
     });
 
-    it('stops after a single ambiguous 503 and keeps the in-flight marker', async () => {
-        const { webhook, sent } = scripted([DOWN(), null]);
+    it('retries a queued copy with a quote embed after a 503', async () => {
+        const { webhook, sent } = scripted([GONE(), DOWN(), null]);
+        const run = await drainOnce(webhook);
+        assert.equal(sent.length, 3);
+        assert.deepEqual(descriptions(sent[2].embeds), ['original']);
+        assert.equal(run.destroyed, true);
+    });
+
+    it('schedules a queued copy without embeds for retry after a 503', async () => {
+        const { webhook, sent } = scripted([DOWN()]);
         const run = await drainOnce(webhook);
         assert.equal(sent.length, 1);
         assert.equal(run.destroyed, false);
-        assert.equal(run.updates[run.updates.length - 1]?.uncertain, true);
-        assert.equal(run.updates[run.updates.length - 1]?.payload, '{}');
+        const retry = run.updates[run.updates.length - 1];
+        assert.equal(retry?.uncertain, false);
+        assert.equal(retry?.retryCount, 1);
+        assert.ok(retry?.retryAfter instanceof Date);
+        assert.deepEqual(
+            JSON.parse(String(retry.payload)).fidelity,
+            nativeCopy().fidelity
+        );
     });
     it('rewrites a queued entry without the field Fluxer rejected', async () => {
         const { webhook, sent } = scripted([GONE(), THROTTLED()]);

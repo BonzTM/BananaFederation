@@ -419,8 +419,7 @@ export class RelayBridge
             );
             const sent = await webhookService.sendCopyViaFluxerWebhook(
                 this.fluxerWebhook(link, threadId),
-                payload,
-                false
+                payload
             );
             if (!sent.ok) throw sent.error;
             return sent.messageId;
@@ -1035,8 +1034,7 @@ export class RelayBridge
             throw new Error('Invalid history destination');
         const sent = await this.up.webhookService.sendCopyViaFluxerWebhook(
             copyWebhook(this.fluxer(), target),
-            payload,
-            false
+            payload
         );
         if (!sent.ok) throw sent.error;
         if (

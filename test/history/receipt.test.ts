@@ -82,7 +82,7 @@ it('rejects invalid, cross-channel and foreign webhook receipts without another 
     }
 });
 
-it('rejects an inconsistent route before sending and never retries an ambiguous POST', async () => {
+it('rejects an inconsistent route before sending and bounds 503 retries for embeds', async () => {
     let calls = 0;
     const bridge = await sender(async () => {
         calls++;
@@ -99,5 +99,5 @@ it('rejects an inconsistent route before sending and never retries an ambiguous 
             embeds: [new WebhookEmbed({ title: 'test' })],
         })
     );
-    assert.equal(calls, 1);
+    assert.equal(calls, 3);
 });

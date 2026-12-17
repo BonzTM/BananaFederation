@@ -1,3 +1,4 @@
+import { MAX_ATTEMPTS } from '../../src/services/relayAttempt';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -87,6 +88,7 @@ it('expires payloads, preserves unresolved receipts and cancels unsent work', as
         { createdAt: new Date(Date.now() - 120000) },
         { where: { direction } }
     );
+    await Row.update({ uncertain: true }, { where: { sourceMessageId: '2' } });
     const lookups: string[] = [];
     const links = {
         getMessageLinkByDiscordMessageId: async (id: string) => {
@@ -101,39 +103,89 @@ it('expires payloads, preserves unresolved receipts and cancels unsent work', as
     });
     assert.equal(expired.lastError, 'Expired');
     assert.equal(expired.payload, '{}');
+    assert.equal(expired.uncertain, false);
     assert.equal(receipt.deliveredMessageId, '4');
     assert.equal(receipt.payload, '{}');
     assert.equal(receipt.retryCount, 1);
 });
 
-it('persists a body-free marker before sending and holds unknown delivery through a restart', async () => {
+it('retries a timeout after backoff and links the recovered copy', async () => {
     const queue = new Queue(60000);
-    let marker;
+    let offline = true;
+    const { webhooks, links, calls, linked } = destination(async () => {
+        if (offline) throw new Error('request timed out');
+        return '19';
+    });
+    const start = Date.now();
+    await queue.submit(copy, webhooks, links);
+    const row = await onlyRow();
+    assert.equal(row.uncertain, false);
+    assert.equal(row.retryCount, 1);
+    assert.ok(row.retryAfter && row.retryAfter.getTime() >= start + 30000);
+    offline = false;
+    await queue.drain(webhooks, links);
+    assert.deepEqual(calls, ['fixture']);
+    await row.update({ retryAfter: new Date(0) });
+    await queue.drain(webhooks, links);
+    assert.deepEqual(calls, ['fixture', 'fixture']);
+    assert.ok(linked());
+    assert.equal(await Row.count(), 0);
+});
+
+it('retries a failed send immediately when its destination recovers', async () => {
+    const queue = new Queue(60000);
+    let offline = true;
     const { webhooks, links, calls } = destination(async () => {
-        const row = await onlyRow();
-        marker = [row.uncertain, row.payload];
-        throw new Error('lost response');
+        if (offline) throw { status: 503 };
+        return '19';
     });
     await queue.submit(copy, webhooks, links);
-    assert.deepEqual(marker, [true, '{}']);
-    await Row.update({ createdAt: new Date(0) }, { where: {} });
-    const restart = new Queue(60000);
-    await restart.drain(webhooks, links);
-    await restart.submit(copy, webhooks, links);
-    assert.ok(
-        await restart.beforeChange(
-            copy.direction,
-            '12',
-            links,
-            async () => payload
-        )
-    );
-    assert.ok(await restart.beforeChange(copy.direction, '12', links));
+    offline = false;
+    await queue.drain(webhooks, links, direction);
     assert.deepEqual(calls, ['fixture']);
+    await queue.drain(webhooks, links, copy.direction);
+    assert.deepEqual(calls, ['fixture', 'fixture']);
+    assert.equal(await Row.count(), 0);
+});
+
+it('stops retrying server errors at the attempt limit', async () => {
+    const queue = new Queue(60000);
+    const { webhooks, links, calls } = destination(async () => {
+        throw { status: 502 };
+    });
+    await queue.enqueue(copy.direction, channel, '12', payload);
+    await (await onlyRow()).update({ retryCount: MAX_ATTEMPTS - 2 });
+    await queue.drain(webhooks, links);
+    const retry = await onlyRow();
+    assert.ok(
+        retry.retryAfter && retry.retryAfter.getTime() <= Date.now() + 30000
+    );
+    await retry.update({ retryAfter: new Date(0) });
+    await queue.drain(webhooks, links);
     const row = await onlyRow();
-    assert.equal(row.uncertain, true);
+    assert.equal(row.retryCount, MAX_ATTEMPTS);
     assert.equal(row.payload, '{}');
-    assert.equal(row.lastError, 'Delete during unknown delivery');
+    assert.equal(row.uncertain, false);
+    await row.update({ retryAfter: new Date(0) });
+    await queue.drain(webhooks, links);
+    assert.deepEqual(calls, ['fixture', 'fixture']);
+});
+
+it('applies edits and deletes to interrupted sends before the next drain', async () => {
+    const queue = new Queue(60000);
+    const { webhooks, links, calls } = destination(async () => '19');
+    await queue.enqueue(copy.direction, channel, '12', payload);
+    await queue.enqueue(copy.direction, channel, '13', payload);
+    await Row.update({ uncertain: true }, { where: {} });
+    await queue.beforeChange(copy.direction, '12', links, async () => ({
+        ...payload,
+        content: 'edited',
+    }));
+    await queue.beforeChange(copy.direction, '13', links);
+    assert.equal((await onlyRow()).sourceMessageId, '12');
+    await queue.drain(webhooks, links);
+    assert.deepEqual(calls, ['edited']);
+    assert.equal(await Row.count(), 0);
 });
 
 it('never posts if saving the reservation fails', async (t) => {
@@ -149,8 +201,8 @@ it('never posts if saving the reservation fails', async (t) => {
     assert.equal(await Row.count(), 0);
 });
 
-it('preserves the hold when both receipt writes fail after delivery', async (t) => {
-    const { webhooks, links, calls } = destination(async () => '19');
+it('links the delivered copy when both receipt writes fail', async (t) => {
+    const { webhooks, links, calls, linked } = destination(async () => '19');
     t.mock.method(
         Row.prototype,
         'update',
@@ -164,11 +216,10 @@ it('preserves the hold when both receipt writes fail after delivery', async (t) 
     });
     await new Queue(60000).submit(copy, webhooks, links);
     t.mock.restoreAll();
-    const restart = new Queue(60000);
-    await restart.drain(webhooks, links);
-    await restart.submit(copy, webhooks, links);
+    assert.ok(linked());
+    await new Queue(60000).drain(webhooks, links);
     assert.deepEqual(calls, ['fixture']);
-    assert.equal((await onlyRow()).uncertain, true);
+    assert.equal(await Row.count(), 0);
 });
 
 it('repairs a receipt before a live change and serializes overlapping creates', async () => {
@@ -232,7 +283,7 @@ it('honors retry guidance and drains only the latest edit after throttling', asy
         }
     );
     assert.equal(edited, true);
-    await queue.drain(webhooks, links);
+    await queue.drain(webhooks, links, copy.direction);
     assert.deepEqual(calls, ['fixture']);
     await Row.update({ retryAfter: new Date(0) }, { where: {} });
     await queue.drain(webhooks, links);
@@ -314,7 +365,7 @@ it('paginates a read-only inspection without loading user content or arbitrary e
         assert.equal(new Set(entries.map((r) => r.id)).size, 101);
         assert.deepEqual(
             new Set(entries.map((r) => r.state)),
-            new Set(['receipt', 'pending', 'terminal', 'unknown'])
+            new Set(['receipt', 'pending', 'terminal', 'in_flight'])
         );
         assert.doesNotMatch(
             JSON.stringify(entries),
@@ -360,11 +411,11 @@ it('applies a live edit to the destination restored from a receipt', async () =>
     assert.equal(await Row.count(), 0);
 });
 
-it('quarantines a malformed receipt and refuses to send an invalid payload', async () => {
+it('queues a malformed receipt for retry and refuses to send an invalid payload', async () => {
     const queue = new Queue(60000);
     const { webhooks, links, calls } = destination(async () => 'invalid');
     await queue.submit(copy, webhooks, links);
-    assert.equal((await onlyRow()).uncertain, true);
+    assert.equal((await onlyRow()).retryCount, 1);
     await Row.create({
         direction: copy.direction,
         channelLinkId: channel,

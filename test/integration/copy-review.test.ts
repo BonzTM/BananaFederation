@@ -392,7 +392,7 @@ describe('Read-only copy inventory on PostgreSQL', { skip: !url }, () => {
                 'mapped',
                 'mapped',
                 'conflict',
-                'unknown',
+                'in_flight',
                 'receipt',
                 'pending',
                 'terminal',

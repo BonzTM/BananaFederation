@@ -43,6 +43,7 @@ export type Delivery =
     | 'mapped'
     | 'receipt'
     | 'unknown'
+    | 'in_flight'
     | 'pending'
     | 'terminal'
     | 'unmapped'

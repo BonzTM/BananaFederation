@@ -78,7 +78,7 @@ export default class MetricsService {
     );
     public readonly queueReview = this.gauge(
         'bananafederation_queue_review',
-        'Uncertain, rejected, expired or exhausted queue entries, -1 before sampling'
+        'Rejected, expired or exhausted queue entries, -1 before sampling'
     );
     public readonly recoveryFailures = this.gauge(
         'bananafederation_channel_recovery_failures',

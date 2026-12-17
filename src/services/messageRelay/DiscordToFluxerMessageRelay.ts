@@ -142,8 +142,7 @@ export default class DiscordToFluxerMessageRelay extends MessageRelay<
 
             const sent = await webhookService.sendCopyViaFluxerWebhook(
                 webhook,
-                msg,
-                false
+                msg
             );
             queued = sent.payload;
             if (!sent.ok) throw sent.error;

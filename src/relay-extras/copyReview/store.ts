@@ -82,7 +82,7 @@ const links = {
 
 const attempts = {
     channel: `SELECT "sourceMessageId" AS id,"deliveredMessageId" AS receipt,
-             CASE WHEN uncertain THEN 'unknown' WHEN "deliveredMessageId" IS NOT NULL THEN 'receipt'
+             CASE WHEN uncertain THEN 'in_flight' WHEN "deliveredMessageId" IS NOT NULL THEN 'receipt'
               WHEN "retryCount">=${MAX_ATTEMPTS} THEN 'terminal' ELSE 'pending' END AS state
              FROM queued_messages WHERE "channelLinkId"=$binding AND direction='discord_to_fluxer'`,
     thread: `SELECT "messageId" AS id,"receiptId" AS receipt,
@@ -147,12 +147,15 @@ function delivery(row: Row, kind: Scope['kind']): Evidence['delivery'] {
     if (
         state === 'conflict' ||
         (copy && copy !== receipt) ||
-        (state === 'unknown' && receipt)
+        ((state === 'unknown' || state === 'in_flight') && receipt)
     )
         return 'conflict';
     if (state === 'receipt' && receipt) return 'receipt';
     if (
-        (state === 'unknown' || state === 'terminal' || state === 'pending') &&
+        (state === 'unknown' ||
+            state === 'in_flight' ||
+            state === 'terminal' ||
+            state === 'pending') &&
         !receipt
     )
         return state;
