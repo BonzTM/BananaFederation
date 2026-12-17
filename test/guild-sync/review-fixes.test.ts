@@ -9,8 +9,8 @@ import {
     MAX_BACKOFF_MS,
     MemoryFailureLedger,
 } from '../../src/guild-sync/failures';
-import { IdMap } from '../../src/guild-sync/idmap';
-import type { PlanOp } from '../../src/guild-sync/ops';
+import { IdMap } from '../../src/core/mapping/idmap';
+import type { PlanOp } from '../../src/core/mapping/ops';
 import { writeFor, type WriteContext } from '../../src/guild-sync/writes';
 import {
     D_GUILD,

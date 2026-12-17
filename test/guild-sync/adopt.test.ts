@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import {
-    markAdoptions,
-    snowflakeTime,
-    type CreateIntent,
-} from '../../src/guild-sync/adopt';
-import { IdMap } from '../../src/guild-sync/idmap';
-import type { PlanOp } from '../../src/guild-sync/ops';
-import type { ThreadSnap } from '../../src/guild-sync/snapshot';
+import { snowflakeTime } from '../../src/core/util/snowflake';
+import { markAdoptions, type CreateIntent } from '../../src/guild-sync/adopt';
+import { IdMap } from '../../src/core/mapping/idmap';
+import type { PlanOp } from '../../src/core/mapping/ops';
+import type { ThreadSnap } from '../../src/core/mapping/snapshot';
 import {
     D_GUILD,
     F_GUILD,

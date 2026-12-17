@@ -13,7 +13,7 @@ import {
 } from './core/config/env';
 import { EmbedColors } from './core/commands/embeds';
 import logger from './core/logger/logger';
-import { isFluxerApiBlocked } from './utils/fluxerApiGuard';
+import { isFluxerApiBlocked } from './core/platforms/fluxerApiGuard';
 import CommandRegistry from './core/commands/CommandRegistry';
 import DiscordCommandHandler from './core/commands/DiscordCommandHandler';
 import {
@@ -28,11 +28,11 @@ import { WebhookService } from './services/WebhookService';
 import DiscordToFluxerMessageRelay from './services/messageRelay/DiscordToFluxerMessageRelay';
 import HelpDiscordCommandHandler from './commands/discord/handlers/HelpDiscordCommandHandler';
 import AutolinkDiscordCommandHandler from './commands/discord/handlers/AutolinkDiscordCommandHandler';
-import HealthCheckService from './services/HealthCheckService';
-import FluxerEntityResolver from './services/entityResolver/FluxerEntityResolver';
-import DiscordEntityResolver from './services/entityResolver/DiscordEntityResolver';
+import HealthCheckService from './core/health/HealthCheckService';
+import FluxerEntityResolver from './core/platforms/entityResolver/FluxerEntityResolver';
+import DiscordEntityResolver from './core/platforms/entityResolver/DiscordEntityResolver';
 import DiscordMessageTransformer from './services/messageTransformer/DiscordMessageTransformer';
-import MetricsService from './services/MetricsService';
+import MetricsService from './core/health/MetricsService';
 import MessageQueueService from './services/MessageQueueService';
 import FluxerStatsService from './services/statsService/FluxerStatsService';
 import DiscordStatsService from './services/statsService/DiscordStatsService';

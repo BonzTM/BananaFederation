@@ -1,7 +1,11 @@
 import type { SyncDirection } from '../core/db/schema';
-import type { IdMap } from './idmap';
-import type { FieldChange, JsonValue, PlanOp } from './ops';
-import { bitOf, mergePermissions, NO_BITS } from './permissions';
+import type { IdMap } from '../core/mapping/idmap';
+import type { FieldChange, JsonValue, PlanOp } from '../core/mapping/ops';
+import {
+    bitOf,
+    mergePermissions,
+    NO_BITS,
+} from '../core/platforms/permissions';
 import {
     channelMapKind,
     managedMembers,
@@ -12,9 +16,9 @@ import {
     projectSticker,
     type Fields,
     type ProjectionContext,
-} from './project';
-import type { ChannelSnap, GuildSnapshot } from './snapshot';
-import { channelKind, copyType } from './snapshot';
+} from '../core/mapping/project';
+import type { ChannelSnap, GuildSnapshot } from '../core/mapping/snapshot';
+import { channelKind, copyType } from '../core/mapping/snapshot';
 import { layoutGroup } from './order';
 import type {
     ChannelMove,

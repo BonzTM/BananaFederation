@@ -1,9 +1,9 @@
 import type { Client as FluxerClient } from '@fluxerjs/core';
 import type { Client as DiscordClient } from 'discord.js';
 import type { AddonLogger } from '../../addons/isolation';
-import { SEND_INTERVAL_MS } from '../../history/limits';
+import { SEND_INTERVAL_MS } from '../../core/platforms/limits';
 import type { Side } from '../types';
-import type { CatchUpConfig } from './config';
+import type { CatchUpConfig } from '../../core/config/catchUp';
 import {
     createCatchUpHooks,
     RelayGate,
@@ -28,7 +28,7 @@ export const CATCH_UP_LIMITS: CatchUpLimits = {
     budgetMs: 10 * 60_000,
     fetchTimeoutMs: 30_000,
     // Fluxer allows 60 webhook messages a minute per webhook
-    // (src/history/limits.ts:5-6).
+    // (src/core/platforms/limits.ts:5-6).
     sendIntervalMs: SEND_INTERVAL_MS,
     maxLinks: 1_000,
 };

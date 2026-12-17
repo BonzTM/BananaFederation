@@ -12,13 +12,10 @@ import type { Addon, AddonContext } from '../addons/host';
 import type { AddonLogger } from '../addons/isolation';
 import { RepeatingTask } from '../addons/loop';
 import { resolveMode, type LinkedGuild } from '../guild-sync/cycle';
-import { isNotFound } from '../guild-sync/notFound';
+import { isNotFound } from '../core/platforms/notFound';
 import { PostgresGuildSyncStore } from '../guild-sync/store';
-import {
-    openFluxerDb,
-    type FluxerDb,
-    type FluxerDbSettings,
-} from '../fluxer-db/pool';
+import { type FluxerDbSettings } from '../core/config/modules';
+import { openFluxerDb, type FluxerDb } from '../fluxer-db/pool';
 import type { DiscordNames } from './names';
 import { PostgresNameStore, type CopyRef } from './store';
 import { NameSync, describe, type NameSyncPorts } from './sync';

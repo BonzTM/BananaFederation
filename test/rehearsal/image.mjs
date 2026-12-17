@@ -89,8 +89,8 @@ async function dashboard() {
 }
 
 async function probes(db) {
-    const Metrics = load('./dist/services/MetricsService').default;
-    const { databaseAvailable } = load('./dist/services/RelayHealth');
+    const Metrics = load('./dist/core/health/MetricsService').default;
+    const { databaseAvailable } = load('./dist/core/health/RelayHealth');
     const metrics = new Metrics(9091);
     await request(9091, 'livez', 204);
     await request(9091, 'readyz', 503);

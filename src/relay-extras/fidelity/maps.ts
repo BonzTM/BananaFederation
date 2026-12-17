@@ -1,4 +1,4 @@
-import type { MapRow } from '../../guild-sync/ops';
+import type { MapRow } from '../../core/mapping/ops';
 import type { AccountPair, Side } from './types';
 
 /** Source ID to target ID, for one direction of one guild link. */

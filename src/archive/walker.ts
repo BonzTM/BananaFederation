@@ -1,6 +1,6 @@
 import type { KeyedQueue } from '../core/util/keyedQueue';
 import type { AddonLogger } from '../addons/isolation';
-import { isNotFound } from '../guild-sync/notFound';
+import { isNotFound } from '../core/platforms/notFound';
 import type { FileFetcher } from './fileFetch';
 import { describe, pageAuthors, type MemberSnapshots } from './members';
 import { filesOf, completeMessage } from './parse';

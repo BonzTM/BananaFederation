@@ -3,7 +3,7 @@ import type { Client as DiscordClient } from 'discord.js';
 import type { Sequelize } from 'sequelize';
 import type { Addon, AddonContext } from '../addons/host';
 import { PostgresGuildSyncStore } from '../guild-sync/store';
-import { followFluxerClient } from '../guild-sync/threadEvents';
+import { followFluxerClient } from '../core/platforms/followFluxerClient';
 import { EmojiTranslator } from './emojiMap';
 import { listenToDiscord, listenToFluxer, type Wrap } from './events';
 import { installFidelity } from './fidelity';

@@ -1,7 +1,7 @@
 import { AddonTimeoutError, withTimeout } from '../../addons/host';
 import type { ReadResult } from '../health';
-import type { SyncKind } from '../ops';
-import type { GuildSnapshot } from '../snapshot';
+import type { SyncKind } from '../../core/mapping/ops';
+import type { GuildSnapshot } from '../../core/mapping/snapshot';
 
 /** Reads one platform over REST. Never reads the gateway cache. */
 export interface GuildReader {

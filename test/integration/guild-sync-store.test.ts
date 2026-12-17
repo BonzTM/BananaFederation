@@ -6,7 +6,7 @@ import { DataTypes, QueryTypes, Sequelize } from 'sequelize';
 import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
 import { TABLES, type ObjectKind } from '../../src/core/db/schema';
 import { EMPTY_BODY } from '../../src/guild-sync/plan';
-import { stableJson } from '../../src/guild-sync/snapshot';
+import { stableJson } from '../../src/core/mapping/snapshot';
 import { latestIntent } from '../../src/guild-sync/adopt';
 import { PostgresParkedMessages } from '../../src/guild-sync/parkedMessages';
 import {

@@ -1,7 +1,7 @@
 import type { AddonLogger } from '../addons/isolation';
 import type { MissingCopy } from './diff';
 import type { ChannelLinker } from './links';
-import type { Finding, MapRow } from './ops';
+import type { Finding, MapRow } from '../core/mapping/ops';
 import type { GuildReader } from './readers/reader';
 import {
     MAX_RESTORES_PER_CYCLE,
@@ -14,7 +14,7 @@ import {
     restoreRoom,
     type RestoreItem,
 } from './restore';
-import type { GuildSnapshot } from './snapshot';
+import type { GuildSnapshot } from '../core/mapping/snapshot';
 import {
     HISTORY_LOCK_KEY,
     type GuildSyncStore,

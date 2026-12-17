@@ -1,13 +1,5 @@
 import { QueryTypes, Sequelize } from 'sequelize';
-
-/** BF_FLUXER_DB_*: the connection to Fluxer's Postgres. */
-export interface FluxerDbSettings {
-    readonly host: string;
-    readonly port: number;
-    readonly database: string;
-    readonly user: string;
-    readonly password: string;
-}
+import type { FluxerDbSettings } from '../core/config/modules';
 
 /** Every query stops after this long. */
 export const FLUXER_DB_STATEMENT_TIMEOUT_MS = 15_000;

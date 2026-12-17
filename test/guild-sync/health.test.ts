@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { checkShrink, checkSourceHealth } from '../../src/guild-sync/health';
-import { countObjects } from '../../src/guild-sync/snapshot';
+import { countObjects } from '../../src/core/mapping/snapshot';
 import { channel, discordGuild } from './fixtures';
 
 const LIMITS = { shrinkPercent: 10, shrinkMinObjects: 5 };

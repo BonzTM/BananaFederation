@@ -1,7 +1,7 @@
 import { LinkService } from '../LinkService';
 import MessageTransformer from '../messageTransformer/MessageTransformer';
 import { WebhookMessageData, WebhookService } from '../WebhookService';
-import MetricsService from '../MetricsService';
+import MetricsService from '../../core/health/MetricsService';
 import MessageQueueService from '../MessageQueueService';
 
 export default abstract class MessageRelay<RelayMessage> {

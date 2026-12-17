@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { PermissionFlagsBits } from 'discord.js';
-import { historyLocks } from '../../src/guild-sync/project';
+import { historyLocks } from '../../src/core/mapping/project';
 import { D_GUILD, F_GUILD, channel, discordGuild, role } from './fixtures';
 import { opCount, setup } from './harness';
 

@@ -4,8 +4,8 @@ import {
     AddonConfigError,
     parseAddonConfig,
     requireAddonConfig,
-} from '../../src/addons/config';
-import { SEND_INTERVAL_MS } from '../../src/history/limits';
+} from '../../../src/core/config/modules';
+import { SEND_INTERVAL_MS } from '../../../src/core/platforms/limits';
 
 const ON = { BF_ADDONS_ENABLED: 'true', BF_DB_DIALECT: 'postgres' };
 

@@ -4,7 +4,7 @@ import {
     CatchUpConfigError,
     parseCatchUpConfig,
     requireCatchUpConfig,
-} from '../../src/relay-extras/catchUp/config';
+} from '../../../src/core/config/catchUp';
 
 const HOUR = 60 * 60_000;
 

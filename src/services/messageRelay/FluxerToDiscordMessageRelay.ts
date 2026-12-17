@@ -5,10 +5,10 @@ import logger from '../../core/logger/logger';
 import { formatJoinMessage } from '../../utils/formatJoinMessage';
 import MessageQueueService, { toSerializable } from '../MessageQueueService';
 import { WebhookMessageData, WebhookService } from '../WebhookService';
-import DiscordEntityResolver from '../entityResolver/DiscordEntityResolver';
+import DiscordEntityResolver from '../../core/platforms/entityResolver/DiscordEntityResolver';
 import { LinkService } from '../LinkService';
 import MessageTransformer from '../messageTransformer/MessageTransformer';
-import MetricsService from '../MetricsService';
+import MetricsService from '../../core/health/MetricsService';
 
 export default class FluxerToDiscordMessageRelay extends MessageRelay<Message> {
     private readonly discordEntityResolver: DiscordEntityResolver;

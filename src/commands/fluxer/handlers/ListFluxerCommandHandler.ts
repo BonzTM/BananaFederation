@@ -6,7 +6,7 @@ import {
 } from '@fluxerjs/core';
 import { LinkService } from '../../../services/LinkService';
 import FluxerCommandHandler from '../../../core/commands/FluxerCommandHandler';
-import DiscordEntityResolver from '../../../services/entityResolver/DiscordEntityResolver';
+import DiscordEntityResolver from '../../../core/platforms/entityResolver/DiscordEntityResolver';
 import logger from '../../../core/logger/logger';
 import {
     chunkDescriptionLines,

@@ -1,9 +1,9 @@
 import type { SyncDirection } from '../core/db/schema';
-import type { Finding, MapRow, PlanOp, SyncKind } from './ops';
-import { destIdOf, isRemoval, sourceIdOf } from './ops';
-import type { IdMap } from './idmap';
-import type { GuildSnapshot } from './snapshot';
-import { channelKind } from './snapshot';
+import type { Finding, MapRow, PlanOp, SyncKind } from '../core/mapping/ops';
+import { destIdOf, isRemoval, sourceIdOf } from '../core/mapping/ops';
+import type { IdMap } from '../core/mapping/idmap';
+import type { GuildSnapshot } from '../core/mapping/snapshot';
+import { channelKind } from '../core/mapping/snapshot';
 
 /** The guard settings one cycle reads from `addon_settings`. */
 export interface GuardSettings {

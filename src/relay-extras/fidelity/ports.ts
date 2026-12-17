@@ -1,6 +1,6 @@
 import type { Client as FluxerClient } from '@fluxerjs/core';
 import type { Sequelize } from 'sequelize';
-import { isNotFound } from '../../guild-sync/apply';
+import { isNotFound } from '../../core/platforms/notFound';
 import type { AddonLogger } from '../../addons/isolation';
 import type { ChannelLinker } from '../../guild-sync/links';
 import type { PostgresGuildSyncStore } from '../../guild-sync/store';

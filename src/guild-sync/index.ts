@@ -5,7 +5,7 @@ import type { Client as FluxerClient } from '@fluxerjs/core';
 import type { Sequelize } from 'sequelize';
 import type { Addon, AddonContext } from '../addons/host';
 import type { AddonLogger } from '../addons/isolation';
-import type { CatchUpConfig } from '../relay-extras/catchUp/config';
+import type { CatchUpConfig } from '../core/config/catchUp';
 import { DiscordAssetSource } from './assets';
 import {
     resolveMode,
@@ -34,8 +34,8 @@ import {
 } from './store';
 import { StatusBoard } from './statusBoard';
 import type { StatusSignal } from './statusSignal';
+import { followFluxerClient } from '../core/platforms/followFluxerClient';
 import {
-    followFluxerClient,
     listenToDiscordThreads,
     listenToFluxerThreadSettings,
     listenToFluxerThreads,

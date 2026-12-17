@@ -1,8 +1,8 @@
 import type { Client as FluxerClient } from '@fluxerjs/core';
 import type { Client as DiscordClient } from 'discord.js';
 import type { AddonLogger } from '../addons/isolation';
-import { SEND_INTERVAL_MS } from '../history/limits';
-import type { CatchUpConfig } from '../relay-extras/catchUp/config';
+import { SEND_INTERVAL_MS } from '../core/platforms/limits';
+import type { CatchUpConfig } from '../core/config/catchUp';
 import type { LinkedGuild } from './cycle';
 import {
     ThreadCatchUp,
@@ -21,7 +21,7 @@ export const THREAD_CATCH_UP_LIMITS: ThreadCatchUpLimits = {
     fetchTimeoutMs: 30_000,
     budgetMs: 10 * 60_000,
     // Fluxer allows 60 webhook messages a minute per webhook
-    // (src/history/limits.ts:5-6).
+    // (src/core/platforms/limits.ts:5-6).
     sendIntervalMs: SEND_INTERVAL_MS,
 };
 

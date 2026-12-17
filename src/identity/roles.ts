@@ -1,6 +1,6 @@
-import type { MapRow } from '../guild-sync/ops';
-import { bitOf, NO_BITS } from '../guild-sync/permissions';
-import type { GuildSnapshot } from '../guild-sync/snapshot';
+import type { MapRow } from '../core/mapping/ops';
+import { bitOf, NO_BITS } from '../core/platforms/permissions';
+import type { GuildSnapshot } from '../core/mapping/snapshot';
 
 /**
  * Which roles follow a linked member (design: Role-membership sync). Only

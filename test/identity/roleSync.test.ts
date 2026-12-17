@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { AddonMode } from '../../src/addons/config';
+import type { AddonMode } from '../../src/core/config/modules';
 import type { LinkedGuild } from '../../src/guild-sync/cycle';
 import type { MemberState } from '../../src/identity/ports';
 import {

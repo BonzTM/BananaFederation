@@ -10,8 +10,8 @@ import {
     trackMissing,
     type GuardSettings,
 } from '../../src/guild-sync/guards';
-import { IdMap } from '../../src/guild-sync/idmap';
-import type { PlanOp } from '../../src/guild-sync/ops';
+import { IdMap } from '../../src/core/mapping/idmap';
+import type { PlanOp } from '../../src/core/mapping/ops';
 import { D_GUILD, F_GUILD, channel, discordGuild, mapRow } from './fixtures';
 
 const SETTINGS: GuardSettings = {

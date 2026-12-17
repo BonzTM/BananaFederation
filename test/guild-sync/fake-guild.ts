@@ -4,9 +4,9 @@ import type {
     ChannelSnap,
     GuildSnapshot,
     RoleSnap,
-} from '../../src/guild-sync/snapshot';
+} from '../../src/core/mapping/snapshot';
 import { layoutGroup } from '../../src/guild-sync/order';
-import { THREAD_ONLY_TYPES } from '../../src/guild-sync/snapshot';
+import { THREAD_ONLY_TYPES } from '../../src/core/mapping/snapshot';
 import type {
     ChannelMove,
     ChannelPatch,

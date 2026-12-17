@@ -5,7 +5,7 @@ import type { Addon, AddonContext } from '../addons/host';
 import type { AddonLogger } from '../addons/isolation';
 import { RepeatingTask } from '../addons/loop';
 import type { LinkedGuild } from '../guild-sync/cycle';
-import type { GuildSnapshot } from '../guild-sync/snapshot';
+import type { GuildSnapshot } from '../core/mapping/snapshot';
 import { PostgresGuildSyncStore } from '../guild-sync/store';
 import { KeyedQueue } from '../core/util/keyedQueue';
 import { listenToArchiveEdits } from './events';

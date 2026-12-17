@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { PermissionFlags } from '@fluxerjs/util';
 import { PermissionFlagsBits } from 'discord.js';
-import { IdMap } from '../../src/guild-sync/idmap';
-import type { PlanOp } from '../../src/guild-sync/ops';
+import { IdMap } from '../../src/core/mapping/idmap';
+import type { PlanOp } from '../../src/core/mapping/ops';
 import {
     mergeOverwrites,
     positionsFor,

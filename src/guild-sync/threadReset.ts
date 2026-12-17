@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { MapRow } from './ops';
-import type { GuildSnapshot } from './snapshot';
+import type { MapRow } from '../core/mapping/ops';
+import type { GuildSnapshot } from '../core/mapping/snapshot';
 import type { CopiedThread, SyncSettings } from './store';
 
 /**

@@ -3,9 +3,9 @@ import type { MissingCopy } from './diff';
 import type { GuardSettings } from './guards';
 import { presentIds, threadProtected } from './guards';
 import { checkSourceHealth, type ShrinkLimits } from './health';
-import type { Finding, MapRow, SyncKind } from './ops';
-import { destIdOf } from './ops';
-import type { GuildSnapshot } from './snapshot';
+import type { Finding, MapRow, SyncKind } from '../core/mapping/ops';
+import { destIdOf } from '../core/mapping/ops';
+import type { GuildSnapshot } from '../core/mapping/snapshot';
 
 /**
  * Restores copies the sync created that were deleted on Fluxer. A copy

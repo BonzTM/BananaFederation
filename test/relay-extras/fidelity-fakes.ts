@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Message as FluxerMessage } from '@fluxerjs/core';
-import type { MapRow } from '../../src/guild-sync/ops';
+import type { MapRow } from '../../src/core/mapping/ops';
 import type { MessagePair } from '../../src/relay-extras/types';
 import type {
     AccountPair,

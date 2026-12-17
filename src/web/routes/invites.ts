@@ -3,7 +3,7 @@ import { DISCORD_APP_ID, FLUXER_APP_ID } from '../../core/config/env';
 import {
     generateDiscordBotInviteLink,
     generateFluxerBotInviteLink,
-} from '../../utils/generateBotInvite';
+} from '../../core/platforms/generateBotInvite';
 import type { InviteLinkResponse } from '../types';
 
 const BOT_PERMISSIONS = '536947712';

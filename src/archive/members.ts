@@ -1,5 +1,5 @@
 import type { AddonLogger } from '../addons/isolation';
-import { isNotFound } from '../guild-sync/notFound';
+import { isNotFound } from '../core/platforms/notFound';
 import { memberFromUser, parseRawMember } from './parse';
 import type { PostgresArchiveStore } from './store';
 import type { ArchiveSource, RawMessage, RawUser } from './types';

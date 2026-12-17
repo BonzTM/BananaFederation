@@ -1,4 +1,4 @@
-import type { AddonMode } from './config';
+import type { AddonMode } from '../core/config/modules';
 
 /**
  * Holds the current add-on mode for the whole process.

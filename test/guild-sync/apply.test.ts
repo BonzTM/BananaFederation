@@ -12,9 +12,9 @@ import {
     FAILURES_BEFORE_BACKOFF,
     MemoryFailureLedger,
 } from '../../src/guild-sync/failures';
-import { isRemoval } from '../../src/guild-sync/ops';
+import { isRemoval } from '../../src/core/mapping/ops';
 import type { Plan } from '../../src/guild-sync/plan';
-import type { GuildSnapshot } from '../../src/guild-sync/snapshot';
+import type { GuildSnapshot } from '../../src/core/mapping/snapshot';
 import { FakeGuild } from './fake-guild';
 import { LINK, opCount, setup } from './harness';
 import {

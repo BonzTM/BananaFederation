@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { runCycle } from '../../src/guild-sync/cycle';
-import type { MapRow } from '../../src/guild-sync/ops';
+import type { MapRow } from '../../src/core/mapping/ops';
 import { summarizePlan, type Plan } from '../../src/guild-sync/plan';
 import {
     MAX_RESTORES_PER_CYCLE,
     MAX_RESTORES_PER_DAY,
 } from '../../src/guild-sync/restore';
-import type { GuildSnapshot } from '../../src/guild-sync/snapshot';
+import type { GuildSnapshot } from '../../src/core/mapping/snapshot';
 import { RESTORE_OP } from '../../src/guild-sync/store';
 import { freshJob } from './fake-store';
 import { channel, discordGuild, role } from './fixtures';

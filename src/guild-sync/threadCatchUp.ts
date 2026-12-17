@@ -6,7 +6,7 @@ import {
 } from './threadRecovery';
 import { validMessageId } from '../services/relayAttempt';
 import { UnrecordedWriteError, type AddonLogger } from '../addons/isolation';
-import type { CatchUpConfig } from '../relay-extras/catchUp/config';
+import type { CatchUpConfig } from '../core/config/catchUp';
 import {
     laterId,
     newestId,

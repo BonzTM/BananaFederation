@@ -6,7 +6,7 @@ import {
     type ChannelCopy,
     type Direction,
 } from './relayAttempt';
-import type MetricsService from './MetricsService';
+import type MetricsService from '../core/health/MetricsService';
 import { Op } from 'sequelize';
 import { QueuedMessageModel } from '../core/db/models/QueuedMessageModel';
 import WebhookEmbed from './WebhookEmbed';
@@ -17,7 +17,7 @@ import {
     isFluxerApiBlockError,
     isFluxerApiBlocked,
     markFluxerApiBlocked,
-} from '../utils/fluxerApiGuard';
+} from '../core/platforms/fluxerApiGuard';
 import type { ChannelLink } from '../db/entities/ChannelLink';
 import { KeyedQueue } from '../core/util/keyedQueue';
 

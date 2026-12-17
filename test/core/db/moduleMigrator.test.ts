@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 import { Sequelize } from 'sequelize';
-import type { AddonConfig } from '../../../src/addons/config';
+import type { AddonConfig } from '../../../src/core/config/modules';
 import {
     AddonDatabaseError,
     initAddonDatabase,

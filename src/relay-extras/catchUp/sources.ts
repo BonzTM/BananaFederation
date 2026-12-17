@@ -8,7 +8,7 @@ import {
     isFluxerApiBlockError,
     isFluxerApiBlocked,
     markFluxerApiBlocked,
-} from '../../utils/fluxerApiGuard';
+} from '../../core/platforms/fluxerApiGuard';
 import { isRelayedDiscordChannel, isRelayedFluxerChannel } from '../channels';
 import type { Side } from '../types';
 import type { DiscordRelayMessage, SideRelay } from './gate';

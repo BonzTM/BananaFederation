@@ -19,7 +19,7 @@ import { RepeatingTask } from '../addons/loop';
 import type { LinkedGuild } from '../guild-sync/cycle';
 import { NoticeBoard, type SendNotice } from '../guild-sync/notices';
 import { IDENTITY_LOCK_KEY, PostgresGuildSyncStore } from '../guild-sync/store';
-import { followFluxerClient } from '../guild-sync/threadEvents';
+import { followFluxerClient } from '../core/platforms/followFluxerClient';
 import { HistoryEditor, type EditorThreads } from '../history/editor';
 import { PostgresHistoryStore } from '../history/store';
 import type { HistoryPorts } from '../history/types';

@@ -11,10 +11,10 @@ import startDiscordClient from './discord';
 import type { Client as FluxerClient } from '@fluxerjs/core';
 import startFluxerClient from './fluxer';
 import { DbStatsService } from './services/DbStatsService';
-import FluxerEntityResolver from './services/entityResolver/FluxerEntityResolver';
-import DiscordEntityResolver from './services/entityResolver/DiscordEntityResolver';
-import HealthCheckService from './services/HealthCheckService';
-import MetricsService from './services/MetricsService';
+import FluxerEntityResolver from './core/platforms/entityResolver/FluxerEntityResolver';
+import DiscordEntityResolver from './core/platforms/entityResolver/DiscordEntityResolver';
+import HealthCheckService from './core/health/HealthCheckService';
+import MetricsService from './core/health/MetricsService';
 import MessageQueueService from './services/MessageQueueService';
 import { LinkService } from './services/LinkService';
 import { WebhookService } from './services/WebhookService';
@@ -35,7 +35,7 @@ import { createWebApp } from './web/app';
 import {
     generateDiscordBotInviteLink,
     generateFluxerBotInviteLink,
-} from './utils/generateBotInvite';
+} from './core/platforms/generateBotInvite';
 import logger from './core/logger/logger';
 // the add-on bootstrap (src/addons/runtime.ts).
 import { configureAddons, monitorRelay } from './addons/runtime';

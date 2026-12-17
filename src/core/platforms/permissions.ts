@@ -1,10 +1,10 @@
-import type { SyncDirection } from '../core/db/schema';
+import type { SyncDirection } from '../db/schema';
 
 /**
  * Permission translation by flag name (design: Permission translation).
  *
  * Each row pairs a discord.js flag name with its @fluxerjs/util name and the
- * bit both libraries use. test/guild-sync/permissions.test.ts checks every
+ * bit both libraries use. test/core/platforms/permissions.test.ts checks every
  * row against both libraries, so an upgrade that moves a bit fails the
  * build. Bits missing from this table are never written: Discord-only bits
  * are dropped and reported, Fluxer-only bits are left as they are.

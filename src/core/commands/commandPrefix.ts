@@ -1,5 +1,17 @@
-import { isCommandString } from '../core/commands/parseCommandString';
-import { defuseCommand } from '../history/format';
+import { isCommandString } from './parseCommandString';
+
+const ZERO_WIDTH_SPACE = '​';
+
+/**
+ * The relay runs a Fluxer message that starts with the command prefix as a
+ * command, and only the bridge's own webhook is exempt. A leading
+ * zero-width space keeps an imported copy from running one.
+ */
+export function defuseCommand(content: string, prefix: string): string {
+    return prefix !== '' && content.startsWith(prefix)
+        ? `${ZERO_WIDTH_SPACE}${content}`
+        : content;
+}
 
 /**
  * The relay runs a message that starts with its command prefix as a command

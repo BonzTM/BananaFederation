@@ -4,7 +4,7 @@ import {
     MAX_LOOKUPS_PER_CYCLE,
     reasonCategory,
 } from '../../src/guild-sync/cycle';
-import { isRemoval } from '../../src/guild-sync/ops';
+import { isRemoval } from '../../src/core/mapping/ops';
 import type { Plan } from '../../src/guild-sync/plan';
 import { D_GUILD, channel, discordGuild, role } from './fixtures';
 import { LINK, setup } from './harness';

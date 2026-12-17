@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import type { AddonMode } from '../../src/addons/config';
+import type { AddonMode } from '../../src/core/config/modules';
 import { runCycle, type CycleDeps } from '../../src/guild-sync/cycle';
 import type { Plan } from '../../src/guild-sync/plan';
-import type { GuildSnapshot } from '../../src/guild-sync/snapshot';
+import type { GuildSnapshot } from '../../src/core/mapping/snapshot';
 import { createRecordingLogger } from '../support/fakes';
 import { FakeGuild } from './fake-guild';
 import {

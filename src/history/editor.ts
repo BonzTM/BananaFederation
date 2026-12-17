@@ -1,7 +1,7 @@
 import type { ChannelLinker } from '../guild-sync/links';
 import { closedThreadCode } from './errors';
 import { clipContent, contentHash, defuseMentions } from './format';
-import { MAX_CONTENT_LENGTH } from './limits';
+import { MAX_CONTENT_LENGTH } from '../core/platforms/limits';
 import type { HistoryStore } from './store';
 import type {
     HistoryJob,

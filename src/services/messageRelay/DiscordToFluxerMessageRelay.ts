@@ -6,14 +6,14 @@ import {
     isFluxerApiBlockError,
     isFluxerApiBlocked,
     markFluxerApiBlocked,
-} from '../../utils/fluxerApiGuard';
+} from '../../core/platforms/fluxerApiGuard';
 import { formatJoinMessage } from '../../utils/formatJoinMessage';
 import MessageQueueService, { toSerializable } from '../MessageQueueService';
 import { WebhookMessageData, WebhookService } from '../WebhookService';
-import FluxerEntityResolver from '../entityResolver/FluxerEntityResolver';
+import FluxerEntityResolver from '../../core/platforms/entityResolver/FluxerEntityResolver';
 import { LinkService } from '../LinkService';
 import MessageTransformer from '../messageTransformer/MessageTransformer';
-import MetricsService from '../MetricsService';
+import MetricsService from '../../core/health/MetricsService';
 
 export default class DiscordToFluxerMessageRelay extends MessageRelay<
     OmitPartialGroupDMChannel<Message<boolean>>

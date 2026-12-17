@@ -6,7 +6,7 @@ import {
     parseSyncCommand,
     runSyncCommand,
 } from '../../src/guild-sync/command';
-import { FLUXER_ONLY_BITS, bitOf } from '../../src/guild-sync/permissions';
+import { FLUXER_ONLY_BITS, bitOf } from '../../src/core/platforms/permissions';
 import { DEFAULT_SETTINGS, FakeStore } from './fake-store';
 import { D_GUILD, F_GUILD, channel, discordGuild, role } from './fixtures';
 import { LINK, opCount, setup } from './harness';

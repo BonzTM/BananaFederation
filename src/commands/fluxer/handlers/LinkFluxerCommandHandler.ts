@@ -1,4 +1,4 @@
-import { relayWebhookName } from '../../../utils/relayWebhookName';
+import { relayWebhookName } from '../../../core/platforms/relayWebhookName';
 import {
     Client,
     EmbedBuilder,
@@ -7,7 +7,7 @@ import {
 } from '@fluxerjs/core';
 import { LinkService } from '../../../services/LinkService';
 import { WebhookService } from '../../../services/WebhookService';
-import DiscordEntityResolver from '../../../services/entityResolver/DiscordEntityResolver';
+import DiscordEntityResolver from '../../../core/platforms/entityResolver/DiscordEntityResolver';
 import FluxerCommandHandler from '../../../core/commands/FluxerCommandHandler';
 import { COMMAND_PREFIX } from '../../../core/config/env';
 import logger from '../../../core/logger/logger';

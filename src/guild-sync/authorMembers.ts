@@ -1,4 +1,4 @@
-import { isNotFound } from './notFound';
+import { isNotFound } from '../core/platforms/notFound';
 
 /**
  * Loads a history message's author into the discord.js member cache.

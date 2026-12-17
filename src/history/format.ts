@@ -1,6 +1,7 @@
+import { defuseCommand } from '../core/commands/commandPrefix';
 import { createHash } from 'node:crypto';
 import type { RelayPayload } from '../guild-sync/links';
-import { MAX_CONTENT_LENGTH } from './limits';
+import { MAX_CONTENT_LENGTH } from '../core/platforms/limits';
 import { capMentions } from './mentions';
 import type { HistoryStore } from './store';
 import type { HistoryPorts, Reaction, SourceMessage } from './types';
@@ -23,17 +24,6 @@ export function reactionLine(reactions: readonly Reaction[]): string | null {
         .map((r) => `${r.name} ${r.count}`)
         .join(' · ');
     return `Reactions: ${shown}`;
-}
-
-/**
- * The relay runs a Fluxer message that starts with the command prefix as a
- * command, and only the bridge's own webhook is exempt. A leading
- * zero-width space keeps an imported copy from running one.
- */
-export function defuseCommand(content: string, prefix: string): string {
-    return prefix !== '' && content.startsWith(prefix)
-        ? `${ZERO_WIDTH_SPACE}${content}`
-        : content;
 }
 
 const ELLIPSIS = '…';

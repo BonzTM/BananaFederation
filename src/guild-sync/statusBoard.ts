@@ -1,4 +1,4 @@
-import type { AddonMode } from '../addons/config';
+import type { AddonMode } from '../core/config/modules';
 import type { AddonLogger } from '../addons/isolation';
 import type { JobTotals } from '../history/types';
 import { resolveMode, type CycleOutcome } from './cycle';

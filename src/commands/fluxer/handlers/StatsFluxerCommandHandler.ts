@@ -13,7 +13,7 @@ import {
 import {
     generateDiscordBotInviteLink,
     generateFluxerBotInviteLink,
-} from '../../../utils/generateBotInvite';
+} from '../../../core/platforms/generateBotInvite';
 import { DbStatsService } from '../../../services/DbStatsService';
 
 export default class StatsFluxerCommandHandler extends FluxerCommandHandler {

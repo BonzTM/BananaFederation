@@ -1,7 +1,7 @@
-import type { AddonMode } from '../addons/config';
+import type { AddonMode } from '../core/config/modules';
 import { withTimeout } from '../addons/host';
 import { UnrecordedWriteError, type AddonLogger } from '../addons/isolation';
-import { isNotFound } from './apply';
+import { isNotFound } from '../core/platforms/notFound';
 import { resolveMode, type LinkedGuild } from './cycle';
 import type { NoticeBoard } from './notices';
 import {

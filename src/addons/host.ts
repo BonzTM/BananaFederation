@@ -1,4 +1,4 @@
-import type { AddonConfig } from './config';
+import type { AddonConfig } from '../core/config/modules';
 import type { AddonLogger, IsolationBoundary } from './isolation';
 import type { AddonModeController } from './mode';
 

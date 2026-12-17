@@ -1,5 +1,5 @@
-import type { GuildSnapshot, ObjectCounts } from './snapshot';
-import { countObjects } from './snapshot';
+import type { GuildSnapshot, ObjectCounts } from '../core/mapping/snapshot';
+import { countObjects } from '../core/mapping/snapshot';
 
 /** What a reader returns. A failed read never carries a snapshot. */
 export type ReadResult =

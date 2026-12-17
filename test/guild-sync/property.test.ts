@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { runCycle, type CycleDeps } from '../../src/guild-sync/cycle';
-import { isRemoval, type MapRow, type PlanOp } from '../../src/guild-sync/ops';
+import {
+    isRemoval,
+    type MapRow,
+    type PlanOp,
+} from '../../src/core/mapping/ops';
 import type { Plan } from '../../src/guild-sync/plan';
 import { createRecordingLogger } from '../support/fakes';
 import {

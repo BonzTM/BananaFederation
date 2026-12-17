@@ -17,11 +17,11 @@ import {
 import type { MissingUpdate, GuardSettings } from './guards';
 import type { ShrinkLimits } from './health';
 import { INTENT_WINDOW_MS, MAX_INTENTS, type CreateIntent } from './adopt';
-import type { JsonValue, MapRow, SyncKind } from './ops';
+import type { JsonValue, MapRow, SyncKind } from '../core/mapping/ops';
 import type { Plan, PlanBody } from './plan';
 import type { DestMissingUpdate } from './restore';
-import type { GuildSnapshot } from './snapshot';
-import { countObjects } from './snapshot';
+import type { GuildSnapshot } from '../core/mapping/snapshot';
+import { countObjects } from '../core/mapping/snapshot';
 
 /** `addon_settings` for one guild link. */
 export interface SyncSettings extends GuardSettings, ShrinkLimits {

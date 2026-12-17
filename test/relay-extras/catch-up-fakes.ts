@@ -1,4 +1,4 @@
-import type { CatchUpConfig } from '../../src/relay-extras/catchUp/config';
+import type { CatchUpConfig } from '../../src/core/config/catchUp';
 import type {
     CatchUpLimits,
     CatchUpLink,

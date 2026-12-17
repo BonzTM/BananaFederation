@@ -1,4 +1,4 @@
-import type { AddonMode } from '../addons/config';
+import type { AddonMode } from '../core/config/modules';
 import type { AddonLogger } from '../addons/isolation';
 import { resolveMode, type LinkedGuild } from '../guild-sync/cycle';
 import type { GuildSyncStore } from '../guild-sync/store';

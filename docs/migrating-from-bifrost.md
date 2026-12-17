@@ -99,7 +99,7 @@ Set the old value explicitly wherever you relied on a default. Keep every existi
 
 ### Start and verify
 
-**Warning.** [Relay catch-up](../src/relay-extras/catchUp/config.ts) defaults to on and may be new to this deployment. On first start it can copy messages posted during downtime. The defaults are 24 hours (`BF_RELAY_CATCH_UP_MAX_AGE_HOURS`) and 100 messages per page per channel and direction (`BF_RELAY_CATCH_UP_MAX_MESSAGES`). Later passes can fetch more pages.
+**Warning.** [Relay catch-up](../src/core/config/catchUp.ts) defaults to on and may be new to this deployment. On first start it can copy messages posted during downtime. The defaults are 24 hours (`BF_RELAY_CATCH_UP_MAX_AGE_HOURS`) and 100 messages per page per channel and direction (`BF_RELAY_CATCH_UP_MAX_MESSAGES`). Later passes can fetch more pages.
 
 After a rollback, the restored database lacks links created during the first attempt. Catch-up can copy those messages again. Set `BF_RELAY_CATCH_UP=false` for the second attempt’s first start to prevent that replay. Review the gap before re-enabling catch-up.
 

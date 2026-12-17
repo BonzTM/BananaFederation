@@ -5,11 +5,8 @@ import { ThreadResetPort } from '../guild-sync/threadResetJob';
 import type { RelayServices } from '../guild-sync/relayBridge';
 import type { LinkService } from '../services/LinkService';
 import type { AddonCommandDeps, DiscordCommandFactory } from './commands';
-import {
-    parseCatchUpConfig,
-    type CatchUpConfig,
-} from '../relay-extras/catchUp/config';
-import { requireAddonConfig, type AddonConfig } from './config';
+import { parseCatchUpConfig, type CatchUpConfig } from '../core/config/catchUp';
+import { requireAddonConfig, type AddonConfig } from '../core/config/modules';
 import type { AddonFactories } from './host';
 import type { AddonDeps, AddonsHandle } from './index';
 import { addonDiscordIntents, addonDiscordPartials } from './intents';

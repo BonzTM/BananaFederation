@@ -7,7 +7,7 @@ import {
     withoutActivity,
     type GuildSnapshot,
     type ThreadSnap,
-} from '../../src/guild-sync/snapshot';
+} from '../../src/core/mapping/snapshot';
 import { channel, discordGuild } from './fixtures';
 import { setup } from './harness';
 

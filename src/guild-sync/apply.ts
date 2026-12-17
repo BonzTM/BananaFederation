@@ -1,4 +1,4 @@
-import { isNotFound } from './notFound';
+import { isNotFound } from '../core/platforms/notFound';
 import type { ObjectState, SyncDirection } from '../core/db/schema';
 import type { FailureLedger } from './failures';
 import { UnrecordedWriteError, type AddonLogger } from '../addons/isolation';
@@ -9,11 +9,11 @@ import {
     type IntentKey,
 } from './adopt';
 import type { AssetSource } from './assets';
-import { IdMap } from './idmap';
+import { IdMap } from '../core/mapping/idmap';
 import { OwnershipLostError } from './cycleGuard';
 import type { ChannelLinker, ThreadSource } from './links';
-import type { JsonValue, MapRow, PlanOp } from './ops';
-import { destIdOf, isRemoval } from './ops';
+import type { JsonValue, MapRow, PlanOp } from '../core/mapping/ops';
+import { destIdOf, isRemoval } from '../core/mapping/ops';
 import type { Plan } from './plan';
 import { MAX_CHANNELS_PER_CATEGORY } from './diff';
 import { ORDER_PENDING } from './order';
@@ -32,12 +32,12 @@ import {
     projectSourceRole,
     projectSourceSettings,
     type Fields,
-} from './project';
+} from '../core/mapping/project';
 import {
     THREAD_ONLY_TYPES,
     compareSnowflakes,
     type GuildSnapshot,
-} from './snapshot';
+} from '../core/mapping/snapshot';
 import type { GuildSyncStore } from './store';
 import {
     ARCHIVE_CATEGORY,
@@ -1315,5 +1315,3 @@ export async function applyPlan(
         stopped,
     };
 }
-
-export { isNotFound };

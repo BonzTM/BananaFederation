@@ -9,7 +9,7 @@ import {
     planAlert,
     planFingerprint,
 } from '../../src/guild-sync/notices';
-import type { PlanOp } from '../../src/guild-sync/ops';
+import type { PlanOp } from '../../src/core/mapping/ops';
 import { EMPTY_BODY, type Plan } from '../../src/guild-sync/plan';
 import { createRecordingLogger } from '../support/fakes';
 

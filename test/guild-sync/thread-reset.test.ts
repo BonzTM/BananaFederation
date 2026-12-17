@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { AddonMode } from '../../src/addons/config';
+import type { AddonMode } from '../../src/core/config/modules';
 import { UnrecordedWriteError } from '../../src/addons/isolation';
 import { latestIntent } from '../../src/guild-sync/adopt';
 import {
@@ -8,7 +8,7 @@ import {
     resetRefusal,
     runSyncCommand,
 } from '../../src/guild-sync/command';
-import type { MapRow } from '../../src/guild-sync/ops';
+import type { MapRow } from '../../src/core/mapping/ops';
 import type { CopiedThread, SyncSettings } from '../../src/guild-sync/store';
 import { HISTORY_LOCK_KEY, THREAD_RESET_OP } from '../../src/guild-sync/store';
 import {

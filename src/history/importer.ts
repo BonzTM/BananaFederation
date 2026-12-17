@@ -4,12 +4,12 @@ import { disposition } from '../services/relayAttempt';
 import type { AddonLogger } from '../addons/isolation';
 import type { LinkedGuild } from '../guild-sync/cycle';
 import type { ChannelLinker, RelayPayload } from '../guild-sync/links';
-import type { MapRow } from '../guild-sync/ops';
+import type { MapRow } from '../core/mapping/ops';
 import {
     LINKED_CHANNEL_TYPES,
     excludedIds,
     type GuildSnapshot,
-} from '../guild-sync/snapshot';
+} from '../core/mapping/snapshot';
 import type { GuildWriter } from '../guild-sync/writers/writer';
 import {
     MessageError,
@@ -31,7 +31,7 @@ import {
     PAGE_SIZE,
     PASS_BUDGET_MS,
     SEND_INTERVAL_MS,
-} from './limits';
+} from '../core/platforms/limits';
 import { MAX_JOBS, type HistoryStore } from './store';
 import { HistorySurvey } from './survey';
 import { threadOrder, threadTurns, type ThreadOrder } from './threadOrder';

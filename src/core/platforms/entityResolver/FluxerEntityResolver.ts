@@ -1,31 +1,36 @@
-import { Channel, Client, Guild, GuildEmoji, Message } from 'discord.js';
+import { Channel, Client, Guild, GuildEmoji, Message } from '@fluxerjs/core';
 import NodeCache from 'node-cache';
-import logger from '../../core/logger/logger';
-import EntityResolver from '../entityResolver/EntityResolver';
+import logger from '../../logger/logger';
+import {
+    isFluxerApiBlockError,
+    isFluxerApiBlocked,
+    markFluxerApiBlocked,
+} from '../fluxerApiGuard';
+import EntityResolver from './EntityResolver';
 
 const EMOJI_FAILURE_TTL_SECONDS = 30;
 
-export default class DiscordEntityResolver implements EntityResolver<
+export default class FluxerEntityResolver implements EntityResolver<
     Guild,
     Channel,
-    Message<boolean>,
+    Message,
     GuildEmoji
 > {
-    private discordClient: Client | null = null;
+    private fluxerClient: Client | null = null;
     private readonly emojiCache = new NodeCache({
         stdTTL: 60,
         useClones: false,
     });
 
-    setDiscordClient(client: Client) {
-        this.discordClient = client;
+    setFluxerClient(client: Client) {
+        this.fluxerClient = client;
     }
 
     private ensureClient(): Client {
-        if (!this.discordClient) {
-            throw new Error('Discord client not set in DiscordEntityResolver');
+        if (!this.fluxerClient) {
+            throw new Error('Fluxer client not set in FluxerEntityResolver');
         }
-        return this.discordClient;
+        return this.fluxerClient;
     }
 
     async fetchGuild(guildId: string): Promise<Guild | null> {
@@ -52,7 +57,11 @@ export default class DiscordEntityResolver implements EntityResolver<
 
             if (!guild) return null;
 
-            return await guild.channels.fetch(channelId);
+            return (
+                (await guild.fetchChannels()).find(
+                    (ch) => ch.id === channelId
+                ) || null
+            );
         } catch {
             return null;
         }
@@ -62,46 +71,44 @@ export default class DiscordEntityResolver implements EntityResolver<
         guildOrId: string | Guild,
         channelOrId: string | Channel,
         messageId: string
-    ): Promise<Message<boolean>> {
-        this.ensureClient();
-
+    ): Promise<Message> {
         const channel =
             typeof channelOrId === 'string'
                 ? await this.fetchChannel(guildOrId, channelOrId)
                 : channelOrId;
 
-        if (!channel || !channel.isTextBased()) {
-            throw new Error('Discord channel not found or not text-based');
+        if (!channel) {
+            throw new Error('Fluxer channel not found');
+        }
+
+        if (!channel.isTextBased()) {
+            throw new Error('Fluxer channel is not text-based');
         }
 
         return await channel.messages.fetch(messageId);
     }
 
-    async fetchEmojis(guildOrId: string | Guild): Promise<GuildEmoji[]> {
-        this.ensureClient();
-
-        const id = typeof guildOrId === 'string' ? guildOrId : guildOrId.id;
+    async fetchEmojis(guildId: string | Guild): Promise<GuildEmoji[]> {
+        const id = typeof guildId === 'string' ? guildId : guildId.id;
 
         const cached = this.emojiCache.get<GuildEmoji[]>(id);
         if (cached) return cached;
+        if (isFluxerApiBlocked()) return [];
 
         try {
             const guild =
-                typeof guildOrId === 'string'
-                    ? await this.fetchGuild(guildOrId)
-                    : guildOrId;
+                typeof guildId === 'string'
+                    ? await this.ensureClient().guilds.fetch(guildId)
+                    : guildId;
 
-            if (!guild) {
-                throw new Error('Discord guild not found');
-            }
-
-            const emojiCollection = await guild.emojis.fetch();
-            const emojis = emojiCollection.map((emoji) => emoji);
+            const emojisColl = await guild.fetchEmojis();
+            const emojis = emojisColl.map((e) => e);
             this.emojiCache.set(id, emojis);
             return emojis;
         } catch (err) {
+            if (isFluxerApiBlockError(err)) markFluxerApiBlocked();
             logger.warn(
-                `Could not fetch Discord emojis for guild ${id}, relaying without emoji resolution:`,
+                `Could not fetch Fluxer emojis for guild ${id}, relaying without emoji resolution:`,
                 err
             );
             this.emojiCache.set(id, [], EMOJI_FAILURE_TTL_SECONDS);

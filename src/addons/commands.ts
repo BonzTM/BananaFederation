@@ -11,7 +11,7 @@ import type { StatusSignal } from '../guild-sync/statusSignal';
 import { PendingResets } from '../guild-sync/threadReset';
 import type { ThreadResetLauncher } from '../guild-sync/threadResetJob';
 import { EmbedColors } from '../core/commands/embeds';
-import type { AddonConfig } from './config';
+import type { AddonConfig } from '../core/config/modules';
 import type { AddonDatabaseState } from '../core/db/moduleMigrator';
 import { addonDatabaseState } from './state';
 

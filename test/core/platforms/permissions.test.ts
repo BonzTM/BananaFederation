@@ -11,7 +11,7 @@ import {
     bitOf,
     mergePermissions,
     translatePermissions,
-} from '../../src/guild-sync/permissions';
+} from '../../../src/core/platforms/permissions';
 
 const discordFlags: Record<string, bigint> = PermissionFlagsBits;
 /** Deprecated discord.js names for a bit the table already lists. */

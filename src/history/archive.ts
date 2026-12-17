@@ -2,7 +2,7 @@ import type { AddonLogger } from '../addons/isolation';
 import type { LinkedGuild } from '../guild-sync/cycle';
 import type { GuildWriter } from '../guild-sync/writers/writer';
 import { describeError } from './errors';
-import { PAGE_SIZE } from './limits';
+import { PAGE_SIZE } from '../core/platforms/limits';
 import type { HistoryStore } from './store';
 import { SURVEY_MAX_PAGES } from './survey';
 import type { HistoryJob, HistoryPorts } from './types';

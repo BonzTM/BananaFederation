@@ -1,4 +1,4 @@
-import type { SyncDirection } from '../core/db/schema';
+import type { SyncDirection } from '../db/schema';
 import type { IdMap } from './idmap';
 import type { JsonValue } from './ops';
 import {
@@ -7,7 +7,7 @@ import {
     NO_BITS,
     bitOf,
     translatePermissions,
-} from './permissions';
+} from '../platforms/permissions';
 import type {
     ChannelSnap,
     EmojiRef,

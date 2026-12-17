@@ -16,7 +16,7 @@ import { listenToDiscordEdits } from './events';
 import { MentionFixups } from './fixup';
 import { CopyFormatter } from './format';
 import { HistoryImporter, type HistoryMode } from './importer';
-import { PASS_BUDGET_MS } from './limits';
+import { PASS_BUDGET_MS } from '../core/platforms/limits';
 import { PostgresMentionStore } from './mentionStore';
 import { MentionWork, mentionLinkHook } from './mentionWork';
 import { HistoryMirror } from './mirror';

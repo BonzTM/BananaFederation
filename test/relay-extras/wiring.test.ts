@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import { Events, GatewayIntentBits, Partials } from 'discord.js';
 import type { Client as DiscordClient } from 'discord.js';
 import type { Sequelize } from 'sequelize';
-import type { AddonConfig } from '../../src/addons/config';
+import type { AddonConfig } from '../../src/core/config/modules';
 import type { Addon, AddonContext } from '../../src/addons/host';
 import {
     addonDiscordIntents,

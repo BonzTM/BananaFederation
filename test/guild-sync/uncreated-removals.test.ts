@@ -6,7 +6,7 @@ import {
     planRemovals,
     type GuardSettings,
 } from '../../src/guild-sync/guards';
-import type { MapRow } from '../../src/guild-sync/ops';
+import type { MapRow } from '../../src/core/mapping/ops';
 import { EMPTY_BODY, type Plan } from '../../src/guild-sync/plan';
 import { D_GUILD, F_GUILD, discordGuild, mapRow, role } from './fixtures';
 import { NOW, setup } from './harness';

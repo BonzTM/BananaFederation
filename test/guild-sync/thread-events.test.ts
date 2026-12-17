@@ -10,6 +10,8 @@ import { Events, MessageType, type Client } from 'discord.js';
 import {
     FLUXER_FALLBACK_WATCH_MS,
     followFluxerClient,
+} from '../../src/core/platforms/followFluxerClient';
+import {
     listenToDiscordThreads,
     listenToFluxerThreadSettings,
     listenToFluxerThreads,

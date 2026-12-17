@@ -1,4 +1,4 @@
-import type { MapRow } from '../guild-sync/ops';
+import type { MapRow } from '../core/mapping/ops';
 import { otherSide, type ReactionEmoji, type Side } from './types';
 
 /** guild-sync rewrites emoji pairs rarely; a few minutes stale is fine. */

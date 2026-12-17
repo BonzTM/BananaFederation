@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
-import type { AddonConfig } from '../../src/addons/config';
+import type { AddonConfig } from '../../src/core/config/modules';
 import {
     AddonHost,
     DEFAULT_STOP_TIMEOUT_MS,

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { MapRow } from '../../src/guild-sync/ops';
-import type { GuildSnapshot, ThreadSnap } from '../../src/guild-sync/snapshot';
+import type { MapRow } from '../../src/core/mapping/ops';
+import type {
+    GuildSnapshot,
+    ThreadSnap,
+} from '../../src/core/mapping/snapshot';
 import {
     HistoryImporter,
     MAX_FAILURES,

@@ -1,4 +1,4 @@
-import type { GuildSnapshot } from '../guild-sync/snapshot';
+import type { GuildSnapshot } from '../core/mapping/snapshot';
 import type { ArchiveTarget, ChannelProgress } from './types';
 
 /** Channel types with messages: text, voice (its chat), announcement. */

@@ -4,9 +4,12 @@ import { it } from 'node:test';
 import { Sequelize } from 'sequelize';
 import { Events, type Client as Fluxer } from '@fluxerjs/core';
 import type { Client as Discord } from 'discord.js';
-import { createRecordingLogger } from '../support/fakes';
-import { RelayHealth, databaseAvailable } from '../../src/services/RelayHealth';
-import { responseJson } from '../../src/utils/responseJson';
+import { createRecordingLogger } from '../../support/fakes';
+import {
+    RelayHealth,
+    databaseAvailable,
+} from '../../../src/core/health/RelayHealth';
+import { responseJson } from '../../../src/core/health/responseJson';
 
 const gateways = () => ({ discord: true, fluxer: true });
 const database = async () => true;
@@ -119,7 +122,7 @@ it('detects unavailable tables and read-only SQLite connections without a probe 
 
 it('tracks all shard disconnects without a push URL and detaches old clients', async () => {
     const { default: Health } =
-        await import('../../src/services/HealthCheckService');
+        await import('../../../src/core/health/HealthCheckService');
     const health = new Health(null, null, createRecordingLogger());
     const client = () =>
         Object.assign(new EventEmitter(), {
@@ -152,7 +155,7 @@ it('bounds health acknowledgements even without a length header', async () => {
 
 it('serializes active probes, expires old observations and drains once after recovery', async () => {
     const { default: Health } =
-        await import('../../src/services/HealthCheckService');
+        await import('../../../src/core/health/HealthCheckService');
     let up = false,
         requests = 0,
         drains = 0;

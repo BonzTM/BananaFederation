@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { applyPlan, bucketOf } from '../../src/guild-sync/apply';
 import { diff } from '../../src/guild-sync/diff';
 import { ORDER_PENDING } from '../../src/guild-sync/order';
-import type { PlanOp } from '../../src/guild-sync/ops';
+import type { PlanOp } from '../../src/core/mapping/ops';
 import type { Plan } from '../../src/guild-sync/plan';
 import { channelMoves } from '../../src/guild-sync/writes';
 import { createRecordingLogger } from '../support/fakes';

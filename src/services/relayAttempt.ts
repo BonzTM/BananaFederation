@@ -1,5 +1,5 @@
 import type { QueuedMessageModel } from '../core/db/models/QueuedMessageModel';
-import { isFluxerApiBlockError } from '../utils/fluxerApiGuard';
+import { isFluxerApiBlockError } from '../core/platforms/fluxerApiGuard';
 import type { WebhookMessageData } from './WebhookService';
 
 export function validMessageId(value: unknown): value is string {

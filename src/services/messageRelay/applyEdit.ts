@@ -2,7 +2,7 @@ import type { LinkService } from '../LinkService';
 import type MessageQueueService from '../MessageQueueService';
 import type { Direction } from '../relayAttempt';
 import type { WebhookMessageData, WebhookService } from '../WebhookService';
-import { isFluxerApiBlocked } from '../../utils/fluxerApiGuard';
+import { isFluxerApiBlocked } from '../../core/platforms/fluxerApiGuard';
 
 interface Edit {
     direction: Direction;

@@ -9,8 +9,8 @@ import {
     type ThreadChannel,
 } from '@fluxerjs/core';
 import type { ReadResult } from '../health';
-import { isNotFound } from '../notFound';
-import type { SyncKind } from '../ops';
+import { isNotFound } from '../../core/platforms/notFound';
+import type { SyncKind } from '../../core/mapping/ops';
 import type {
     ChannelSnap,
     EmojiSnap,
@@ -21,12 +21,12 @@ import type {
     RoleSnap,
     StickerSnap,
     ThreadSnap,
-} from '../snapshot';
+} from '../../core/mapping/snapshot';
 import {
     SYNCED_THREAD_TYPES,
     THREAD_ONLY_TYPES,
     THREAD_PARENT_TYPES,
-} from '../snapshot';
+} from '../../core/mapping/snapshot';
 import {
     READ_TIMEOUT_MS,
     guardedLookup,

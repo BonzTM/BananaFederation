@@ -1,9 +1,9 @@
-import type { MapRow } from '../../src/guild-sync/ops';
+import type { MapRow } from '../../src/core/mapping/ops';
 import type {
     ChannelSnap,
     GuildSnapshot,
     RoleSnap,
-} from '../../src/guild-sync/snapshot';
+} from '../../src/core/mapping/snapshot';
 
 export const D_GUILD = '100';
 export const F_GUILD = '900';

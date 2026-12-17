@@ -1,4 +1,4 @@
-import { relayWebhookName } from '../utils/relayWebhookName';
+import { relayWebhookName } from '../core/platforms/relayWebhookName';
 import { validMessageId } from '../services/relayAttempt';
 import {
     ForumChannel as FluxerForumChannel,
@@ -44,8 +44,8 @@ import type { IdentityPorts, MemberState, UserInfo } from '../identity';
 import type { Side } from '../identity/store';
 import type { SnapshotSide } from '../core/db/schema';
 import type { ChannelLink } from '../db/entities/ChannelLink';
-import type DiscordEntityResolver from '../services/entityResolver/DiscordEntityResolver';
-import type FluxerEntityResolver from '../services/entityResolver/FluxerEntityResolver';
+import type DiscordEntityResolver from '../core/platforms/entityResolver/DiscordEntityResolver';
+import type FluxerEntityResolver from '../core/platforms/entityResolver/FluxerEntityResolver';
 import type { LinkService } from '../services/LinkService';
 import DiscordMessageTransformer from '../services/messageTransformer/DiscordMessageTransformer';
 import FluxerMessageTransformer from '../services/messageTransformer/FluxerMessageTransformer';
@@ -53,14 +53,14 @@ import type { WebhookService } from '../services/WebhookService';
 import {
     defuseContent,
     relayCommandPrefix,
-} from '../relay-extras/commandPrefix';
+} from '../core/commands/commandPrefix';
 import type {
     ChannelLinker,
     LinkedChannel,
     RelayPayload,
     ThreadSource,
 } from './links';
-import { isNotFound } from './apply';
+import { isNotFound } from '../core/platforms/notFound';
 import { AuthorMembers, type GuildMembers } from './authorMembers';
 import { discordThread } from './readers/discord';
 import { fluxerThread as snapFluxerThread } from './readers/fluxer';

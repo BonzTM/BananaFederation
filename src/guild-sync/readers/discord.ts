@@ -17,7 +17,7 @@ import {
     type Sticker,
 } from 'discord.js';
 import type { ReadResult } from '../health';
-import type { SyncKind } from '../ops';
+import type { SyncKind } from '../../core/mapping/ops';
 import type {
     ChannelSnap,
     EmojiRef,
@@ -29,8 +29,11 @@ import type {
     RoleSnap,
     StickerSnap,
     ThreadSnap,
-} from '../snapshot';
-import { SYNCED_THREAD_TYPES, THREAD_PARENT_TYPES } from '../snapshot';
+} from '../../core/mapping/snapshot';
+import {
+    SYNCED_THREAD_TYPES,
+    THREAD_PARENT_TYPES,
+} from '../../core/mapping/snapshot';
 import {
     READ_TIMEOUT_MS,
     guardedLookup,

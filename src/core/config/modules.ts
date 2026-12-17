@@ -6,8 +6,16 @@
  * The environment only decides whether that switch is allowed at all.
  */
 
-import type { FluxerDbSettings } from '../fluxer-db/pool';
-import { SEND_INTERVAL_MS } from '../history/limits';
+import { SEND_INTERVAL_MS } from '../platforms/limits';
+
+/** BF_FLUXER_DB_*: the connection to Fluxer's Postgres. */
+export interface FluxerDbSettings {
+    readonly host: string;
+    readonly port: number;
+    readonly database: string;
+    readonly user: string;
+    readonly password: string;
+}
 
 export type AddonMode = 'read-only' | 'dry-run' | 'apply';
 

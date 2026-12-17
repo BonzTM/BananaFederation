@@ -5,14 +5,17 @@ import { runCycle } from '../../src/guild-sync/cycle';
 import { diff } from '../../src/guild-sync/diff';
 import { MemoryFailureLedger } from '../../src/guild-sync/failures';
 import { orderAndCap } from '../../src/guild-sync/guards';
-import type { MapRow, PlanOp } from '../../src/guild-sync/ops';
+import type { MapRow, PlanOp } from '../../src/core/mapping/ops';
 import type { Plan } from '../../src/guild-sync/plan';
 import {
     MAX_BLOCKING_FAILURES,
     holdNewerPosts,
     oldestFirstPerParent,
 } from '../../src/guild-sync/postOrder';
-import type { GuildSnapshot, ThreadSnap } from '../../src/guild-sync/snapshot';
+import type {
+    GuildSnapshot,
+    ThreadSnap,
+} from '../../src/core/mapping/snapshot';
 import { createRecordingLogger } from '../support/fakes';
 import { FakeGuild } from './fake-guild';
 import { FakeAssets, FakeStore } from './fake-store';

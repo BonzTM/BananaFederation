@@ -1,6 +1,6 @@
 import type { QueryInterface, Sequelize } from 'sequelize';
 import { SequelizeStorage, Umzug, type RunnableMigration } from 'umzug';
-import type { AddonConfig } from '../../addons/config';
+import type { AddonConfig } from '../config/modules';
 import type { AddonLogger } from '../../addons/isolation';
 import * as baseline from './moduleMigrations/00001-addon-baseline';
 import * as appliedFields from './moduleMigrations/00002-object-map-applied-fields';

@@ -1,7 +1,7 @@
-import { snowflakeMillis } from '../core/util/snowflake';
-import type { IdMap } from './idmap';
-import type { PlanOp, SyncKind } from './ops';
-import type { GuildSnapshot } from './snapshot';
+import { CLOCK_SKEW_MS, snowflakeTime } from '../core/util/snowflake';
+import type { IdMap } from '../core/mapping/idmap';
+import type { PlanOp, SyncKind } from '../core/mapping/ops';
+import type { GuildSnapshot } from '../core/mapping/snapshot';
 
 /**
  * Safe adoption of objects a create made but never recorded: the write
@@ -32,18 +32,6 @@ export const INTENT_WINDOW_MS = 7 * 24 * 60 * 60_000;
 
 /** Bound on intents one cycle reads. */
 export const MAX_INTENTS = 500;
-
-/**
- * Allowed clock difference between this host and the platform: an object
- * stamped up to this long before the intent still counts as after it.
- */
-export const CLOCK_SKEW_MS = 2 * 60_000;
-
-/** The creation time of a snowflake ID, or null for anything else. */
-export function snowflakeTime(id: string): number | null {
-    if (!/^\d{1,20}$/.test(id)) return null;
-    return snowflakeMillis(BigInt(id));
-}
 
 type CreateOp = Extract<PlanOp, { op: 'create' }>;
 

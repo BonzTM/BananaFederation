@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { ARCHIVE_KEY, applyPlan } from '../../src/guild-sync/apply';
-import type { MapRow, PlanOp } from '../../src/guild-sync/ops';
+import type { MapRow, PlanOp } from '../../src/core/mapping/ops';
 import type { Plan } from '../../src/guild-sync/plan';
-import type { ChannelSnap } from '../../src/guild-sync/snapshot';
+import type { ChannelSnap } from '../../src/core/mapping/snapshot';
 import { archivedName } from '../../src/guild-sync/writes';
 import { createRecordingLogger } from '../support/fakes';
 import { FakeGuild } from './fake-guild';

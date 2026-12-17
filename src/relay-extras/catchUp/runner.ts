@@ -1,7 +1,7 @@
 import { withTimeout } from '../../addons/host';
 import type { AddonLogger } from '../../addons/isolation';
 import type { Side } from '../types';
-import type { CatchUpConfig } from './config';
+import type { CatchUpConfig } from '../../core/config/catchUp';
 import type { AlreadyCopied, RelayGate } from './gate';
 import {
     emptySkipCounts,

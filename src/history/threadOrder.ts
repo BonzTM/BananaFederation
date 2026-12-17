@@ -2,7 +2,7 @@ import {
     compareSnowflakes,
     lastActivityId,
     type GuildSnapshot,
-} from '../guild-sync/snapshot';
+} from '../core/mapping/snapshot';
 import type { HistoryJob } from './types';
 
 /**

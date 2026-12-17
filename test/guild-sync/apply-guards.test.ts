@@ -10,9 +10,9 @@ import {
 } from '../../src/guild-sync/apply';
 import { OwnershipLostError } from '../../src/guild-sync/cycleGuard';
 import { diff } from '../../src/guild-sync/diff';
-import type { PlanOp } from '../../src/guild-sync/ops';
+import type { PlanOp } from '../../src/core/mapping/ops';
 import type { Plan } from '../../src/guild-sync/plan';
-import type { ChannelSnap, ThreadSnap } from '../../src/guild-sync/snapshot';
+import type { ChannelSnap, ThreadSnap } from '../../src/core/mapping/snapshot';
 import { createRecordingLogger } from '../support/fakes';
 import { FakeGuild } from './fake-guild';
 import {

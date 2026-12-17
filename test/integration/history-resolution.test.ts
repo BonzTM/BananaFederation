@@ -13,7 +13,7 @@ import { runSyncCommand } from '../../src/guild-sync/command';
 import { PostgresGuildSyncStore } from '../../src/guild-sync/store';
 import { contentHash } from '../../src/history/format';
 import { PostgresHistoryStore } from '../../src/history/store';
-import { databaseAvailable } from '../../src/services/RelayHealth';
+import { databaseAvailable } from '../../src/core/health/RelayHealth';
 import { recoveryCounts } from '../../src/core/health/recoveryCounts';
 import { rehearse, resumeUpgrade } from './history-rehearsal';
 import { createRecordingLogger } from '../support/fakes';

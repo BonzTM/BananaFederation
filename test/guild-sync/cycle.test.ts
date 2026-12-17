@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { AddonMode } from '../../src/addons/config';
+import type { AddonMode } from '../../src/core/config/modules';
 import {
     resolveMode,
     runCycle,
     type CycleDeps,
 } from '../../src/guild-sync/cycle';
 import type { ReadResult } from '../../src/guild-sync/health';
-import { isRemoval } from '../../src/guild-sync/ops';
+import { isRemoval } from '../../src/core/mapping/ops';
 import type { Plan } from '../../src/guild-sync/plan';
 import { createRecordingLogger } from '../support/fakes';
 import {

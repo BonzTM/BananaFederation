@@ -1,6 +1,6 @@
 import { Routes, type Client as DiscordClient } from 'discord.js';
 import { isUnknownMessage } from '../guild-sync/notifier';
-import { isNotFound } from '../guild-sync/notFound';
+import { isNotFound } from '../core/platforms/notFound';
 import type { ArchiveSource } from './types';
 
 /**

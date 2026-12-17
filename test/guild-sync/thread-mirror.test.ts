@@ -5,7 +5,7 @@ import type { SnapshotSide } from '../../src/core/db/schema';
 import { diff } from '../../src/guild-sync/diff';
 import { mirrorMayWrite } from '../../src/guild-sync/index';
 import { MemoryParkedMessages } from '../../src/guild-sync/parkedMessages';
-import type { ThreadSnap } from '../../src/guild-sync/snapshot';
+import type { ThreadSnap } from '../../src/core/mapping/snapshot';
 import type {
     NewMapping,
     SyncSettings,

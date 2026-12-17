@@ -26,7 +26,7 @@ async function test() {
         rolcreatedb: false,
         rolreplication: false,
     });
-    const { databaseAvailable } = load('./dist/services/RelayHealth');
+    const { databaseAvailable } = load('./dist/core/health/RelayHealth');
     assert.equal(await databaseAvailable(db), true);
     const { runAddonMigrations } = load('./dist/core/db/moduleMigrator');
     const applied = await runAddonMigrations(db, {

@@ -1,4 +1,4 @@
-import { relayWebhookName } from '../../../utils/relayWebhookName';
+import { relayWebhookName } from '../../../core/platforms/relayWebhookName';
 import {
     ChannelType,
     Client,
@@ -7,7 +7,7 @@ import {
 } from 'discord.js';
 import { LinkService } from '../../../services/LinkService';
 import { WebhookService } from '../../../services/WebhookService';
-import FluxerEntityResolver from '../../../services/entityResolver/FluxerEntityResolver';
+import FluxerEntityResolver from '../../../core/platforms/entityResolver/FluxerEntityResolver';
 import { matchChannels, ChannelInfo } from '../../../utils/channelMatcher';
 import DiscordCommandHandler, {
     DiscordCommandHandlerMessage,

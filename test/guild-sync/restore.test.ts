@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { MissingCopy } from '../../src/guild-sync/diff';
-import type { MapRow } from '../../src/guild-sync/ops';
+import type { MapRow } from '../../src/core/mapping/ops';
 import {
     MAX_RESTORES_PER_CYCLE,
     MAX_RESTORES_PER_DAY,

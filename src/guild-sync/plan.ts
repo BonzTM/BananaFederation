@@ -1,5 +1,5 @@
 import type { PlanStatus, SyncDirection } from '../core/db/schema';
-import type { Finding, PlanOp } from './ops';
+import type { Finding, PlanOp } from '../core/mapping/ops';
 import type { RestoreItem } from './restore';
 
 /** A plan as stored in `addon_plans.ops`. */

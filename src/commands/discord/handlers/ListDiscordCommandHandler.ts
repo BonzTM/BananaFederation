@@ -1,10 +1,10 @@
-import { fluxerWebBase } from '../../../utils/generateBotInvite';
+import { fluxerWebBase } from '../../../core/platforms/generateBotInvite';
 import { Client, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import { LinkService } from '../../../services/LinkService';
 import DiscordCommandHandler, {
     DiscordCommandHandlerMessage,
 } from '../../../core/commands/DiscordCommandHandler';
-import FluxerEntityResolver from '../../../services/entityResolver/FluxerEntityResolver';
+import FluxerEntityResolver from '../../../core/platforms/entityResolver/FluxerEntityResolver';
 import logger from '../../../core/logger/logger';
 import {
     chunkDescriptionLines,

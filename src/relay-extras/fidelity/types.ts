@@ -4,7 +4,7 @@ import type {
     WebhookAttachment,
     WebhookMessageData,
 } from '../../services/WebhookService';
-import type { MapRow } from '../../guild-sync/ops';
+import type { MapRow } from '../../core/mapping/ops';
 import type { FindPair } from '../pairs';
 import type { Side } from '../types';
 

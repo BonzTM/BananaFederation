@@ -1,10 +1,20 @@
 import type { SyncDirection } from '../core/db/schema';
-import { IdMap } from './idmap';
-import type { FieldChange, Finding, MapRow, PlanOp, SyncKind } from './ops';
+import { IdMap } from '../core/mapping/idmap';
+import type {
+    FieldChange,
+    Finding,
+    MapRow,
+    PlanOp,
+    SyncKind,
+} from '../core/mapping/ops';
 import { diffOrders } from './order';
-import { NO_BITS, flagNames, translatePermissions } from './permissions';
+import {
+    NO_BITS,
+    flagNames,
+    translatePermissions,
+} from '../core/platforms/permissions';
 import { oldestFirstPerParent } from './postOrder';
-import type { Fields, ProjectionContext } from './project';
+import type { Fields, ProjectionContext } from '../core/mapping/project';
 import {
     botHeldBits,
     everyoneHidden,
@@ -21,20 +31,20 @@ import {
     projectSourceSettings,
     projectSourceThread,
     projectSticker,
-} from './project';
+} from '../core/mapping/project';
 import type {
     ChannelSnap,
     GuildSnapshot,
     RoleSnap,
     ThreadSnap,
-} from './snapshot';
+} from '../core/mapping/snapshot';
 import {
     LINKED_CHANNEL_TYPES,
     STAGE_TYPE,
     THREAD_ONLY_TYPES,
     channelKind,
     copyType,
-} from './snapshot';
+} from '../core/mapping/snapshot';
 import {
     archivedWhileIdle,
     compareThread,

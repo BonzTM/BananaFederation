@@ -3,8 +3,8 @@ import { describe, it } from 'node:test';
 import { PermissionFlags } from '@fluxerjs/util';
 import { PermissionFlagsBits } from 'discord.js';
 import { compareFields, diff, type DiffInput } from '../../src/guild-sync/diff';
-import type { PlanOp } from '../../src/guild-sync/ops';
-import type { ThreadSnap } from '../../src/guild-sync/snapshot';
+import type { PlanOp } from '../../src/core/mapping/ops';
+import type { ThreadSnap } from '../../src/core/mapping/snapshot';
 import {
     archivedWhileIdle,
     compareThread,

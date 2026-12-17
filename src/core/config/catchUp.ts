@@ -1,4 +1,4 @@
-import { parseStrictBool } from '../../addons/config';
+import { parseStrictBool } from './modules';
 
 /**
  * Relay catch-up settings, read once at startup. Catch-up belongs to the
@@ -46,7 +46,7 @@ function parseBounded(
     return { ok: true, value: parsed };
 }
 
-/** Unset or empty is on; otherwise a strict boolean (src/addons/config.ts). */
+/** Unset or empty is on; otherwise a strict boolean (src/core/config/modules.ts). */
 function parseEnabled(value: string | undefined): Parsed<boolean> {
     if ((value ?? '').trim() === '') return { ok: true, value: true };
     return parseStrictBool('BF_RELAY_CATCH_UP', value);
@@ -65,7 +65,7 @@ const OFF: CatchUpConfig = {
 /**
  * Parses the catch-up settings without side effects. A bad
  * BF_RELAY_CATCH_UP is always an error; the limits are checked only while
- * catch-up is on, as add-on settings are (src/addons/config.ts:358).
+ * catch-up is on, as add-on settings are (src/core/config/modules.ts:366).
  */
 export function parseCatchUpConfig(env: Env): CatchUpConfigResult {
     const enabled = parseEnabled(env.BF_RELAY_CATCH_UP);

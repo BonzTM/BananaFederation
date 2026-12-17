@@ -1,6 +1,6 @@
 import type { SyncDirection } from '../core/db/schema';
 import type { AddonLogger } from '../addons/isolation';
-import type { AddonMode } from '../addons/config';
+import type { AddonMode } from '../core/config/modules';
 import { INTENT_WINDOW_MS, markAdoptions } from './adopt';
 import { applyPlan, failureKey, type ApplyResult } from './apply';
 import { holdNewerPosts, threadParents, type CreateHistory } from './postOrder';
@@ -17,8 +17,8 @@ import {
     trackMissing,
 } from './guards';
 import { checkShrink, checkSourceHealth } from './health';
-import { IdMap } from './idmap';
-import { historyLocks } from './project';
+import { IdMap } from '../core/mapping/idmap';
+import { historyLocks } from '../core/mapping/project';
 import type { ChannelLinker, ThreadSource } from './links';
 import {
     applyAlert,
@@ -27,8 +27,8 @@ import {
     type Alert,
     type NoticeBoard,
 } from './notices';
-import type { Finding, MapRow, PlanOp } from './ops';
-import { destIdOf, isRemoval, sourceIdOf } from './ops';
+import type { Finding, MapRow, PlanOp } from '../core/mapping/ops';
+import { destIdOf, isRemoval, sourceIdOf } from '../core/mapping/ops';
 import { EMPTY_BODY, summarizePlan, type Plan, type PlanBody } from './plan';
 import type { GuildReader } from './readers/reader';
 import {
@@ -43,13 +43,13 @@ import {
     runRestores,
     type RestorePlan,
 } from './restoreCycle';
-import type { GuildSnapshot } from './snapshot';
+import type { GuildSnapshot } from '../core/mapping/snapshot';
 import {
     countObjects,
     excludedIds,
     stableJson,
     withoutActivity,
-} from './snapshot';
+} from '../core/mapping/snapshot';
 import { MapTooLargeError } from './store';
 import type { GuildSyncStore, SyncSettings } from './store';
 import type { GuildWriter } from './writers/writer';

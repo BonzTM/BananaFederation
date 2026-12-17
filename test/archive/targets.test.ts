@@ -6,7 +6,7 @@ import {
     targetsFrom,
     type Target,
 } from '../../src/archive/targets';
-import type { GuildSnapshot } from '../../src/guild-sync/snapshot';
+import type { GuildSnapshot } from '../../src/core/mapping/snapshot';
 import { progress } from './fakes';
 
 function snapshot(): GuildSnapshot {

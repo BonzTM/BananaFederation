@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { archivePass, type ArchiveParts } from '../../src/archive';
 import type { ChannelProgress } from '../../src/archive/types';
-import type { GuildSnapshot } from '../../src/guild-sync/snapshot';
+import type { GuildSnapshot } from '../../src/core/mapping/snapshot';
 import { createRecordingLogger } from '../support/fakes';
 import { progress } from './fakes';
 

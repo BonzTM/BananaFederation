@@ -1,5 +1,8 @@
 import type { Sequelize } from 'sequelize';
-import { DEFAULT_ARCHIVE_MIN_FREE_GB, type AddonConfig } from './config';
+import {
+    DEFAULT_ARCHIVE_MIN_FREE_GB,
+    type AddonConfig,
+} from '../core/config/modules';
 import {
     initAddonDatabase as migrateAddonDatabase,
     type AddonDatabaseState,
@@ -19,7 +22,7 @@ import { createNameSyncAddon } from '../name-sync';
 import { createRelayExtras, withRelayExtras } from '../relay-extras';
 import type { RelayLookupPorts } from '../relay-extras/types';
 
-export { requireAddonConfig } from './config';
+export { requireAddonConfig } from '../core/config/modules';
 export { addonDiscordIntents, addonDiscordPartials } from './intents';
 
 /**

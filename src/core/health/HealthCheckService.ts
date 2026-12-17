@@ -5,8 +5,8 @@ import {
     isFluxerApiBlocked,
     markFluxerApiBlocked,
     markFluxerApiOk,
-} from '../utils/fluxerApiGuard';
-import { responseJson } from '../utils/responseJson';
+} from '../platforms/fluxerApiGuard';
+import { responseJson } from './responseJson';
 import MetricsService from './MetricsService';
 
 interface HealthLogger {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Collection } from 'discord.js';
-import { relayWebhookName } from '../../src/utils/relayWebhookName';
+import { relayWebhookName } from '../../src/core/platforms/relayWebhookName';
 import { describe, it } from 'node:test';
 import {
     RelayBridge,

@@ -1,8 +1,8 @@
 import { UnrecordedWriteError, type AddonLogger } from '../addons/isolation';
-import { CLOCK_SKEW_MS, snowflakeTime } from './adopt';
+import { CLOCK_SKEW_MS, snowflakeTime } from '../core/util/snowflake';
 import type { LinkedChannel } from './links';
-import { projectDestThread, type Fields } from './project';
-import type { ThreadSnap } from './snapshot';
+import { projectDestThread, type Fields } from '../core/mapping/project';
+import type { ThreadSnap } from '../core/mapping/snapshot';
 import type { NewMapping, ThreadRelayStore } from './store';
 import type { ThreadMessageEvent } from './threadRelay';
 

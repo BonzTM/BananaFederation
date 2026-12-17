@@ -11,7 +11,7 @@ import {
 } from '@fluxerjs/core';
 import { withTimeout } from '../../addons/host';
 import type { RelayPayload } from '../links';
-import { THREAD_ONLY_TYPES } from '../snapshot';
+import { THREAD_ONLY_TYPES } from '../../core/mapping/snapshot';
 import { fluxerThreadWebhook } from '../threadWebhook';
 import {
     UPLOAD_WRITE_TIMEOUT_MS,

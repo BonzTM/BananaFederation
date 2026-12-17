@@ -7,14 +7,14 @@ import type {
 } from '../../src/guild-sync/links';
 import type { ReadResult } from '../../src/guild-sync/health';
 import { NoticeBoard } from '../../src/guild-sync/notices';
-import type { MapRow } from '../../src/guild-sync/ops';
+import type { MapRow } from '../../src/core/mapping/ops';
 import type { Plan } from '../../src/guild-sync/plan';
 import type { GuildReader } from '../../src/guild-sync/readers/reader';
 import type {
     GuildWriter,
     ThreadPatch,
 } from '../../src/guild-sync/writers/writer';
-import type { GuildSnapshot } from '../../src/guild-sync/snapshot';
+import type { GuildSnapshot } from '../../src/core/mapping/snapshot';
 import {
     LEADER_LOCK_KEY,
     RESTORE_OP,

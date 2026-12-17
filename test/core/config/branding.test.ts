@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildMetadata } from '../../src/core/config/buildMetadata';
-import { relayWebhookName } from '../../src/utils/relayWebhookName';
+import { buildMetadata } from '../../../src/core/config/buildMetadata';
+import { relayWebhookName } from '../../../src/core/platforms/relayWebhookName';
 
 describe('BananaFederation build links', () => {
     const repo = 'https://github.com/BonzTM/BananaFederation';

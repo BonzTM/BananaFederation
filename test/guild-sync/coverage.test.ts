@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { diff, type DiffInput } from '../../src/guild-sync/diff';
 import { trackMissing } from '../../src/guild-sync/guards';
-import { IdMap } from '../../src/guild-sync/idmap';
-import type { PlanOp } from '../../src/guild-sync/ops';
-import type { ChannelSnap, ThreadSnap } from '../../src/guild-sync/snapshot';
+import { IdMap } from '../../src/core/mapping/idmap';
+import type { PlanOp } from '../../src/core/mapping/ops';
+import type { ChannelSnap, ThreadSnap } from '../../src/core/mapping/snapshot';
 import { writeFor, type WriteContext } from '../../src/guild-sync/writes';
 import {
     D_GUILD,

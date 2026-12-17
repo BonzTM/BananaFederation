@@ -8,7 +8,7 @@ import {
     isFluxerApiBlockError,
     isFluxerApiBlocked,
     markFluxerApiBlocked,
-} from '../utils/fluxerApiGuard';
+} from '../core/platforms/fluxerApiGuard';
 import type { LinkedGuild } from './cycle';
 import type {
     CatchUpThread,

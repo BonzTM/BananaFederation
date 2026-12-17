@@ -1,12 +1,12 @@
 import { RepeatingTask } from '../../addons/loop';
-import type MetricsService from '../../services/MetricsService';
+import type MetricsService from '../../core/health/MetricsService';
 import { addonDatabaseState } from '../../addons/state';
 import sequelize from '../../core/db/sequelize';
 import type { LinkService } from '../../services/LinkService';
 import { COMMAND_PREFIX } from '../../core/config/env';
 import logger from '../../core/logger/logger';
 import type { Side } from '../types';
-import { requireCatchUpConfig } from './config';
+import { requireCatchUpConfig } from '../../core/config/catchUp';
 import { createRelayCatchUp, type RelayCatchUp } from './index';
 import type { CatchUpLink } from './runner';
 import { SqlCatchUpStore } from './store';

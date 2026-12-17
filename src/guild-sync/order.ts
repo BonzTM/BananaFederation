@@ -1,7 +1,7 @@
-import type { IdMap } from './idmap';
-import type { Finding, PlanOp } from './ops';
-import type { ChannelSnap, GuildSnapshot } from './snapshot';
-import { channelKind } from './snapshot';
+import type { IdMap } from '../core/mapping/idmap';
+import type { Finding, PlanOp } from '../core/mapping/ops';
+import type { ChannelSnap, GuildSnapshot } from '../core/mapping/snapshot';
+import { channelKind } from '../core/mapping/snapshot';
 
 /**
  * Order diffs compare relative order, not raw positions: the two platforms

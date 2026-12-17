@@ -1,5 +1,5 @@
 import { Client } from '@fluxerjs/core';
-import { isFluxerApiBlocked } from '../../utils/fluxerApiGuard';
+import { isFluxerApiBlocked } from '../../core/platforms/fluxerApiGuard';
 import StatsService from './StatsService';
 
 export default class FluxerStatsService extends StatsService<Client> {

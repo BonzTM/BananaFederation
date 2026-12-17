@@ -19,7 +19,7 @@ import type { WebhookMessageData } from '../../src/services/WebhookService';
 import {
     markFluxerApiBlocked,
     markFluxerApiOk,
-} from '../../src/utils/fluxerApiGuard';
+} from '../../src/core/platforms/fluxerApiGuard';
 import { createRecordingLogger } from '../support/fakes';
 import {
     CONFIG,

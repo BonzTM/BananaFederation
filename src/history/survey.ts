@@ -1,6 +1,10 @@
 import type { AddonLogger } from '../addons/isolation';
 import type { LinkedGuild } from '../guild-sync/cycle';
-import { MAX_PARALLEL, PAGE_SIZE, SEND_INTERVAL_MS } from './limits';
+import {
+    MAX_PARALLEL,
+    PAGE_SIZE,
+    SEND_INTERVAL_MS,
+} from '../core/platforms/limits';
 import type { HistoryStore } from './store';
 import type { HistoryJob, HistoryPorts } from './types';
 

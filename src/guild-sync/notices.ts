@@ -1,8 +1,8 @@
 import type { AddonLogger } from '../addons/isolation';
 import type { ApplyResult } from './apply';
-import type { PlanOp } from './ops';
+import type { PlanOp } from '../core/mapping/ops';
 import { summarizePlan, type Plan } from './plan';
-import { stableJson } from './snapshot';
+import { stableJson } from '../core/mapping/snapshot';
 
 /**
  * What guild-sync tells the admins, and when. Routine state lives in the

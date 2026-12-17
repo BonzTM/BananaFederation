@@ -1,4 +1,4 @@
-import { relayWebhookName } from '../../utils/relayWebhookName';
+import { relayWebhookName } from '../../core/platforms/relayWebhookName';
 import { Router, Request } from 'express';
 import {
     ChannelType as DiscordChannelType,

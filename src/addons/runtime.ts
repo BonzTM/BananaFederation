@@ -1,5 +1,8 @@
-import { databaseAvailable, type RelayHealth } from '../services/RelayHealth';
-import type HealthCheckService from '../services/HealthCheckService';
+import {
+    databaseAvailable,
+    type RelayHealth,
+} from '../core/health/RelayHealth';
+import type HealthCheckService from '../core/health/HealthCheckService';
 import { recoveryCounts } from '../core/health/recoveryCounts';
 import { addonDatabaseState } from './state';
 import type { AddonsHandle } from './index';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { GatewayIntentBits } from 'discord.js';
-import type { AddonConfig } from '../../src/addons/config';
+import type { AddonConfig } from '../../src/core/config/modules';
 import {
     addonDiscordIntents,
     addonDiscordPartials,

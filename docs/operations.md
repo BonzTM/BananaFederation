@@ -82,7 +82,7 @@ Rerunning updates that guild's bot and preserves other guilds. New channels, thr
 
 ## Diagnostics
 
-See [relay recovery](design/relay-catch-up.md), [metrics](../src/services/MetricsService.ts) and [status board](../src/guild-sync/statusBoard.ts). Restrict metrics and logs to operators.
+See [relay recovery](design/relay-catch-up.md), [metrics](../src/core/health/MetricsService.ts) and [status board](../src/guild-sync/statusBoard.ts). Restrict metrics and logs to operators.
 
 ### Readiness and degraded operation
 
@@ -92,11 +92,11 @@ See [relay recovery](design/relay-catch-up.md), [metrics](../src/services/Metric
 | --- | --- |
 | `/livez` | 204 while the HTTP server can respond. A provider outage alone is no reason to restart the bridge. |
 | `/readyz` | 204 when the base relay passes its checks. Expect 503 during initialization, add-on shutdown, gateway disconnects, Fluxer API blocks and failed or stale database checks. |
-| `/metrics` | [Prometheus metrics](../src/services/MetricsService.ts) including `bananafederation_relay_ready`. Inspect optional features separately. |
+| `/metrics` | [Prometheus metrics](../src/core/health/MetricsService.ts) including `bananafederation_relay_ready`. Inspect optional features separately. |
 
-[Sampling](../src/addons/runtime.ts) starts after initialization and repeats every 30 seconds. Only one sample runs at a time. [Database readiness](../src/services/RelayHealth.ts) checks access to `message_links` without modifying rows. PostgreSQL must be out of recovery with a writable transaction and INSERT and DELETE privileges. SQLite must have `query_only` off. Check `bananafederation_database_ready` and `bananafederation_database_success_timestamp_seconds`. A success at least 90 seconds old or in the future is invalid. These checks cannot prove disk writes, webhook permissions or complete delivery.
+[Sampling](../src/addons/runtime.ts) starts after initialization and repeats every 30 seconds. Only one sample runs at a time. [Database readiness](../src/core/health/RelayHealth.ts) checks access to `message_links` without modifying rows. PostgreSQL must be out of recovery with a writable transaction and INSERT and DELETE privileges. SQLite must have `query_only` off. Check `bananafederation_database_ready` and `bananafederation_database_success_timestamp_seconds`. A success at least 90 seconds old or in the future is invalid. These checks cannot prove disk writes, webhook permissions or complete delivery.
 
-[Gateway checks](../src/services/HealthCheckService.ts) report `bananafederation_discord_up` and `bananafederation_fluxer_up` even without push URLs. Fluxer shard disconnects count until ready or resumed. A configured push URL also requires a successful provider check less than 90 seconds old. Monitor acknowledgement is independent. Pushes reject redirects, time out after five seconds and limit decoded responses to 16 KiB. Checks for the same client do not overlap. A self-hosted outage no longer triggers a public status-page request.
+[Gateway checks](../src/core/health/HealthCheckService.ts) report `bananafederation_discord_up` and `bananafederation_fluxer_up` even without push URLs. Fluxer shard disconnects count until ready or resumed. A configured push URL also requires a successful provider check less than 90 seconds old. Monitor acknowledgement is independent. Pushes reject redirects, time out after five seconds and limit decoded responses to 16 KiB. Checks for the same client do not overlap. A self-hosted outage no longer triggers a public status-page request.
 
 Check `bananafederation_addons_enabled` before interpreting `bananafederation_addons_database_ready` (startup migrations). `bananafederation_addons_degraded` can be 1 while the base is ready. Check for failed migrations, missing or failed modules, isolation failures, a live pause or unavailable samples. Inspect retained failures before resuming work.
 

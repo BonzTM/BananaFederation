@@ -1,7 +1,7 @@
 import type { AddonLogger } from '../addons/isolation';
 import { describeError, isTransient } from './errors';
 import type { CopyFormatter } from './format';
-import { PAGE_SIZE } from './limits';
+import { PAGE_SIZE } from '../core/platforms/limits';
 import type {
     MentionStore,
     ScannedMessage,

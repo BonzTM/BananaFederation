@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { PermissionFlagsBits } from 'discord.js';
-import { bitOf } from '../../src/guild-sync/permissions';
+import { bitOf } from '../../src/core/platforms/permissions';
 import {
     D_GUILD,
     F_GUILD,
