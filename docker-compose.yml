@@ -13,7 +13,6 @@ services:
     env_file: .env
     environment:
       BF_CONFIG_PATH: /config
-      BF_DB_DIALECT: postgres
     volumes:
       - bananafederation_config:/config
     # If the dashboard is enabled, bind it to localhost.

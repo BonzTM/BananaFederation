@@ -35,7 +35,7 @@ You can start with one pair of channels, then bring over your Discord server str
 BananaFederation [0.1.0](package.json) is a pre-release.
 For a first install, you’ll need Docker with Compose, a Discord server and a Fluxer community that you administer,
 and a dedicated bot for each. Enable Message Content for the Discord bot.
-The [all-in-one setup](docker-compose-aio.yml) includes PostgreSQL 16.
+PostgreSQL is required. The [all-in-one setup](docker-compose-aio.yml) includes PostgreSQL 16.
 
 There’s no published container image yet. [Build a local image](#build-an-isolated-candidate) from the [Dockerfile](Dockerfile).
 Follow the [installation guide](docs/installation.md) to configure the bots and start the bridge.
@@ -59,7 +59,6 @@ The bridge serves its API from [src/modules/web/](src/modules/web/). Find tests 
 ### Verification
 
 Use [Node.js 24.18.0](.nvmrc) and [pnpm 10.27.0](package.json).
-Building SQLite may also require Python, make and a C++ compiler.
 From the repository root, install dependencies and run the checks.
 
 ```sh
@@ -77,13 +76,14 @@ Set `BF_TEST_POSTGRES_URL` for `pnpm run test:integration` and check that no tes
 
 ### Build an isolated candidate
 
-With Docker, Git and jq installed, run these commands from a clean checkout.
-The [image check](test/rehearsal/image.sh) runs without bot credentials or network access.
+With Docker Compose, Git, OpenSSL and jq installed, run these commands from a clean checkout.
+The [image check](test/rehearsal/image.sh) uses disposable PostgreSQL on internal networks without live bot credentials.
 
 ```sh
 image=$(docker build --quiet --build-arg GIT_COMMIT="$(git rev-parse HEAD)" \
   --build-arg BUILD_DATE="$(git show -s --format=%cI HEAD)" \
   --build-arg APP_VERSION="$(jq -er .version package.json)" .)
+docker pull postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
 bash test/rehearsal/image.sh "$image"
 ```
 
@@ -92,7 +92,8 @@ Use the resulting image ID (`$image`) as `BF_IMAGE` in the [installation guide](
 ### Local development
 
 For a source checkout, configure a private `.env` using the [example](.env.example).
-Use a fresh PostgreSQL database for add-ons. Run `pnpm start` for the bridge.
+Run `docker compose -f docker-compose-dev.yml up` to build the bridge and start a private PostgreSQL service with development credentials.
+To run without Compose, configure a fresh PostgreSQL database in `.env`. Run `pnpm start` for the bridge.
 For the optional dashboard, run `pnpm --dir dashboard dev` in another terminal.
 
 The relay sends real messages even when server sync is in dry-run mode.

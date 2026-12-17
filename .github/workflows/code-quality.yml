@@ -94,6 +94,5 @@ jobs:
             --build-arg BUILD_DATE="$(git show -s --format=%cI HEAD)" \
             --build-arg APP_VERSION="$(jq -er .version package.json)" .
           image=$(cat "$RUNNER_TEMP/image")
-          bash test/rehearsal/image.sh "$image"
           docker pull postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
-          bash test/rehearsal/compose.sh "$image"
+          bash test/rehearsal/image.sh "$image"

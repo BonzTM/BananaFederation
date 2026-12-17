@@ -73,11 +73,7 @@ function parsePair(row: Row): AccountPair {
 export const MAX_PAIRS = 10_000;
 
 export class PostgresIdentityStore implements IdentityStore {
-    constructor(private readonly db: Sequelize) {
-        if (db.getDialect() !== 'postgres') {
-            throw new IdentityDataError('account linking needs Postgres');
-        }
-    }
+    constructor(private readonly db: Sequelize) {}
 
     async pairFor(side: Side, userId: string): Promise<AccountPair | null> {
         const rows = await this.db.query<Row>(

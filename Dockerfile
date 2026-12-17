@@ -3,16 +3,12 @@ WORKDIR /app
 
 FROM base AS dependencies
 RUN corepack enable && corepack prepare pnpm@10.27.0 --activate
-RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
-    && rm -rf /var/lib/apt/lists/*
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY dashboard/package.json ./dashboard/package.json
-# Build sqlite3 against the same libc and Node headers as the runtime.
-ENV npm_config_nodedir=/usr/local npm_config_build_from_source=true
 
 FROM dependencies AS production
 RUN pnpm --filter bananafederation install --prod --frozen-lockfile \
-    && node -e "require('sqlite3'); require('pg')"
+    && node -e "require('pg')"
 
 FROM dependencies AS build
 RUN pnpm install --frozen-lockfile --ignore-scripts

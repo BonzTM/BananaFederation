@@ -12,11 +12,7 @@ export interface ThreadMessage {
 }
 
 export class PostgresThreadMessages {
-    constructor(private readonly db: Sequelize) {
-        if (db.getDialect() !== 'postgres') {
-            throw new StoreDataError('guild-sync needs Postgres');
-        }
-    }
+    constructor(private readonly db: Sequelize) {}
 
     async findThreadPair(side: SnapshotSide, threadId: string) {
         const column = side === 'discord' ? 'discordId' : 'fluxerId';

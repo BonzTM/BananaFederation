@@ -174,11 +174,7 @@ export class PostgresParkedMessages implements ParkedMessageStore {
     constructor(
         private readonly db: Sequelize,
         private readonly max = MAX_PARKED_MESSAGES
-    ) {
-        if (db.getDialect() !== 'postgres') {
-            throw new ParkedDataError('parked messages need Postgres');
-        }
-    }
+    ) {}
 
     async park(m: ParkedMessage): Promise<void> {
         await this.db.query(

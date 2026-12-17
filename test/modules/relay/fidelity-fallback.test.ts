@@ -10,13 +10,21 @@ import { rejectedField } from '../../../src/modules/relay/fidelity/fallback';
 import { fluxerEditFields } from '../../../src/modules/relay/fidelity/send';
 import { FidelityService } from '../../../src/modules/relay/fidelity/service';
 import type { MessagePair } from '../../../src/modules/relay/types';
-import WebhookEmbed from '../../../src/modules/relay/WebhookEmbed';
-import type {
-    WebhookMessageData,
-    WebhookService,
-} from '../../../src/modules/relay/WebhookService';
+import type { WebhookMessageData } from '../../../src/modules/relay/WebhookService';
 import DiscordMessageTransformer from '../../../src/modules/relay/messageTransformer/DiscordMessageTransformer';
-import { buildDiscordStickerUrl } from '../../../src/modules/relay/buildStickerUrl';
+import {
+    STICKER_URL,
+    nativeCopy,
+    apiError,
+    GONE,
+    NO_STICKER,
+    THROTTLED,
+    DOWN,
+    type Options,
+    scripted,
+    CHANNEL_LINK,
+    serviceWith,
+} from './fidelity-webhook';
 import {
     discordMessage,
     FakePorts,
@@ -29,7 +37,6 @@ let work: string;
 before(async () => {
     work = await mkdtemp(join(tmpdir(), 'relay-fidelity-'));
     process.env.BF_CONFIG_PATH = work;
-    process.env.BF_DB_DIALECT = 'sqlite';
     await loadWebhookService();
 });
 after(async () => {
@@ -39,70 +46,6 @@ after(async () => {
     await rm(work, { recursive: true, force: true });
 });
 afterEach(() => installFidelity(null));
-
-const STICKER_URL = buildDiscordStickerUrl('141', 160);
-const QUOTE = new WebhookEmbed({ description: 'original', color: 0x0b0d0e });
-
-/** A copy that replies natively and sends a native sticker. */
-function nativeCopy(): WebhookMessageData {
-    return {
-        content: 'hi',
-        username: 'alice',
-        avatarURL: '',
-        embeds: [],
-        attachments: [{ url: 'https://cdn/file.png', name: 'file.png' }],
-        fidelity: {
-            pings: {
-                everyone: false,
-                users: ['201'],
-                roles: [],
-                repliedUser: true,
-            },
-            replyTo: { channelId: '221', messageId: '401' },
-            replyQuote: QUOTE.toPlainObject(),
-            stickerIds: ['241'],
-            stickerImages: [{ url: STICKER_URL, name: 'cat.png' }],
-        },
-    };
-}
-
-/** Shaped like `@fluxerjs/rest` FluxerAPIError (request-manager.js). */
-function apiError(statusCode: number, code: string, errors?: unknown[]) {
-    return Object.assign(new Error(code), {
-        name: 'FluxerAPIError',
-        statusCode,
-        code,
-        errors,
-    });
-}
-
-const GONE = () => apiError(404, 'UNKNOWN_MESSAGE');
-const NO_STICKER = () =>
-    apiError(400, 'INVALID_FORM_BODY', [
-        {
-            path: 'sticker',
-            code: 'CUSTOM_STICKER_NOT_FOUND',
-            message: 'x',
-        },
-    ]);
-const THROTTLED = () => apiError(429, 'RATE_LIMITED');
-const DOWN = () => apiError(503, 'SERVICE_UNAVAILABLE');
-
-type Options = Record<string, unknown>;
-
-/** A Fluxer webhook whose sends throw the scripted errors in turn. */
-function scripted(results: (Error | null)[]) {
-    const sent: Options[] = [];
-    const webhook = {
-        send: async (options: Options) => {
-            sent.push(options);
-            const result = results[sent.length - 1];
-            if (result) throw result;
-            return { id: String(sent.length) };
-        },
-    } as unknown as FluxerWebhook;
-    return { webhook, sent };
-}
 
 const descriptions = (embeds: unknown) =>
     (embeds as { toJSON(): { description?: string } }[]).map(
@@ -236,71 +179,7 @@ describe('Fluxer send fallback', () => {
     });
 });
 
-const CHANNEL_LINK = {
-    id: 'cl',
-    linkId: 'l',
-    guildLinkId: LINK.id,
-    discordChannelId: '121',
-    fluxerChannelId: '221',
-    fluxerWebhookId: 'fw',
-    fluxerWebhookToken: 'ft',
-};
-
-async function serviceWith(webhook: FluxerWebhook): Promise<WebhookService> {
-    const WebhookService = await loadWebhookService();
-    const service = new WebhookService();
-    service.getFluxerWebhook = async () => webhook;
-    return service;
-}
-
-async function relayQueueing(webhook: FluxerWebhook) {
-    const { default: Relay } =
-        await import('../../../src/modules/relay/messageRelay/DiscordToFluxerMessageRelay');
-    const { default: Queue } =
-        await import('../../../src/modules/relay/MessageQueueService');
-    const { QueuedMessageModel: Row } =
-        await import('../../../src/core/db/models/QueuedMessageModel');
-    await Row.sync();
-    const deps = {
-        linkService: {
-            getChannelLinkByDiscordChannelId: async () => CHANNEL_LINK,
-            getGuildLinkById: async () => LINK,
-            getChannelLinkById: async () => CHANNEL_LINK,
-            getMessageLinkByDiscordMessageId: async () => null,
-            createMessageLink: async () => undefined,
-        },
-        webhookService: await serviceWith(webhook),
-        messageTransformer: { transformMessage: async () => nativeCopy() },
-        queueService: new Queue(60000),
-        fluxerEntityResolver: { fetchEmojis: async () => [] },
-    };
-    const relay = new Relay(
-        deps as unknown as ConstructorParameters<typeof Relay>[0]
-    );
-    await relay.relayMessage(relayed as never);
-    const entry = await Row.findOne({ where: { sourceMessageId: relayed.id } });
-    assert.ok(entry);
-    const stored = JSON.parse(entry.payload);
-    await entry.destroy();
-    return stored;
-}
-
-const relayed = { id: 'd1', channelId: '121', type: MessageType.Default };
-
 describe('queued copies with extended relay fields', () => {
-    it('queues a throttled copy without the reply Fluxer rejected', async () => {
-        const { webhook } = scripted([GONE(), THROTTLED()]);
-        const stored = await relayQueueing(webhook);
-        assert.equal(stored.fidelity?.replyTo, undefined);
-        assert.equal(stored.embeds[0].description, 'original');
-        assert.deepEqual(stored.fidelity.stickerIds, ['241']);
-    });
-
-    it('retains extended relay fields on an explicit throttle', async () => {
-        const stored = await relayQueueing(scripted([THROTTLED()]).webhook);
-        assert.deepEqual(stored.fidelity, nativeCopy().fidelity);
-    });
-
     it('coalesces drains and retries a failed link insert without resending', async () => {
         const { webhook, sent } = scripted([null]);
         const run = await drainOnce(webhook, 'receipt');

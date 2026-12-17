@@ -1,13 +1,50 @@
-import { MAX_ATTEMPTS } from '../../../src/modules/relay/relayAttempt';
+import { MAX_ATTEMPTS } from '../../src/modules/relay/relayAttempt';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { before, beforeEach, after, it } from 'node:test';
+import { Sequelize } from 'sequelize';
+import { databaseAvailable } from '../../src/core/health/RelayHealth';
+import type { Webhook as FluxerWebhook } from '@fluxerjs/core';
+import { MessageType } from 'discord.js';
+import { LINK } from '../modules/relay/fidelity-fakes';
+import {
+    nativeCopy,
+    GONE,
+    THROTTLED,
+    scripted,
+    CHANNEL_LINK,
+    serviceWith,
+} from '../modules/relay/fidelity-webhook';
+import { before, beforeEach, after, test } from 'node:test';
 
+const url = process.env.BF_TEST_POSTGRES_URL;
+const DATABASE = 'bananafederation_test_queue';
+
+async function prepareDatabase(base: string) {
+    const admin = new Sequelize(base, { logging: false });
+    try {
+        await admin.query(`DROP DATABASE IF EXISTS ${DATABASE}`);
+        await admin.query(`CREATE DATABASE ${DATABASE}`);
+    } finally {
+        await admin.close();
+    }
+    const parsed = new URL(base);
+    Object.assign(process.env, {
+        BF_DB_DIALECT: 'postgres',
+        BF_DB_HOST: parsed.hostname,
+        BF_DB_PORT: parsed.port || '5432',
+        BF_DB_NAME: DATABASE,
+        BF_DB_USER: decodeURIComponent(parsed.username),
+        BF_DB_PASS: decodeURIComponent(parsed.password) || 'fixture',
+        BF_DB_PASS_FILE: '',
+    });
+}
+
+const it = url ? test : test.skip;
 let dir: string;
-let Queue: typeof import('../../../src/modules/relay/MessageQueueService').default;
-let Row: typeof import('../../../src/core/db/models/QueuedMessageModel').QueuedMessageModel;
+let Queue: typeof import('../../src/modules/relay/MessageQueueService').default;
+let Row: typeof import('../../src/core/db/models/QueuedMessageModel').QueuedMessageModel;
 const direction = 'discord_to_fluxer';
 const payload = { content: 'fixture', username: 'member', avatarURL: '' };
 const channel = '00000000-0000-4000-8000-000000000001';
@@ -19,18 +56,20 @@ const copy = {
 } as const;
 
 before(async () => {
+    if (!url) return;
     dir = await mkdtemp(join(tmpdir(), 'queue-recovery-'));
     process.env.BF_CONFIG_PATH = dir;
-    process.env.BF_DB_DIALECT = 'sqlite';
+    await prepareDatabase(url);
     process.env.BF_DISCORD_TOKEN = 'fixture';
     process.env.BF_FLUXER_TOKEN = 'fixture';
-    Queue = (await import('../../../src/modules/relay/MessageQueueService'))
+    Queue = (await import('../../src/modules/relay/MessageQueueService'))
         .default;
-    Row = (await import('../../../src/core/db/models/QueuedMessageModel'))
+    Row = (await import('../../src/core/db/models/QueuedMessageModel'))
         .QueuedMessageModel;
     await Row.sync();
 });
 beforeEach(async () => {
+    if (!url) return;
     await Row.destroy({ where: {} });
 });
 after(async () => {
@@ -332,12 +371,12 @@ it('does not resurrect a payload when expiry overtakes an edit', async () => {
 
 it('paginates a read-only inspection without loading user content or arbitrary errors', async () => {
     const { openReviewDatabase } =
-        await import('../../../src/tools/reviewDatabase');
+        await import('../../src/tools/reviewDatabase');
     const { reviewPage, reviewCursor } =
-        await import('../../../src/modules/relay/queueReview');
+        await import('../../src/modules/relay/queueReview');
     assert.throws(() => reviewCursor(['--apply']));
     assert.throws(() => reviewCursor(['--after', 'malformed']));
-    assert.throws(() => openReviewDatabase({}));
+    assert.throws(() => openReviewDatabase({}), /Missing database setting/);
     const rows = Array.from({ length: 101 }, (_, i) => ({
         direction,
         channelLinkId: channel,
@@ -349,10 +388,7 @@ it('paginates a read-only inspection without loading user content or arbitrary e
         lastError: 'private error',
     }));
     await Row.bulkCreate(rows);
-    const reader = openReviewDatabase({
-        BF_DB_DIALECT: 'sqlite',
-        BF_CONFIG_PATH: dir,
-    });
+    const reader = openReviewDatabase(process.env);
     try {
         const page = await reviewPage(reader, null);
         assert.equal(page.entries.length, 100);
@@ -375,7 +411,7 @@ it('paginates a read-only inspection without loading user content or arbitrary e
         );
         await assert.rejects(
             reader.query('CREATE TABLE readonly_probe (id INTEGER)'),
-            /readonly/i
+            /read-only/i
         );
     } finally {
         await reader.close();
@@ -384,7 +420,7 @@ it('paginates a read-only inspection without loading user content or arbitrary e
 
 it('applies a live edit to the destination restored from a receipt', async () => {
     const { applyEdit } =
-        await import('../../../src/modules/relay/messageRelay/applyEdit');
+        await import('../../src/modules/relay/messageRelay/applyEdit');
     const queue = new Queue(60000);
     const { links } = destination(async () => '19');
     const edits: unknown[] = [];
@@ -445,4 +481,64 @@ it('does not retry a rejected webhook lookup', async () => {
     await queue.drain(webhooks, links);
     assert.equal(calls, 1);
     assert.equal((await onlyRow()).payload, '{}');
+});
+
+it('detects unavailable tables and read-only connections without a probe write', async () => {
+    const db = Row.sequelize;
+    assert.ok(db);
+    await assert.rejects(databaseAvailable(db), /message_links/);
+    await db.query('CREATE TABLE message_links (id text)');
+    assert.equal(await databaseAvailable(db), true);
+    const { openReviewDatabase } =
+        await import('../../src/tools/reviewDatabase');
+    const reader = openReviewDatabase(process.env);
+    try {
+        assert.equal(await databaseAvailable(reader), false);
+    } finally {
+        await reader.close();
+    }
+});
+async function relayQueueing(webhook: FluxerWebhook) {
+    const { default: Relay } =
+        await import('../../src/modules/relay/messageRelay/DiscordToFluxerMessageRelay');
+
+    const deps = {
+        linkService: {
+            getChannelLinkByDiscordChannelId: async () => CHANNEL_LINK,
+            getGuildLinkById: async () => LINK,
+            getChannelLinkById: async () => CHANNEL_LINK,
+            getMessageLinkByDiscordMessageId: async () => null,
+            createMessageLink: async () => undefined,
+        },
+        webhookService: await serviceWith(webhook),
+        messageTransformer: { transformMessage: async () => nativeCopy() },
+        queueService: new Queue(60000),
+        fluxerEntityResolver: { fetchEmojis: async () => [] },
+    };
+    const relay = new Relay(
+        deps as unknown as ConstructorParameters<typeof Relay>[0]
+    );
+    await relay.relayMessage(relayed as never);
+    const entry = await Row.findOne({
+        where: { sourceMessageId: relayed.id },
+    });
+    assert.ok(entry);
+    const stored = JSON.parse(entry.payload);
+    await entry.destroy();
+    return stored;
+}
+
+const relayed = { id: 'd1', channelId: '121', type: MessageType.Default };
+
+it('queues a throttled copy without the reply Fluxer rejected', async () => {
+    const { webhook } = scripted([GONE(), THROTTLED()]);
+    const stored = await relayQueueing(webhook);
+    assert.equal(stored.fidelity?.replyTo, undefined);
+    assert.equal(stored.embeds[0].description, 'original');
+    assert.deepEqual(stored.fidelity.stickerIds, ['241']);
+});
+
+it('retains extended relay fields on an explicit throttle', async () => {
+    const stored = await relayQueueing(scripted([THROTTLED()]).webhook);
+    assert.deepEqual(stored.fidelity, nativeCopy().fidelity);
 });

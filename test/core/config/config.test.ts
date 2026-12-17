@@ -10,7 +10,7 @@ it('parses the two-token minimum', () => {
     const result = parseConfig(tokens, noFiles);
     assert.ok(result.ok);
     assert.equal(result.config.COMMAND_PREFIX, '!b ');
-    assert.equal(result.config.DB_DIALECT, 'sqlite');
+    assert.equal(result.config.DB_DIALECT, 'postgres');
     assert.equal(result.config.MODULES.enabled, false);
     assert.equal(result.config.CATCH_UP.maxMessages, 100);
 });
@@ -132,7 +132,6 @@ it('lists file failures before both tokens and includes independent and conditio
             'BF_WEB_PUBLIC_URL',
             'BF_ADDONS_MODE',
             'BF_RELAY_CATCH_UP',
-            'BF_ADDONS_ENABLED',
             'BF_ADDON_ARCHIVE',
             'BF_ADDON_NAME_SYNC',
             'BF_SESSION_SECRET',

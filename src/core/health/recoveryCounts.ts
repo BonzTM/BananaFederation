@@ -20,7 +20,6 @@ function count(value: unknown) {
 }
 
 export async function recoveryCounts(db: Sequelize) {
-    if (db.getDialect() !== 'postgres') throw new Error('Expected PostgreSQL');
     return db.transaction({ readOnly: true }, async (transaction) => {
         await db.query("SET LOCAL statement_timeout='3s'", { transaction });
         const [row] = await db.query<Record<string, unknown>>(summary, {

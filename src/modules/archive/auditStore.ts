@@ -94,10 +94,7 @@ export interface FileSizes {
 }
 
 export class ArchiveAuditStore {
-    constructor(private readonly db: Sequelize) {
-        if (db.getDialect() !== 'postgres')
-            throw new Error('Archive inspection requires PostgreSQL');
-    }
+    constructor(private readonly db: Sequelize) {}
 
     async counts(prefix: string) {
         return {

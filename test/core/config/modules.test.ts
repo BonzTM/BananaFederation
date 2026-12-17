@@ -190,13 +190,9 @@ describe('add-on configuration while add-ons are off', () => {
 });
 
 describe('add-on configuration database dialect', () => {
-    it('refuses add-ons on the SQLite default', () => {
+    it('allows add-ons on the PostgreSQL default', () => {
         const result = parse({ BF_ADDONS_ENABLED: 'true' });
-        assert.equal(result.ok, false);
-        assert.match(
-            !result.ok ? result.problems.join() : '',
-            /BF_DB_DIALECT=postgres/
-        );
+        assert.equal(result.ok, true);
     });
 
     it('refuses add-ons on an explicit SQLite dialect', () => {
@@ -207,9 +203,9 @@ describe('add-on configuration database dialect', () => {
         assert.equal(result.ok, false);
     });
 
-    it('allows SQLite while add-ons are off', () => {
+    it('rejects SQLite while add-ons are off', () => {
         const result = parse({ BF_DB_DIALECT: 'sqlite' });
-        assert.equal(result.ok, true);
+        assert.equal(result.ok, false);
     });
 
     it('accepts the exact value postgres', () => {

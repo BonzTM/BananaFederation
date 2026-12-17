@@ -112,13 +112,6 @@ const MIGRATIONS: RunnableMigration<QueryInterface>[] = [
     { name: '00020-history-outcomes', up: outcomes.up, down: outcomes.down },
 ];
 
-export class ModuleDatabaseError extends Error {
-    constructor(message: string) {
-        super(message);
-        this.name = 'AddonDatabaseError';
-    }
-}
-
 export function createModuleUmzug(sequelize: Sequelize) {
     return new Umzug({
         migrations: MIGRATIONS,
@@ -140,12 +133,6 @@ export async function runModuleMigrations(
     sequelize: Sequelize,
     logger: ModuleLogger
 ): Promise<string[]> {
-    const dialect = sequelize.getDialect();
-    if (dialect !== 'postgres') {
-        throw new ModuleDatabaseError(
-            `Add-on tables need Postgres, but the database is ${dialect}`
-        );
-    }
     const applied = await createModuleUmzug(sequelize).up();
     const names = applied.map((migration) => migration.name);
     if (names.length > 0) {

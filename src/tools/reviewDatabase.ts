@@ -1,7 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { Sequelize } from 'sequelize';
-import { OPEN_READONLY } from 'sqlite3';
 import {
     dialectSchema,
     toolPortSchema,
@@ -16,18 +14,7 @@ function required(env: NodeJS.ProcessEnv, key: string) {
 // Do not import the bot environment, initialize clients or run migrations.
 export function openReviewDatabase(env: NodeJS.ProcessEnv) {
     const dialect = dialectSchema.safeParse(env.BF_DB_DIALECT);
-    if (!dialect.success) throw new Error('Explicit database dialect required');
-    if (dialect.data === 'sqlite') {
-        return new Sequelize({
-            dialect: 'sqlite',
-            storage: join(
-                required(env, 'BF_CONFIG_PATH'),
-                'bananafederation.sqlite'
-            ),
-            dialectOptions: { mode: OPEN_READONLY },
-            logging: false,
-        });
-    }
+    if (!dialect.success) throw new Error('Invalid database dialect');
     const port = toolPortSchema.safeParse(env.BF_DB_PORT);
     if (!port.success) throw new Error('Invalid port');
     const password = env.BF_DB_PASS_FILE

@@ -577,9 +577,6 @@ export class PostgresGuildSyncStore
     private readonly threadStore: PostgresThreadStore;
 
     constructor(private readonly db: Sequelize) {
-        if (db.getDialect() !== 'postgres') {
-            throw new StoreDataError('guild-sync needs Postgres');
-        }
         this.leaderLock = new PostgresLeaderLock(db);
         this.objectMap = new PostgresObjectMap(db);
         this.threadMessages = new PostgresThreadMessages(db);

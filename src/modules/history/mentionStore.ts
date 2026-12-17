@@ -152,11 +152,7 @@ function pairsOf(scanned: readonly ScannedMessage[]) {
 const UNRECORDED = `m."mentionsRecorded" = false AND m."fluxerMessageId" IS NOT NULL`;
 
 export class PostgresMentionStore implements MentionStore {
-    constructor(private readonly db: Sequelize) {
-        if (db.getDialect() !== 'postgres') {
-            throw new HistoryDataError('history needs Postgres');
-        }
-    }
+    constructor(private readonly db: Sequelize) {}
 
     async scanJobs(guildLinkId: string, limit: number): Promise<string[]> {
         const rows = await this.db.query<Row>(

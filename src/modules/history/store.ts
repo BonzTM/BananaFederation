@@ -260,11 +260,7 @@ function totalsOf(row: Row | undefined): JobTotals {
 }
 
 export class PostgresHistoryStore implements HistoryStore {
-    constructor(private readonly db: Sequelize) {
-        if (db.getDialect() !== 'postgres') {
-            throw new HistoryDataError('history needs Postgres');
-        }
-    }
+    constructor(private readonly db: Sequelize) {}
 
     async listJobs(guildLinkId: string): Promise<HistoryJob[]> {
         const rows = await this.db.query<Row>(

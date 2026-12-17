@@ -23,7 +23,7 @@ const CONFIG: ModulesConfig = {
 };
 
 const DEPS = {
-    sequelize: { getDialect: () => 'postgres' } as Sequelize,
+    sequelize: {} as Sequelize,
     findGuildLink: async () => null,
     discordOwnerId: null,
     isChannelLinked: async () => false,

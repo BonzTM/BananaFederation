@@ -141,7 +141,7 @@ function threadRow(row: Record<string, unknown>) {
 }
 
 export async function reviewThreads(db: Sequelize, after: string | null) {
-    if (db.getDialect() !== 'postgres' || (after !== null && !UUID.test(after)))
+    if (after !== null && !UUID.test(after))
         throw new Error('Invalid thread inspection');
     const rows = await db.query<Record<string, unknown>>(
         `SELECT id,side,"discordId","fluxerId","messageId","receiptId"

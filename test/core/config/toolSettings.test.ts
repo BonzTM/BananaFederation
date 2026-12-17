@@ -28,7 +28,6 @@ const programs = {
 };
 const base: NodeJS.ProcessEnv = {
     BF_DB_DIALECT: 'postgres',
-    BF_CONFIG_PATH: '/fake',
     BF_ARCHIVE_DIR: '/fake',
     BF_DB_NAME: 'fake-db',
     BF_DB_USER: 'fake-user',
@@ -45,16 +44,11 @@ function database(result: Recorded) {
     let count = 0;
     return class Database {
         constructor(
-            name: string | { storage: string },
+            name: string,
             user: string,
             password: string,
             options: { host: string; port: number }
         ) {
-            if (typeof name !== 'string') {
-                result.dialect = 'sqlite';
-                result.BF_CONFIG_PATH = name.storage;
-                return;
-            }
             const prefix = count++ === 0 ? 'BF_DB_' : 'BF_FLUXER_DB_';
             result.dialect = 'postgres';
             result[prefix + 'NAME'] = name;
@@ -93,7 +87,6 @@ function rewriteFakes(result: Recorded) {
 function collaborators(result: Recorded, contents: string) {
     return new Map<string, unknown>([
         ['sequelize', { Sequelize: database(result) }],
-        ['sqlite3', { OPEN_READONLY: 1 }],
         ['node:path', { join: (...parts: string[]) => parts.join('/') }],
         [
             'node:fs',
@@ -189,7 +182,6 @@ async function observe(c: Contract, env: NodeJS.ProcessEnv, contents = '') {
 }
 function environment(name: string, value?: string) {
     const env = { ...base };
-    if (name === 'BF_CONFIG_PATH') env.BF_DB_DIALECT = 'sqlite';
     if (value === undefined) delete env[name];
     else env[name] = value;
     return env;
@@ -241,13 +233,7 @@ for (const { name, contracts, fileFor } of settings) {
                 ...c.samples,
             ]) {
                 const actual = await observe(c, environment(name, value));
-                assert.deepEqual(
-                    actual,
-                    name === 'BF_CONFIG_PATH' && typeof expected === 'string'
-                        ? expected + '/bananafederation.sqlite'
-                        : expected,
-                    String(value)
-                );
+                assert.deepEqual(actual, expected, String(value));
             }
         });
     }

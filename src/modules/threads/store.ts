@@ -1,6 +1,6 @@
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { TABLES, type SnapshotSide } from '../../core/db/schema';
-import { StoreDataError, type Row } from '../../core/db/storeData';
+import type { Row } from '../../core/db/storeData';
 import type { ThreadMessage } from '../../core/mapping/threadMessages';
 
 /** The database access the thread relay needs. */
@@ -31,11 +31,7 @@ export interface ThreadRelayStore {
 }
 
 export class PostgresThreadStore {
-    constructor(private readonly db: Sequelize) {
-        if (db.getDialect() !== 'postgres') {
-            throw new StoreDataError('guild-sync needs Postgres');
-        }
-    }
+    constructor(private readonly db: Sequelize) {}
 
     async saveThreadMessage(message: ThreadMessage, now: Date): Promise<void> {
         await this.db.query(

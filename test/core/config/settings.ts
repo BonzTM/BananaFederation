@@ -215,16 +215,20 @@ const bridgeSettings: Entry[] = [
     bridge(
         'BF_DB_DIALECT',
         'dialect',
-        'sqlite',
+        'postgres',
         [
+            [
+                'sqlite',
+                rejected(
+                    'BF_DB_DIALECT',
+                    'SQLite is no longer supported. PostgreSQL is required. See docs/installation.md#from-sqlite'
+                ),
+            ],
             ['postgres', 'postgres'],
             ...['unknown', ' postgres '].map(
                 (v): Sample => [
                     v,
-                    rejected(
-                        'BF_DB_DIALECT',
-                        'must be one of sqlite, postgres'
-                    ),
+                    rejected('BF_DB_DIALECT', 'must be postgres'),
                 ]
             ),
         ],
@@ -436,19 +440,6 @@ const resetError = failure(
     'BF_ADDONS_RESET_USER_ID must contain 15 to 25 digits'
 );
 const moduleSettings: Entry[] = [
-    addon(
-        'BF_DB_DIALECT',
-        'enabled',
-        'dialect',
-        failure('BF_ADDONS_ENABLED needs BF_DB_DIALECT=postgres, got sqlite'),
-        [
-            ['postgres', true],
-            [
-                'unknown',
-                failure('BF_DB_DIALECT must be one of sqlite, postgres'),
-            ],
-        ]
-    ),
     strict('BF_ADDONS_ENABLED', 'enabled'),
     strict('BF_ADDON_GUILD_SYNC', 'guildSync'),
     strict('BF_ADDON_HISTORY', 'history'),
@@ -568,7 +559,7 @@ const moduleSettings: Entry[] = [
     ].map((entry): Entry => ({ ...entry, reader: 'catchUp' })),
 ];
 
-const dialectError = failure('Explicit database dialect required');
+const dialectError = failure('Invalid database dialect');
 const portError = failure('Invalid port');
 const archiveError = {
     error: 'Archive inspection incomplete. Check the read-only snapshot, database settings and optional --prefix ab.',
@@ -594,22 +585,13 @@ function tool(
         file: reader === 'historyRewrite' || name === 'BF_DB_PASS',
     };
 }
-// SQLite needs only CONFIG_PATH. PostgreSQL needs all DB strings.
-// Archive verification additionally requires postgres and a nonempty root.
 const reviewSettings: Entry[] = [
-    tool(
-        'reviewDatabase',
-        'BF_DB_DIALECT',
-        'dialect',
-        'dialect',
-        dialectError,
-        [
-            ['sqlite', 'sqlite'],
-            ['postgres', 'postgres'],
-            ['', dialectError],
-            ['unknown', dialectError],
-        ]
-    ),
+    tool('reviewDatabase', 'BF_DB_DIALECT', 'dialect', 'dialect', 'postgres', [
+        ['sqlite', dialectError],
+        ['postgres', 'postgres'],
+        ['', 'postgres'],
+        ['unknown', dialectError],
+    ]),
     tool(
         'reviewDatabase',
         'BF_DB_PORT',
@@ -633,13 +615,7 @@ const reviewSettings: Entry[] = [
         ],
         false
     ),
-    ...[
-        'BF_CONFIG_PATH',
-        'BF_DB_NAME',
-        'BF_DB_USER',
-        'BF_DB_PASS',
-        'BF_DB_HOST',
-    ].map((name) => {
+    ...['BF_DB_NAME', 'BF_DB_USER', 'BF_DB_PASS', 'BF_DB_HOST'].map((name) => {
         const missing = failure('Missing database setting');
         return tool(
             'reviewDatabase',
@@ -664,11 +640,11 @@ const reviewSettings: Entry[] = [
         [['', archiveError], ...unchecked(['/fake', 'relative', ' '])],
         true
     ),
-    tool('archiveVerify', 'BF_DB_DIALECT', 'dialect', 'dialect', archiveError, [
+    tool('archiveVerify', 'BF_DB_DIALECT', 'dialect', 'dialect', 'postgres', [
         ['postgres', 'postgres'],
         ['sqlite', archiveError],
         ['unknown', archiveError],
-        ['', archiveError],
+        ['', 'postgres'],
     ]),
 ];
 function rewrite(name: string): Entry {
@@ -792,8 +768,6 @@ function inventory(entries: Entry[]): Setting[] {
             fileFor,
         };
         for (const file of sources[contract.reader]) {
-            if (name === 'BF_CONFIG_PATH' && file === 'tools/archiveVerify.ts')
-                continue;
             row.files.add(file);
         }
         if (name === 'BF_FLUXER_DB_PASS') row.files.add('core/config/env.ts');

@@ -1,6 +1,12 @@
 # Fresh installation
 
-Use Docker with Compose, a Discord server and a Fluxer community you administer. Use fresh storage for this procedure. For an existing bridge, follow the [cutover runbook](migrating-from-bifrost.md).
+PostgreSQL is required. The [all-in-one setup](../docker-compose-aio.yml) starts PostgreSQL 16 for you. Use Docker with Compose, a Discord server and a Fluxer community you administer. Use fresh storage for this procedure. For an existing bridge, follow the [cutover runbook](migrating-from-bifrost.md).
+
+## From SQLite
+
+**Warning.** BananaFederation no longer reads SQLite. There is no supported automatic conversion. The SQLite file holds server and channel links, message links and queued deliveries. Starting fresh loses those message links. Edits and deletes of old messages will no longer mirror.
+
+Let the old bridge drain its queue. Stop it and back up the file. For a fresh start, [install with PostgreSQL and re-link servers and channels](#configure-the-bots). Any remaining queued work stays in the old file.
 
 ## Settings
 
@@ -24,7 +30,7 @@ The [Discord client](../src/wiring/discordEvents.ts) requests Guilds, Guild Mess
 
 ## Choose one PostgreSQL setup
 
-Both Compose options use PostgreSQL and a local image. Set `BF_IMAGE` to override the local tag. SQLite is limited to base-only development. [Add-ons require PostgreSQL](../src/core/db/moduleMigrator.ts).
+Both Compose options use PostgreSQL and a local image. Set `BF_IMAGE` to override the local tag. The [database settings](../src/core/config/config.ts) default to `BF_DB_DIALECT=postgres`.
 
 ### New database with Compose
 
@@ -44,7 +50,7 @@ Both Compose options use PostgreSQL and a local image. Set `BF_IMAGE` to overrid
 
 1. Create an empty dedicated database.
 2. Grant a dedicated login CONNECT on the database and USAGE and CREATE on its public schema.
-3. Set `BF_DB_DIALECT=postgres`, `BF_DB_HOST`, `BF_DB_PORT`, `BF_DB_NAME` and `BF_DB_USER` in `.env`.
+3. Set `BF_DB_HOST`, `BF_DB_PORT`, `BF_DB_NAME` and `BF_DB_USER` in `.env`.
 4. Set `BF_DB_PASS` or mount a secret at `BF_DB_PASS_FILE`.
 5. Set `export COMPOSE_FILE=docker-compose.yml`.
 

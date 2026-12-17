@@ -1,4 +1,4 @@
-// Run through test/rehearsal/image.sh with no network and a disposable /config.
+// Run through test/rehearsal/image.sh on internal networks with disposable PostgreSQL.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
@@ -20,7 +20,6 @@ for (const file of ['LICENSE', 'PROVENANCE.md', 'dashboard/dist/logo.svg']) {
 }
 
 Object.assign(process.env, {
-    BF_DB_DIALECT: 'sqlite',
     BF_DISCORD_TOKEN: 'fixture',
     BF_FLUXER_TOKEN: 'fixture',
     BF_DISCORD_APP_ID: '111111111111111111',
@@ -111,7 +110,7 @@ async function verify() {
         await migrations.initDatabase();
         await migrations.initDatabase();
         assert.deepEqual(await migrations.default.pending(), []);
-        assert.ok(existsSync('/config/bananafederation.sqlite'));
+        assert.equal(db.getDialect(), 'postgres');
         await dashboard();
         await probes(db);
     } finally {

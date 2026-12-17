@@ -90,16 +90,15 @@ const ids = text.transform(
 );
 const reviewError = 'accepts at most 50 Discord IDs of 15 to 25 digits';
 export const DEFAULT_ARCHIVE_MIN_FREE_GB = 20;
-export const dialectSchema = z.enum(['sqlite', 'postgres']);
-const dialect = text
-    .transform((value) => value || 'sqlite')
-    .refine(
-        (value): value is z.output<typeof dialectSchema> =>
-            dialectSchema.options.some((option) => option === value),
-        'must be one of sqlite, postgres'
-    );
+export const dialectSchema = text
+    .transform((value) => value || 'postgres')
+    .refine((value): value is 'postgres' => value === 'postgres', {
+        error: (issue) =>
+            issue.input === 'sqlite'
+                ? 'SQLite is no longer supported. PostgreSQL is required. See docs/installation.md#from-sqlite'
+                : 'must be postgres',
+    });
 const moduleFields = {
-    BF_DB_DIALECT: dialect,
     BF_ADDONS_ENABLED: flag(),
     BF_ADDON_GUILD_SYNC: flag(),
     BF_ADDON_IDENTITY: flag(),
@@ -151,12 +150,6 @@ const moduleFields = {
 type Addons = Pick<Settings, keyof typeof moduleFields>;
 function checkAddons(v: Addons, ctx: z.RefinementCtx) {
     if (v.BF_ADDONS_ENABLED !== true) return;
-    if (v.BF_DB_DIALECT === 'sqlite')
-        ctx.addIssue({
-            code: 'custom',
-            message:
-                'BF_ADDONS_ENABLED needs BF_DB_DIALECT=postgres, got sqlite',
-        });
     if (v.BF_ADDON_ARCHIVE === true && !v.BF_ARCHIVE_DIR.startsWith('/'))
         ctx.addIssue({
             code: 'custom',
@@ -247,6 +240,7 @@ const settings = z.object({
     BF_FLUXER_HEALTH_URL: url,
     BF_DISCORD_HEALTH_TOKEN: text,
     BF_FLUXER_HEALTH_TOKEN: text,
+    BF_DB_DIALECT: dialectSchema,
     BF_DB_NAME: text,
     BF_DB_USER: text,
     BF_DB_PASS: text,
@@ -429,7 +423,7 @@ const requiredString = z.string().min(1);
 export const reviewString = requiredString.refine((value) => !!value.trim());
 export const archiveSettings = z.object({
     BF_ARCHIVE_DIR: requiredString,
-    BF_DB_DIALECT: z.literal('postgres'),
+    BF_DB_DIALECT: dialectSchema,
 });
 
 // Each rewrite mode requests these settings once in its own preflight order.

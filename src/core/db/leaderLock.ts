@@ -1,6 +1,5 @@
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { TABLES } from './schema';
-import { StoreDataError } from './storeData';
 
 /** Arbitrary constant: 'bfsg' in ASCII. Shared by every bridge instance. */
 export const LEADER_LOCK_KEY = 0x62667367;
@@ -10,11 +9,7 @@ export const HISTORY_LOCK_KEY = 0x62666869;
 export const IDENTITY_LOCK_KEY = 0x62666964;
 
 export class PostgresLeaderLock {
-    constructor(private readonly db: Sequelize) {
-        if (db.getDialect() !== 'postgres') {
-            throw new StoreDataError('guild-sync needs Postgres');
-        }
-    }
+    constructor(private readonly db: Sequelize) {}
 
     async withLeaderLock<T>(
         holder: string,

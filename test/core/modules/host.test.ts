@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { after, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 import type { ModulesConfig } from '../../../src/core/config/modules';
 import {
     ModuleHost,
@@ -9,7 +9,7 @@ import {
     type FeatureModule,
     type ModuleRegistration,
 } from '../../../src/core/modules/host';
-import { Sequelize } from 'sequelize';
+import type { Sequelize } from 'sequelize';
 import {
     initModuleDatabase,
     startModules,
@@ -217,12 +217,11 @@ describe('startAddons', () => {
 });
 
 describe('startAddons after startup problems', () => {
-    const sqlite = new Sequelize({
-        dialect: 'sqlite',
-        storage: ':memory:',
-        logging: false,
-    });
-    after(() => sqlite.close());
+    const db = {
+        getQueryInterface: () => {
+            throw new Error('migration unavailable');
+        },
+    } as unknown as Sequelize;
 
     it('reports that add-ons are disabled', async () => {
         const logger = createRecordingLogger();
@@ -271,8 +270,7 @@ describe('startAddons after startup problems', () => {
 
     it('keeps add-ons off after a failed migration', async () => {
         const logger = createRecordingLogger();
-        // SQLite makes the add-on migrations fail.
-        const state = await initModuleDatabase(ALL_ON, sqlite, logger);
+        const state = await initModuleDatabase(ALL_ON, db, logger);
         assert.equal(state, 'failed');
         const addon = fakeAddon('guild-sync');
         const handle = await startModules(
@@ -286,6 +284,6 @@ describe('startAddons after startup problems', () => {
             logger.entries.some((e) => /migrations failed/.test(e.message))
         );
         // Reset the module state for other tests in this file.
-        await initModuleDatabase({ ...ALL_ON, enabled: false }, sqlite, logger);
+        await initModuleDatabase({ ...ALL_ON, enabled: false }, db, logger);
     });
 });

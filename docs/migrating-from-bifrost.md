@@ -1,6 +1,10 @@
 # Move from Bifröst to BananaFederation
 
-This guide covers a PostgreSQL bridge and optional name sync on self-hosted Fluxer. SQLite is outside this procedure. Its filename changed from `data.sqlite` to `bananafederation.sqlite`.
+If your bridge used SQLite, follow the [SQLite installation instructions](installation.md#from-sqlite) instead of the PostgreSQL cutover below.
+
+## From PostgreSQL
+
+This procedure covers a PostgreSQL bridge and optional name sync on self-hosted Fluxer.
 
 Run commands from the existing bridge Compose project on the Docker host. Replace angle-bracket placeholders before running commands. Use the existing Fluxer project’s Compose file and project name for Fluxer commands. Omit those steps if you never installed the SQL integration. For standalone PostgreSQL, run the same PostgreSQL tools directly against the corresponding server.
 

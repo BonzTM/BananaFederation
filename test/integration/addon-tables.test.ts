@@ -5,6 +5,7 @@ import { DataTypes, Sequelize } from 'sequelize';
 import { SequelizeStorage } from 'umzug';
 import {
     createModuleUmzug,
+    initModuleDatabase,
     runModuleMigrations,
 } from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
@@ -64,6 +65,28 @@ describe('add-on tables on Postgres', { skip: !url }, () => {
     });
 
     after(() => db.close());
+
+    it('does nothing while add-ons are off', async () => {
+        const tables = await db.getQueryInterface().showAllTables();
+        const state = await initModuleDatabase(
+            {
+                enabled: false,
+                guildSync: false,
+                history: false,
+                identity: false,
+                initialMode: 'dry-run',
+                allowApply: false,
+                excludedChannels: new Set(),
+            },
+            db,
+            createRecordingLogger()
+        );
+        assert.equal(state, 'off');
+        assert.deepEqual(
+            (await db.getQueryInterface().showAllTables()).sort(),
+            tables.sort()
+        );
+    });
 
     it('applies the baseline once', async () => {
         const logger = createRecordingLogger();

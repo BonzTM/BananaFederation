@@ -18,7 +18,7 @@ cleanup_fixture() {
     return "$status"
 }
 trap cleanup_fixture EXIT
-cp docker-compose*.yml test/rehearsal/compose.mjs "$work/"
+cp docker-compose*.yml test/rehearsal/{compose,image}.mjs "$work/"
 mkdir "$work/deploy"
 install -m 0644 deploy/init-postgres.sql "$work/deploy/"
 cd "$work"
@@ -52,6 +52,7 @@ networks=$(timeout 10 docker network ls -q --filter "label=com.docker.compose.pr
 fixture config --format json | jq -e '.networks | length == 2 and all(.internal == true)' >/dev/null
 owns_project=true
 fixture up -d --pull never --wait --wait-timeout 55 postgres
+fixture run -T --rm --no-deps --pull never bananafederation node --input-type=module <image.mjs
 for number in 20 0; do
     fixture run -T --rm --no-deps --pull never -e EXPECTED="$number" \
         bananafederation node --input-type=module <compose.mjs

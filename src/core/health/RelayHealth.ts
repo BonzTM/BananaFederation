@@ -18,20 +18,15 @@ interface Sources {
     };
 }
 
-// No test writes. Verify the base mapping table is accessible, and check
-// read-only mode where the driver exposes it.
+// Check mapping privileges and transaction mode without a probe write.
 export async function databaseAvailable(db: Sequelize) {
-    const postgres = db.getDialect() === 'postgres';
-    if (!postgres && db.getDialect() !== 'sqlite') return false;
-    const sql = postgres
-        ? `SELECT NOT pg_is_in_recovery() AND current_setting('transaction_read_only')='off'
+    const sql = `SELECT NOT pg_is_in_recovery() AND current_setting('transaction_read_only')='off'
         AND has_table_privilege('message_links','INSERT') AND has_table_privilege('message_links','DELETE') AS writable
-        FROM (SELECT count(*) FROM message_links WHERE false) AS probe`
-        : 'SELECT query_only=0 AS writable FROM pragma_query_only, (SELECT count(*) FROM message_links WHERE 0)';
+        FROM (SELECT count(*) FROM message_links WHERE false) AS probe`;
     const [row] = await db.query<{ writable: unknown }>(sql, {
         type: QueryTypes.SELECT,
     });
-    return row?.writable === (postgres ? true : 1);
+    return row?.writable === true;
 }
 
 const MAX_AGE = 90_000;

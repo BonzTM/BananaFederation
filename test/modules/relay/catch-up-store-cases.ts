@@ -15,11 +15,6 @@ import { up as baseline } from '../../../src/core/db/migrations/00001-baseline';
 import { SqlCatchUpStore } from '../../../src/modules/relay/catchUp/store';
 import { HOUR, idAt, NOW } from './catch-up-fakes';
 
-/**
- * SqlCatchUpStore cases over the relay's tables, shared by the SQLite unit
- * test and the Postgres integration test.
- */
-
 export const GUILD_LINK = '00000000-0000-4000-8000-000000000001';
 export const CHANNEL_LINK = '00000000-0000-4000-8000-000000000002';
 const OTHER_LINK = '00000000-0000-4000-8000-000000000003';

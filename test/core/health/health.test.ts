@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { it } from 'node:test';
-import { Sequelize } from 'sequelize';
+
 import { Events, type Client as Fluxer } from '@fluxerjs/core';
 import type { Client as Discord } from 'discord.js';
 import { createRecordingLogger } from '../../support/fakes';
-import {
-    RelayHealth,
-    databaseAvailable,
-} from '../../../src/core/health/RelayHealth';
+import { RelayHealth } from '../../../src/core/health/RelayHealth';
 import { responseJson } from '../../../src/core/health/responseJson';
 
 const gateways = () => ({ discord: true, fluxer: true });
@@ -100,23 +97,6 @@ it('keeps optional failures distinct from a base relay outage', async () => {
         assert.ok(health.snapshot().degraded);
         assert.equal(health.snapshot().counts, undefined);
         assert.equal(reads, Number(migrated));
-    }
-});
-
-it('detects unavailable tables and read-only SQLite connections without a probe write', async () => {
-    const db = new Sequelize({
-        dialect: 'sqlite',
-        storage: ':memory:',
-        logging: false,
-    });
-    try {
-        await assert.rejects(databaseAvailable(db), /message_links/);
-        await db.query('CREATE TABLE message_links (id text)');
-        assert.equal(await databaseAvailable(db), true);
-        await db.query('PRAGMA query_only=1');
-        assert.equal(await databaseAvailable(db), false);
-    } finally {
-        await db.close();
     }
 });
 

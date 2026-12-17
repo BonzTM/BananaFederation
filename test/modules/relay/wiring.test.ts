@@ -134,7 +134,7 @@ describe('createRelayExtras', () => {
             {
                 discordClient: discord as unknown as DiscordClient,
                 fluxerClientRef: { current: null },
-                sequelize: { getDialect: () => 'postgres' } as Sequelize,
+                sequelize: {} as Sequelize,
                 lookups: {
                     bridgedMessage: async () => null,
                     guildEmoji: async () => null,

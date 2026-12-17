@@ -98,10 +98,6 @@ function input(name: string, value: string | undefined, c: Contract) {
     const env: NodeJS.ProcessEnv = {
         ...tokens,
         ...enabled,
-        // SQLite is the dialect default and cannot run enabled add-ons.
-        ...(c.reader === 'env' && name === 'BF_DB_DIALECT' && !value
-            ? { BF_ADDONS_ENABLED: 'false' }
-            : {}),
         ...c.context,
     };
     if (value === undefined) delete env[name];
@@ -325,7 +321,7 @@ it('passes process limits and the imported prefix to relay recovery before sched
     assert.deepEqual(create.mock.calls[1].arguments[0].config, options.config);
 });
 
-it('reads the add-on switch from the process and requires PostgreSQL before startup', (t) => {
+it('reads the add-on switch from the process once and rejects SQLite before startup', (t) => {
     const { cache, load } = isolate(t);
     load({ ...tokens, ...enabled, BF_ADDON_HISTORY: '1' });
     cache.replace('../../src/core/db/sequelize', {});
@@ -343,11 +339,11 @@ it('reads the add-on switch from the process and requires PostgreSQL before star
     const runtime: typeof import('../../../src/wiring/moduleRuntime') =
         cache.load('../../src/wiring/moduleRuntime');
     assert.equal(runtime.configureModules().config.history, true);
-    delete process.env.BF_DB_DIALECT;
+    process.env.BF_DB_DIALECT = 'sqlite';
     assert.equal(runtime.configureModules().config.history, true);
-    assert.deepEqual(load({ ...tokens, BF_ADDONS_ENABLED: '1' }), {
+    assert.deepEqual(load({ ...tokens, BF_DB_DIALECT: 'sqlite' }), {
         exit: 1,
-        error: 'BF_ADDONS_ENABLED needs BF_DB_DIALECT=postgres, got sqlite',
+        error: 'BF_DB_DIALECT SQLite is no longer supported. PostgreSQL is required. See docs/installation.md#from-sqlite',
     });
 });
 

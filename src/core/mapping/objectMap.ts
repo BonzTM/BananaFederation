@@ -106,11 +106,7 @@ export function parseMappedCounts(rows: readonly Row[]): MappedCounts {
 }
 
 export class PostgresObjectMap {
-    constructor(private readonly db: Sequelize) {
-        if (db.getDialect() !== 'postgres') {
-            throw new StoreDataError('guild-sync needs Postgres');
-        }
-    }
+    constructor(private readonly db: Sequelize) {}
 
     async loadObjectMap(guildLinkId: string): Promise<MapRow[]> {
         const rows = await this.db.query<Row>(
