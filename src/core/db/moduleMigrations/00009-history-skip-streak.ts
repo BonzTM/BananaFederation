@@ -4,7 +4,7 @@ import { TABLES } from '../schema';
 /**
  * `skipStreak` counts messages a history job skipped in a row. A run of
  * skips means the trouble is not with the messages, so the job fails at
- * MAX_SKIP_STREAK (history/importer.ts) instead of skipping them all.
+ * MAX_SKIP_STREAK (modules/history/importer.ts) instead of skipping them all.
  */
 const COLUMN = 'skipStreak';
 

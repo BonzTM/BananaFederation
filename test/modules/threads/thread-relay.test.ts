@@ -28,7 +28,7 @@ import {
     type LinkedChannel,
 } from '../../../src/modules/relay/channelLinks';
 import { createRecordingLogger } from '../../support/fakes';
-import { FakeLinker } from '../../guild-sync/fake-store';
+import { FakeLinker } from '../guild-sync/fake-store';
 
 class FakeThreadStore implements ThreadRelayStore {
     pairs: { guildLinkId: string; discordId: string; fluxerId: string }[] = [];

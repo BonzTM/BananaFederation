@@ -9,10 +9,10 @@ import {
 import { TABLES as T } from '../../src/core/db/schema';
 import { up as baseline } from '../../src/core/db/migrations/00001-baseline';
 import { up as recovery } from '../../src/core/db/migrations/00003-relay-recovery';
-import { runSyncCommand } from '../../src/guild-sync/command';
-import { PostgresGuildSyncStore } from '../../src/guild-sync/store';
-import { contentHash } from '../../src/history/format';
-import { PostgresHistoryStore } from '../../src/history/store';
+import { runSyncCommand } from '../../src/modules/guild-sync/command';
+import { PostgresGuildSyncStore } from '../../src/modules/guild-sync/store';
+import { contentHash } from '../../src/modules/history/format';
+import { PostgresHistoryStore } from '../../src/modules/history/store';
 import { databaseAvailable } from '../../src/core/health/RelayHealth';
 import { recoveryCounts } from '../../src/core/health/recoveryCounts';
 import { rehearse, resumeUpgrade } from './history-rehearsal';

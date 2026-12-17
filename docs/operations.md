@@ -7,10 +7,10 @@ This runbook describes the pre-release code. Use fresh storage and dedicated bot
 | Writer | Scope and controls |
 | --- | --- |
 | [Base relay](../src/index.ts) | Gateway traffic, commands, webhook creation and delivery, message links, queue, channel recovery, health and dashboard are independent of add-on mode. Stopping add-ons does not stop these writers. |
-| [Structure](../src/guild-sync/cycle.ts) | Discord-led structural apply requires process permission and a guild decision. Review adoption, exclusions, privileged roles, effective visibility, overwrites and destructive plans. [Thread settings](design/two-way-thread-settings.md) have a two-sided policy. |
+| [Structure](../src/modules/guild-sync/cycle.ts) | Discord-led structural apply requires process permission and a guild decision. Review adoption, exclusions, privileged roles, effective visibility, overwrites and destructive plans. [Thread settings](design/two-way-thread-settings.md) have a two-sided policy. |
 | [Thread relay](../src/modules/threads/threadRelay.ts), [pins and reactions](../src/modules/relay) | Can write in dry-run. Read-only stops this add-on relay. The bot represents a reaction, not each participant. |
-| [History](../src/history/index.ts) | Import and mirror writes require eligible direction and apply. Inspect opt-outs, mention rendering, archived thread state, failures and exclusions. A failure after reopening a thread requires a state check. |
-| [Identity](../src/identity) | DM linking can store associations. Membership and moderation writes require eligible scope. Check mapped destination roles and privileged overwrites against fresh snapshots. Removing a link creates cleanup obligations for the guild links present at unlink. Check unresolved cleanup before decommissioning. |
+| [History](../src/modules/history/module.ts) | Import and mirror writes require eligible direction and apply. Inspect opt-outs, mention rendering, archived thread state, failures and exclusions. A failure after reopening a thread requires a state check. |
+| [Identity](../src/modules/identity) | DM linking can store associations. Membership and moderation writes require eligible scope. Check mapped destination roles and privileged overwrites against fresh snapshots. Removing a link creates cleanup obligations for the guild links present at unlink. Check unresolved cleanup before decommissioning. |
 | [Archive](../src/archive) | Reads Discord and persists local data even outside apply. Contains personal data, including metadata after text redaction. Protect the file volume and database together. Verify deletions, opt-outs, shared content and retention in backups. |
 | [Name maintenance](../src/name-sync/index.ts) | Apply-only maintenance on Discord-led links. Uses scoped SQL functions for names, bot thread ownership and search floors. Recent copies can also get a flags-only webhook edit. This does not transfer real-user authorship. |
 | [Offline CLI](../src/history-rewrite/cli.ts) | Independent privileged process. The add-on kill switch does not govern it. Use only with separate authorization and an isolated rehearsal. |
@@ -55,7 +55,7 @@ The CLI cannot authorize or apply repairs. See [channel delivery](design/relay-c
 
 ## Unconfirmed history delivery
 
-The [importer](../src/history/importer.ts) retries automatically after a timeout or server error. Before resending, it checks up to 100 recent messages in the destination channel or thread. It adopts an unclaimed copy from the same webhook with matching text. When the reservation time is available, the importer ignores posts more than three minutes older than the reservation. This check also applies to records without a text hash. A failed lookup leaves the reservation for another pass.
+The [importer](../src/modules/history/importer.ts) retries automatically after a timeout or server error. Before resending, it checks up to 100 recent messages in the destination channel or thread. It adopts an unclaimed copy from the same webhook with matching text. When the reservation time is available, the importer ignores posts more than three minutes older than the reservation. This check also applies to records without a text hash. A failed lookup leaves the reservation for another pass.
 
 **Warning.** Identical posts can match the wrong copy. The importer sends the message again if the copy arrives after the check or falls outside the 100 most recent destination messages. It also resends a message with an oversized attachment when the send outcome is unknown. `!b sync history retry` restarts all failed history jobs on the link, including jobs with unfinished sends.
 
@@ -82,7 +82,7 @@ Rerunning updates that guild's bot and preserves other guilds. New channels, thr
 
 ## Diagnostics
 
-See [relay recovery](design/relay-catch-up.md), [metrics](../src/core/health/MetricsService.ts) and [status board](../src/guild-sync/statusBoard.ts). Restrict metrics and logs to operators.
+See [relay recovery](design/relay-catch-up.md), [metrics](../src/core/health/MetricsService.ts) and [status board](../src/modules/guild-sync/statusBoard.ts). Restrict metrics and logs to operators.
 
 ### Readiness and degraded operation
 
@@ -164,7 +164,7 @@ The final capture must match the independent digest of ordered archive rows, opt
 4. Compare the result with the independent source inventory and check the restored archive for outstanding file problems. A completed sweep means the worker reached its fixed upper ID. It cannot attest to events Discord never returned.
 5. To stop further historical work, clear the list and restart the candidate under the normal change procedure. Existing checkpoints remain. Disabling a sweep cannot undo prior edits or removals.
 
-**Scope.** [Snapshot selection](../src/archive/targets.ts) includes archived threads with a known parent even when the newest ID has not changed. Channel, thread and category exclusions take precedence. The worker reads Discord and updates local archive rows. It does not post, reopen threads, edit Discord or change Fluxer copies. The snapshot reader has [per-parent limits](../src/guild-sync/readers/discord.ts) and permissions can leave gaps. Channel registration and progress reads use 2,000-row batches and reject more than 100,000 targets per guild.
+**Scope.** [Snapshot selection](../src/archive/targets.ts) includes archived threads with a known parent even when the newest ID has not changed. Channel, thread and category exclusions take precedence. The worker reads Discord and updates local archive rows. It does not post, reopen threads, edit Discord or change Fluxer copies. The snapshot reader has [per-parent limits](../src/modules/guild-sync/readers/discord.ts) and permissions can leave gaps. Channel registration and progress reads use 2,000-row batches and reject more than 100,000 targets per guild.
 
 **Decision rules.** Each sweep fixes the upper ID at the ordinary walk's saved position. The worker merges at most 100 IDs in numeric order per page. It requests up to five missing messages individually. Only a [direct Discord HTTP 404 with Unknown Message](../src/archive/source.ts) confirms removal. A short or empty page, generic 404, inaccessible channel or malformed reply cannot authorize deletion. A conflict or apparent loss of all text and attachments without a new revision holds the checkpoint. Opt-outs and existing redactions take precedence. The worker registers missing file references for normal retries. It cannot restore unavailable source bytes or detect all damaged files by comparing messages.
 

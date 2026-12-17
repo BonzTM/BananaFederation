@@ -3,7 +3,7 @@ import { after, before, describe, it } from 'node:test';
 import { DataTypes, Sequelize } from 'sequelize';
 import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
-import { PostgresFailureCountStore } from '../../src/guild-sync/failureStore';
+import { PostgresFailureCountStore } from '../../src/modules/guild-sync/failureStore';
 import { createRecordingLogger } from '../support/fakes';
 
 /** Failure counts (migration 00014) on real Postgres. */

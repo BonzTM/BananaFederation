@@ -56,6 +56,6 @@ The scan cannot infer a delete from absence. It does not compare existing messag
 
 ## History delivery
 
-The [history sender](../../src/guild-sync/relayBridge.ts) requires a message ID. It checks channel and webhook IDs when present. The [store](../../src/history/store.ts) saves the final submitted text hash with the receipt. It checks the attempt ID before changing a reservation.
+The [history sender](../../src/guild-sync/relayBridge.ts) requires a message ID. It checks channel and webhook IDs when present. The [store](../../src/modules/history/store.ts) saves the final submitted text hash with the receipt. It checks the attempt ID before changing a reservation.
 
-The [importer](../../src/history/importer.ts) reconciles unfinished sends before processing the next page. It checks recent messages against the recorded webhook, text hash when available, and existing history and relay claims. See [retry behavior and duplicate risks](../operations.md#unconfirmed-history-delivery).
+The [importer](../../src/modules/history/importer.ts) reconciles unfinished sends before processing the next page. It checks recent messages against the recorded webhook, text hash when available, and existing history and relay claims. See [retry behavior and duplicate risks](../operations.md#unconfirmed-history-delivery).

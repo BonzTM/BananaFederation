@@ -7,11 +7,11 @@ import { TABLES } from '../schema';
  * - `mentionsRecorded` on each imported message: true once the Discord
  *   users its source mentions are recorded. Rows imported before this
  *   migration start false, and a background pass reads their sources
- *   back from Discord (history/backfill.ts).
+ *   back from Discord (modules/history/backfill.ts).
  * - The mentions table: one row per imported message and mentioned
  *   Discord user, found by user for the fix-up.
  * - The fix-ups table: per guild link and linked member, how far the
- *   re-render of their mentions has got (history/fixup.ts). `linkedAt`
+ *   re-render of their mentions has got (modules/history/fixup.ts). `linkedAt`
  *   is the link it ran for; a newer link starts it over.
  */
 const RECORDED = 'mentionsRecorded';

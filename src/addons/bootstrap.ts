@@ -1,7 +1,7 @@
 import type { Sequelize } from 'sequelize';
 import type { GatewayIntentBits, Partials } from 'discord.js';
-import { StatusSignal } from '../guild-sync/statusSignal';
-import { ThreadResetPort } from '../guild-sync/threadResetJob';
+import { StatusSignal } from '../modules/guild-sync';
+import { ThreadResetPort } from '../modules/guild-sync';
 import type { RelayServices } from '../guild-sync/relayBridge';
 import type { LinkService } from '../modules/links';
 import type { AddonCommandDeps, DiscordCommandFactory } from './commands';

@@ -5,9 +5,9 @@ import { after, before, describe, it } from 'node:test';
 import { DataTypes, QueryTypes, Sequelize } from 'sequelize';
 import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
 import { TABLES, type ObjectKind } from '../../src/core/db/schema';
-import { EMPTY_BODY } from '../../src/guild-sync/plan';
+import { EMPTY_BODY } from '../../src/modules/guild-sync/plan';
 import { stableJson } from '../../src/core/mapping/snapshot';
-import { latestIntent } from '../../src/guild-sync/adopt';
+import { latestIntent } from '../../src/modules/guild-sync/adopt';
 import { PostgresParkedMessages } from '../../src/modules/threads/parkedMessages';
 import { HISTORY_LOCK_KEY } from '../../src/core/db/leaderLock';
 import {
@@ -15,11 +15,11 @@ import {
     PostgresGuildSyncStore,
     RESTORE_OP,
     THREAD_RESET_OP,
-} from '../../src/guild-sync/store';
-import { PostgresHistoryStore } from '../../src/history/store';
-import { PostgresIdentityStore } from '../../src/identity/store';
+} from '../../src/modules/guild-sync/store';
+import { PostgresHistoryStore } from '../../src/modules/history/store';
+import { PostgresIdentityStore } from '../../src/modules/identity/store';
 import { createRecordingLogger } from '../support/fakes';
-import { channel, discordGuild } from '../guild-sync/fixtures';
+import { channel, discordGuild } from '../modules/guild-sync/fixtures';
 
 /**
  * Runs the guild-sync store against a real Postgres (BF_TEST_POSTGRES_URL).

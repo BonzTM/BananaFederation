@@ -6,7 +6,7 @@ import type { AddonLogger } from '../addons/isolation';
 import { RepeatingTask } from '../addons/loop';
 import type { LinkedGuild } from '../core/mapping/guildLink';
 import type { GuildSnapshot } from '../core/mapping/snapshot';
-import { PostgresGuildSyncStore } from '../guild-sync/store';
+import { PostgresGuildSyncStore } from '../modules/guild-sync';
 import { KeyedQueue } from '../core/util/keyedQueue';
 import { listenToArchiveEdits } from './events';
 import { FileFetcher } from './fileFetch';

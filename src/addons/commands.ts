@@ -3,13 +3,13 @@ import type { Sequelize } from 'sequelize';
 import DiscordCommandHandler, {
     type DiscordCommandHandlerMessage,
 } from '../core/commands/DiscordCommandHandler';
-import { SyncDiscordCommandHandler } from '../guild-sync/commandHandler';
+import { SyncDiscordCommandHandler } from '../modules/guild-sync/commandHandler';
 import type { LinkedGuild } from '../core/mapping/guildLink';
-import { PostgresHistoryStore } from '../history/store';
-import { PostgresGuildSyncStore } from '../guild-sync/store';
-import type { StatusSignal } from '../guild-sync/statusSignal';
-import { PendingResets } from '../guild-sync/threadReset';
-import type { ThreadResetLauncher } from '../guild-sync/threadResetJob';
+import { PostgresHistoryStore } from '../modules/history';
+import { PostgresGuildSyncStore } from '../modules/guild-sync';
+import type { StatusSignal } from '../modules/guild-sync';
+import { PendingResets } from '../modules/guild-sync';
+import type { ThreadResetLauncher } from '../modules/guild-sync';
 import { EmbedColors } from '../core/commands/embeds';
 import type { AddonConfig } from '../core/config/modules';
 import type { AddonDatabaseState } from '../core/db/moduleMigrator';

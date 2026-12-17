@@ -40,7 +40,7 @@ export interface DiscordThreadInfo {
     readonly id: string;
     /** Who started it: a user, or the webhook that posted a forum post. */
     readonly ownerId: string | null;
-    /** As the Discord reader snapshots it (src/guild-sync/readers/discord.ts). */
+    /** As the Discord reader snapshots it (src/modules/guild-sync/readers/discord.ts). */
     readonly look: ThreadLook;
     /**
      * For a new copy: each edit of its settings Discord refused, with the

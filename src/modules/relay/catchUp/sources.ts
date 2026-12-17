@@ -51,7 +51,7 @@ export function discordFacts(message: DiscordRelayMessage): Candidate {
 /**
  * `after` returns the messages right after the cursor: the history add-on
  * walks channels forward the same way (src/guild-sync/relayBridge.ts
- * :929-942, src/history/importer.ts:1358-1372).
+ * :929-942, src/modules/history/importer.ts:1358-1372).
  */
 async function fetchDiscordAfter(
     client: DiscordClient,

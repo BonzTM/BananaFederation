@@ -4,7 +4,7 @@ import { isNotFound } from '../core/platforms/notFound';
 import type { AddonLogger } from '../addons/isolation';
 import type { ChannelLinker } from '../modules/relay';
 import type { PostgresObjectMap } from '../core/mapping/objectMap';
-import { PostgresIdentityStore } from '../identity/store';
+import { PostgresIdentityStore } from '../modules/identity';
 import type { FindPair } from '../modules/relay';
 import type { FidelityPorts, GuildLinkRef, Side } from '../modules/relay';
 

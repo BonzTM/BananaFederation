@@ -221,7 +221,7 @@ export function listenToFluxerThreads(
 
 /**
  * The Fluxer thread fields that thread settings sync compares
- * (src/guild-sync/readers/fluxer.ts fluxerThread): only a change in one of them
+ * (src/modules/guild-sync/readers/fluxer.ts fluxerThread): only a change in one of them
  * schedules a cycle.
  */
 const SETTING_KEYS = [
@@ -251,7 +251,7 @@ export function settingsChanged(old: unknown, next: object): boolean {
 
 /**
  * Schedules a cycle when the settings of a synced Fluxer thread change,
- * as Discord's ThreadUpdate does (src/guild-sync/index.ts SOURCE_EVENTS): the cycle
+ * as Discord's ThreadUpdate does (src/modules/guild-sync/module.ts SOURCE_EVENTS): the cycle
  * writes the edit back to Discord (src/modules/threads/threadSettings.ts). The library emits
  * ThreadUpdate for both CHANNEL_UPDATE and THREAD_UPDATE of a thread.
  * BananaFederation's own writes schedule a cycle too, which finds nothing to do.

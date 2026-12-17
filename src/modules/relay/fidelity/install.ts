@@ -27,7 +27,7 @@ const NO_NATIVE_REPLY = Symbol('fidelity: no native reply');
 /**
  * A view of a message whose copy keeps the relay's reply quote. History
  * copies use it: their webhook replaces allowed_mentions with
- * `{ parse: [] }` (src/history/quietWebhook.ts), which leaves Fluxer's
+ * `{ parse: [] }` (src/modules/history/quietWebhook.ts), which leaves Fluxer's
  * `replied_user` on, so a native reply could ping.
  */
 export function withoutNativeReply<M extends object>(message: M): M {

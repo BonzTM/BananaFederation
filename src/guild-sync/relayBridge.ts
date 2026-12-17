@@ -31,17 +31,17 @@ import type {
     PayloadOptions,
     SendTarget,
     SourceMessage,
-} from '../history/types';
+} from '../modules/history';
 import {
     contentHash,
     dateNote,
     defuseMentions,
     optOutPayload,
-} from '../history/format';
-import { renderedMentions } from '../history/mentions';
-import { copyWebhook, NO_MENTIONS } from '../history/quietWebhook';
-import type { IdentityPorts, MemberState, UserInfo } from '../identity';
-import type { Side } from '../identity/store';
+} from '../modules/history';
+import { renderedMentions } from '../modules/history';
+import { copyWebhook, NO_MENTIONS } from '../modules/history';
+import type { IdentityPorts, MemberState, UserInfo } from '../modules/identity';
+import type { Side } from '../modules/identity';
 import type { SnapshotSide } from '../core/db/schema';
 import type { ChannelLink } from '../modules/links';
 import type DiscordEntityResolver from '../core/platforms/entityResolver/DiscordEntityResolver';
@@ -62,8 +62,8 @@ import type {
 } from '../modules/relay';
 import { isNotFound } from '../core/platforms/notFound';
 import { AuthorMembers, type GuildMembers } from '../modules/relay';
-import { discordThread } from './readers/discord';
-import { fluxerThread as snapFluxerThread } from './readers/fluxer';
+import { discordThread } from '../modules/guild-sync';
+import { fluxerThread as snapFluxerThread } from '../modules/guild-sync';
 import {
     type DiscordThreadInfo,
     type FluxerThreadInfo,
@@ -74,7 +74,7 @@ import {
     fluxerAllowedMentions,
     fluxerThreadWebhook,
 } from '../modules/threads';
-import type { FluxerWebhookSend } from './writers/fluxer';
+import type { FluxerWebhookSend } from '../modules/guild-sync';
 import { NO_PINGS } from '../modules/relay';
 import { withoutNativeReply } from '../modules/relay';
 

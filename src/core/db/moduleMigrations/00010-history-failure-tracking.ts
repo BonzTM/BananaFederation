@@ -8,7 +8,7 @@ import { TABLES } from '../schema';
  *   back there, so a retry copies the skipped messages again.
  * - `failingId` is what `failures` and `retries` count against: a Discord
  *   message ID, or 'target' for errors outside any one message. Counts
- *   start over when it changes (history/importer.ts onError).
+ *   start over when it changes (modules/history/importer.ts onError).
  */
 const JOB_COLUMNS = ['streakFromId', 'failingId'] as const;
 

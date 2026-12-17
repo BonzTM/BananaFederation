@@ -4,7 +4,7 @@ import { after, before, describe, it } from 'node:test';
 import { DataTypes, Sequelize } from 'sequelize';
 import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
-import { PostgresHistoryStore } from '../../src/history/store';
+import { PostgresHistoryStore } from '../../src/modules/history/store';
 import { createRecordingLogger } from '../support/fakes';
 
 /** History store queries added with migration 00007, on real Postgres. */

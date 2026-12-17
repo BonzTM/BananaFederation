@@ -12,12 +12,19 @@ import { IsolationBoundary, type AddonLogger } from './isolation';
 import { AddonModeController } from './mode';
 import { addonDatabaseState, recordAddonDatabaseState } from './state';
 import { createArchiveAddon } from '../archive';
-import { createGuildSyncAddon, type GuildSyncDeps } from '../guild-sync';
-import { discordNoticeSender } from '../guild-sync/notifier';
-import { FluxerGuildWriter } from '../guild-sync/writers/fluxer';
-import { createHistoryAddon, editorThreads, historyLinkHook } from '../history';
-import type { HistoryPorts } from '../history/types';
-import { createIdentityAddon, type IdentityPorts } from '../identity';
+import {
+    createGuildSyncAddon,
+    type GuildSyncDeps,
+} from '../modules/guild-sync';
+import { discordNoticeSender } from '../modules/guild-sync';
+import { FluxerGuildWriter } from '../modules/guild-sync';
+import {
+    createHistoryAddon,
+    editorThreads,
+    historyLinkHook,
+} from '../modules/history';
+import type { HistoryPorts } from '../modules/history';
+import { createIdentityAddon, type IdentityPorts } from '../modules/identity';
 import { createNameSyncAddon } from '../name-sync';
 import { fidelityPorts } from '../wiring/fidelityPorts';
 import { createRelayExtras, withRelayExtras } from '../modules/relay';

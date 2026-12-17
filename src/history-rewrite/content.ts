@@ -1,4 +1,4 @@
-import { dateNote } from '../history/format';
+import { dateNote } from '../modules/history';
 
 /** The quote embed BananaFederation puts first on a reply copy (DiscordMessageTransformer buildQuoteEmbed). */
 const QUOTE_COLOR = 0x0b0d0e;

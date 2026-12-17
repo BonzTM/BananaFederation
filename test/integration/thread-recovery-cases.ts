@@ -1,13 +1,13 @@
 import { TABLES } from '../../src/core/db/schema';
 import { ThreadRelay } from '../../src/modules/threads/threadRelay';
-import { FakeLinker } from '../guild-sync/fake-store';
+import { FakeLinker } from '../modules/guild-sync/fake-store';
 import { createRecordingLogger } from '../support/fakes';
 import { reviewThreads } from '../../src/modules/relay/queueReview';
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import type { Sequelize } from 'sequelize';
 import { down } from '../../src/core/db/moduleMigrations/00018-thread-recovery';
-import type { PostgresGuildSyncStore } from '../../src/guild-sync/store';
+import type { PostgresGuildSyncStore } from '../../src/modules/guild-sync/store';
 import { PostgresThreadRecovery } from '../../src/modules/threads/threadRecovery';
 
 interface Fixture {

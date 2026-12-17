@@ -30,9 +30,9 @@ function checkFile(path) {
     }
     if (
         [
-            'src/identity/moderation.ts',
-            'dist/identity/moderation.js',
-            'test/identity/roleSync.test.ts',
+            'src/modules/identity/moderation.ts',
+            'dist/modules/identity/moderation.js',
+            'test/modules/identity/roleSync.test.ts',
         ].includes(path)
     ) {
         value = value.replace(

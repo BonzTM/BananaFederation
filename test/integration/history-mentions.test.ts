@@ -4,8 +4,8 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import { DataTypes, Sequelize } from 'sequelize';
 import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
-import { PostgresMentionStore } from '../../src/history/mentionStore';
-import { PostgresHistoryStore } from '../../src/history/store';
+import { PostgresMentionStore } from '../../src/modules/history/mentionStore';
+import { PostgresHistoryStore } from '../../src/modules/history/store';
 import { createRecordingLogger } from '../support/fakes';
 
 /** Mention tables (migration 00013) and their queries, on real Postgres. */

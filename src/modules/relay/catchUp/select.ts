@@ -53,7 +53,7 @@ export interface GapBounds {
  * The `after` cursor for one side: the newest of the last bridged
  * message, the last history copy, the link time and the age limit.
  * Messages older than the link belong to the history add-on, which copies
- * up to the link time (src/history/importer.ts:1336-1374).
+ * up to the link time (src/modules/history/importer.ts:1336-1374).
  */
 export function gapStart(bounds: GapBounds): string {
     return newestId([

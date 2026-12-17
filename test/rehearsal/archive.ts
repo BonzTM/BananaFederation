@@ -6,7 +6,7 @@ import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
 import { PostgresArchiveStore } from '../../src/archive/store';
 import { DiskFileStore } from '../../src/archive/files';
 import { parseRawMessage } from '../../src/archive/parse';
-import { PostgresHistoryStore } from '../../src/history/store';
+import { PostgresHistoryStore } from '../../src/modules/history/store';
 import { createRecordingLogger } from '../support/fakes';
 import { attachment, rawMessage } from '../archive/fakes';
 

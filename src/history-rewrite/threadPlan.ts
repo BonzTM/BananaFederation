@@ -1,4 +1,4 @@
-import { contentHash } from '../history/format';
+import { contentHash } from '../modules/history';
 import {
     bigintPart,
     bigintValue,

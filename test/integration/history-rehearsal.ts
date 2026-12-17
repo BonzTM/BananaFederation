@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { type Sequelize } from 'sequelize';
 import { createAddonUmzug } from '../../src/core/db/moduleMigrator';
 import { TABLES as T } from '../../src/core/db/schema';
-import { PostgresHistoryStore } from '../../src/history/store';
+import { PostgresHistoryStore } from '../../src/modules/history/store';
 const migration = '00020-history-outcomes';
 
 // Dates, IDs and content are synthetic. CI uses the small fixture by default.
