@@ -33,7 +33,7 @@ function connections(replace: Replace, failInitial: boolean) {
         application: { fetch: recorder(undefined) },
     };
     replace(
-        root + 'discord',
+        root + 'wiring/discordEvents',
         async ({
             healthCheckService,
         }: {
@@ -55,7 +55,7 @@ function connections(replace: Replace, failInitial: boolean) {
         }
     );
     replace(
-        root + 'fluxer',
+        root + 'wiring/fluxerEvents',
         async (args: { healthCheckService: HealthCheckService }) => {
             const client = new Connection();
             args.healthCheckService.setFluxerClient(
@@ -202,7 +202,15 @@ it('backs off after three restarts and retries even if health recovers during th
     }
     const client = f.current();
     assert.ok(client);
+    const [args] = f.login.calls[0] as [
+        { healthCheckService: HealthCheckService },
+    ];
+    const reset = t.mock.method(
+        args.healthCheckService,
+        'resetFluxerDownCount'
+    );
     await f.down();
+    assert.equal(reset.mock.callCount(), 1);
     assert.equal(
         f.logs().slice(-1)[0],
         '[Fluxer] Entering 20-minute backoff before next restart'

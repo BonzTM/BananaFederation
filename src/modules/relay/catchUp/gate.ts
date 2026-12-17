@@ -109,7 +109,7 @@ export interface GatedMessage {
 
 /**
  * One side's relay, shared by its live handler and catch-up. The live
- * handler binds its relay once per client (src/discord.ts, src/fluxer.ts);
+ * handler binds its relay once per client (src/wiring/discordEvents.ts, src/wiring/fluxerEvents.ts);
  * a restarted Fluxer client binds its new relay in place of the old one.
  */
 export class SideRelay<M extends GatedMessage> {
@@ -149,7 +149,7 @@ export class SideRelay<M extends GatedMessage> {
 
 export type DiscordRelayMessage = OmitPartialGroupDMChannel<Message<boolean>>;
 
-/** What src/discord.ts and src/fluxer.ts take from catch-up. */
+/** What src/wiring/discordEvents.ts and src/wiring/fluxerEvents.ts take from catch-up. */
 export interface CatchUpHooks {
     readonly discord: SideRelay<DiscordRelayMessage>;
     readonly fluxer: SideRelay<FluxerMessage>;

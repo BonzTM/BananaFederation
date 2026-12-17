@@ -1,6 +1,7 @@
-import { applyEdit } from './modules/relay';
+import { applyEdit } from '../modules/relay';
 import {
     Client,
+    type ClientOptions,
     EmbedBuilder,
     Events,
     GatewayIntentBits,
@@ -10,61 +11,47 @@ import {
     COMMAND_PREFIX,
     DELETE_INVOCATION,
     DISCORD_TOKEN,
-} from './core/config/env';
-import { EmbedColors } from './core/commands/embeds';
-import logger from './core/logger/logger';
-import { isFluxerApiBlocked } from './core/platforms/fluxerApiGuard';
-import CommandRegistry from './core/commands/CommandRegistry';
-import DiscordCommandHandler from './core/commands/DiscordCommandHandler';
+} from '../core/config/env';
+import { EmbedColors } from '../core/commands/embeds';
+import logger from '../core/logger/logger';
+import { isFluxerApiBlocked } from '../core/platforms/fluxerApiGuard';
+import CommandRegistry from '../core/commands/CommandRegistry';
+import DiscordCommandHandler from '../core/commands/DiscordCommandHandler';
 import {
     isCommandString,
     parseCommandString,
-} from './core/commands/parseCommandString';
-import { LinkService } from './modules/links';
-import LinkDiscordCommandHandler from './modules/links/commands/discord/LinkDiscordCommandHandler';
-import UnlinkDiscordCommandHandler from './modules/links/commands/discord/UnlinkDiscordCommandHandler';
-import ListDiscordCommandHandler from './modules/links/commands/discord/ListDiscordCommandHandler';
-import type { WebhookService } from './modules/relay';
-import DiscordToFluxerMessageRelay from './modules/relay/messageRelay/DiscordToFluxerMessageRelay';
-import HelpDiscordCommandHandler from './modules/links/commands/discord/HelpDiscordCommandHandler';
-import AutolinkDiscordCommandHandler from './modules/links/commands/discord/AutolinkDiscordCommandHandler';
-import HealthCheckService from './core/health/HealthCheckService';
-import FluxerEntityResolver from './core/platforms/entityResolver/FluxerEntityResolver';
-import DiscordEntityResolver from './core/platforms/entityResolver/DiscordEntityResolver';
-import DiscordMessageTransformer from './modules/relay/messageTransformer/DiscordMessageTransformer';
-import MetricsService from './core/health/MetricsService';
-import type { MessageQueueService } from './modules/relay';
-import { FluxerStatsService } from './modules/links';
-import { DiscordStatsService } from './modules/links';
-import StatsDiscordCommandHandler from './modules/links/commands/discord/StatsDiscordCommandHandler';
-import { DbStatsService } from './modules/links';
+} from '../core/commands/parseCommandString';
+import { LinkService } from '../modules/links';
+import LinkDiscordCommandHandler from '../modules/links/commands/discord/LinkDiscordCommandHandler';
+import UnlinkDiscordCommandHandler from '../modules/links/commands/discord/UnlinkDiscordCommandHandler';
+import ListDiscordCommandHandler from '../modules/links/commands/discord/ListDiscordCommandHandler';
+import type { WebhookService } from '../modules/relay';
+import DiscordToFluxerMessageRelay from '../modules/relay/messageRelay/DiscordToFluxerMessageRelay';
+import HelpDiscordCommandHandler from '../modules/links/commands/discord/HelpDiscordCommandHandler';
+import AutolinkDiscordCommandHandler from '../modules/links/commands/discord/AutolinkDiscordCommandHandler';
+import HealthCheckService from '../core/health/HealthCheckService';
+import FluxerEntityResolver from '../core/platforms/entityResolver/FluxerEntityResolver';
+import DiscordEntityResolver from '../core/platforms/entityResolver/DiscordEntityResolver';
+import DiscordMessageTransformer from '../modules/relay/messageTransformer/DiscordMessageTransformer';
+import MetricsService from '../core/health/MetricsService';
+import type { MessageQueueService } from '../modules/relay';
+import { FluxerStatsService } from '../modules/links';
+import { DiscordStatsService } from '../modules/links';
+import StatsDiscordCommandHandler from '../modules/links/commands/discord/StatsDiscordCommandHandler';
+import { DbStatsService } from '../modules/links';
 // the relay's channel check (src/modules/relay/channels.ts).
-import { isRelayedDiscordChannel } from './modules/relay';
+import { isRelayedDiscordChannel } from '../modules/relay';
 // the add-on extension type (src/wiring/bootstrap.ts).
-import type { DiscordClientExtension } from './wiring/bootstrap';
+import type { DiscordClientExtension } from './bootstrap';
 // tells real edits from pin and preview updates.
-import { isContentEdit } from './modules/relay';
+import { isContentEdit } from '../modules/relay';
 // keeps base commands out of DMs (src/core/modules/intents.ts).
-import { relayCommandAllowed } from './core/modules/intents';
+import { relayCommandAllowed } from '../core/modules/intents';
 // relay catch-up (src/modules/relay/catchUp).
-import { orderedChange, type CatchUpHooks } from './modules/relay';
+import { orderedChange, type CatchUpHooks } from '../modules/relay';
+import { connectDiscordClient } from '../core/platforms/discordClient';
 
-const startDiscordClient = async ({
-    linkService,
-    webhookService,
-    healthCheckService,
-    discordEntityResolver,
-    fluxerEntityResolver,
-    metricsService,
-    queueService,
-    discordStatsService,
-    fluxerStatsService,
-    dbStatsService,
-    // what the enabled add-ons add (src/wiring/bootstrap.ts).
-    extend = {},
-    // relay catch-up (src/modules/relay/catchUp).
-    catchUp,
-}: {
+type Services = {
     linkService: LinkService;
     webhookService: WebhookService;
     healthCheckService: HealthCheckService;
@@ -78,8 +65,10 @@ const startDiscordClient = async ({
     // add-on intents, partials and commands.
     extend?: Partial<DiscordClientExtension>;
     catchUp?: CatchUpHooks;
-}): Promise<Client> => {
-    const client = new Client({
+};
+
+function clientOptions(extend: Partial<DiscordClientExtension>): ClientOptions {
+    return {
         intents: [
             GatewayIntentBits.Guilds,
             GatewayIntentBits.GuildMessages,
@@ -100,13 +89,32 @@ const startDiscordClient = async ({
                 },
             ],
         },
-    });
+    };
+}
 
+function bindClient(
+    client: Client,
+    {
+        webhookService,
+        healthCheckService,
+        discordEntityResolver,
+        discordStatsService,
+    }: Services
+) {
     webhookService.setDiscordClient(client);
     healthCheckService.setDiscordClient(client);
     discordEntityResolver.setDiscordClient(client);
     discordStatsService.setClient(client);
+}
 
+function createRelay({
+    linkService,
+    webhookService,
+    metricsService,
+    queueService,
+    fluxerEntityResolver,
+    catchUp,
+}: Services) {
     const messageTransformer = new DiscordMessageTransformer();
     const messageRelay = new DiscordToFluxerMessageRelay({
         linkService,
@@ -122,7 +130,16 @@ const startDiscordClient = async ({
         ? catchUp.discord.bind(messageRelay)
         : (message: Parameters<typeof messageRelay.relayMessage>[0]) =>
               messageRelay.relayMessage(message);
+    return { messageTransformer, relayLive };
+}
 
+function createCommands(client: Client, services: Services) {
+    const {
+        discordStatsService,
+        fluxerStatsService,
+        dbStatsService,
+        extend = {},
+    } = services;
     const commandRegistry = new CommandRegistry<DiscordCommandHandler>();
     commandRegistry.registerCommand(
         'help',
@@ -137,6 +154,18 @@ const startDiscordClient = async ({
             dbStatsService
         )
     );
+    registerLinkCommands(client, commandRegistry, services);
+    for (const [name, create] of Object.entries(extend.commands ?? {})) {
+        commandRegistry.registerCommand(name, create(client));
+    }
+    return commandRegistry;
+}
+
+function registerLinkCommands(
+    client: Client,
+    commandRegistry: CommandRegistry<DiscordCommandHandler>,
+    { linkService, webhookService, fluxerEntityResolver }: Services
+) {
     commandRegistry.registerCommand(
         'link',
         new LinkDiscordCommandHandler(
@@ -163,10 +192,12 @@ const startDiscordClient = async ({
             fluxerEntityResolver
         )
     );
-    for (const [name, create] of Object.entries(extend.commands ?? {})) {
-        commandRegistry.registerCommand(name, create(client));
-    }
+}
 
+function registerLifecycle(
+    client: Client,
+    { healthCheckService, queueService, webhookService, linkService }: Services
+) {
     client.once(Events.ClientReady, () => {
         logger.info(`Discord bot logged in as ${client.user?.tag}`);
 
@@ -186,7 +217,12 @@ const startDiscordClient = async ({
     client.on(Events.Error, (error) => {
         logger.error('Discord client error:', error);
     });
+}
 
+function registerDelete(
+    client: Client,
+    { catchUp, queueService, linkService, fluxerEntityResolver }: Services
+) {
     client.on(Events.MessageDelete, async (message) =>
         orderedChange(catchUp?.discord, message.channelId, logger, async () => {
             if (!message.inGuild()) return;
@@ -232,7 +268,19 @@ const startDiscordClient = async ({
             await linkService.deleteMessageLink(messageLink.id);
         })
     );
+}
 
+function registerUpdate(
+    client: Client,
+    messageTransformer: DiscordMessageTransformer,
+    {
+        catchUp,
+        queueService,
+        linkService,
+        webhookService,
+        fluxerEntityResolver,
+    }: Services
+) {
     client.on(Events.MessageUpdate, async (_oldMessage, newMessage) =>
         orderedChange(
             catchUp?.discord,
@@ -260,8 +308,14 @@ const startDiscordClient = async ({
             }
         )
     );
+}
 
-    const handleCommand = async (message: Parameters<typeof relayLive>[0]) => {
+type RelayLive = ReturnType<typeof createRelay>['relayLive'];
+
+function createCommandHandler(
+    commandRegistry: CommandRegistry<DiscordCommandHandler>
+) {
+    const handleCommand = async (message: Parameters<RelayLive>[0]) => {
         const { command, args } = parseCommandString(
             message.content,
             COMMAND_PREFIX
@@ -299,7 +353,15 @@ const startDiscordClient = async ({
                 );
         }
     };
+    return handleCommand;
+}
 
+function registerCreate(
+    client: Client,
+    relayLive: RelayLive,
+    handleCommand: ReturnType<typeof createCommandHandler>,
+    { linkService, extend = {} }: Services
+) {
     client.on(Events.MessageCreate, async (message) => {
         if (message.author.id === client.user?.id) return;
 
@@ -343,10 +405,23 @@ const startDiscordClient = async ({
             );
         }
     });
+}
 
-    await client.login(DISCORD_TOKEN);
+function registerEvents(client: Client, services: Services) {
+    bindClient(client, services);
+    const { messageTransformer, relayLive } = createRelay(services);
+    const commandRegistry = createCommands(client, services);
+    registerLifecycle(client, services);
+    registerDelete(client, services);
+    registerUpdate(client, messageTransformer, services);
+    const handleCommand = createCommandHandler(commandRegistry);
+    registerCreate(client, relayLive, handleCommand, services);
+}
 
-    return client;
-};
-
+const startDiscordClient = (services: Services): Promise<Client> =>
+    connectDiscordClient(
+        clientOptions(services.extend ?? {}),
+        DISCORD_TOKEN,
+        (client) => registerEvents(client, services)
+    );
 export default startDiscordClient;

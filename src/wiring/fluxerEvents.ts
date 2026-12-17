@@ -1,4 +1,4 @@
-import { applyEdit } from './modules/relay';
+import { applyEdit } from '../modules/relay';
 import {
     Client,
     ClientOptions,
@@ -7,14 +7,14 @@ import {
     Message,
     PartialMessage,
 } from '@fluxerjs/core';
-import CommandRegistry from './core/commands/CommandRegistry';
+import CommandRegistry from '../core/commands/CommandRegistry';
 import {
     isCommandString,
     parseCommandString,
-} from './core/commands/parseCommandString';
-import { EmbedColors } from './core/commands/embeds';
-import logger from './core/logger/logger';
-import FluxerCommandHandler from './core/commands/FluxerCommandHandler';
+} from '../core/commands/parseCommandString';
+import { EmbedColors } from '../core/commands/embeds';
+import logger from '../core/logger/logger';
+import FluxerCommandHandler from '../core/commands/FluxerCommandHandler';
 import {
     COMMAND_PREFIX,
     DELETE_INVOCATION,
@@ -26,49 +26,37 @@ import {
     FLUXER_MEDIA_URL,
     FLUXER_STATIC_CDN_URL,
     FLUXER_INVITE_URL,
-} from './core/config/env';
-import { LinkService } from './modules/links';
-import LinkFluxerCommandHandler from './modules/links/commands/fluxer/LinkFluxerCommandHandler';
-import UnlinkFluxerCommandHandler from './modules/links/commands/fluxer/UnlinkFluxerCommandHandler';
-import ListFluxerCommandHandler from './modules/links/commands/fluxer/ListFluxerCommandHandler';
-import type { WebhookService } from './modules/relay';
-import FluxerToDiscordMessageRelay from './modules/relay/messageRelay/FluxerToDiscordMessageRelay';
-import HelpFluxerCommandHandler from './modules/links/commands/fluxer/HelpFluxerCommandHandler';
-import AutolinkFluxerCommandHandler from './modules/links/commands/fluxer/AutolinkFluxerCommandHandler';
-import HealthCheckService from './core/health/HealthCheckService';
-import FluxerEntityResolver from './core/platforms/entityResolver/FluxerEntityResolver';
-import DiscordEntityResolver from './core/platforms/entityResolver/DiscordEntityResolver';
-import FluxerMessageTransformer from './modules/relay/messageTransformer/FluxerMessageTransformer';
-import MetricsService from './core/health/MetricsService';
-import type { MessageQueueService } from './modules/relay';
-import StatsFluxerCommandHandler from './modules/links/commands/fluxer/StatsFluxerCommandHandler';
-import { DiscordStatsService } from './modules/links';
-import { FluxerStatsService } from './modules/links';
-import { DbStatsService } from './modules/links';
+} from '../core/config/env';
+import { LinkService } from '../modules/links';
+import LinkFluxerCommandHandler from '../modules/links/commands/fluxer/LinkFluxerCommandHandler';
+import UnlinkFluxerCommandHandler from '../modules/links/commands/fluxer/UnlinkFluxerCommandHandler';
+import ListFluxerCommandHandler from '../modules/links/commands/fluxer/ListFluxerCommandHandler';
+import type { WebhookService } from '../modules/relay';
+import FluxerToDiscordMessageRelay from '../modules/relay/messageRelay/FluxerToDiscordMessageRelay';
+import HelpFluxerCommandHandler from '../modules/links/commands/fluxer/HelpFluxerCommandHandler';
+import AutolinkFluxerCommandHandler from '../modules/links/commands/fluxer/AutolinkFluxerCommandHandler';
+import HealthCheckService from '../core/health/HealthCheckService';
+import FluxerEntityResolver from '../core/platforms/entityResolver/FluxerEntityResolver';
+import DiscordEntityResolver from '../core/platforms/entityResolver/DiscordEntityResolver';
+import FluxerMessageTransformer from '../modules/relay/messageTransformer/FluxerMessageTransformer';
+import MetricsService from '../core/health/MetricsService';
+import type { MessageQueueService } from '../modules/relay';
+import StatsFluxerCommandHandler from '../modules/links/commands/fluxer/StatsFluxerCommandHandler';
+import { DiscordStatsService } from '../modules/links';
+import { FluxerStatsService } from '../modules/links';
+import { DbStatsService } from '../modules/links';
 // the relay's channel check (src/modules/relay/channels.ts).
-import { isRelayedFluxerChannel } from './modules/relay';
+import { isRelayedFluxerChannel } from '../modules/relay';
 // tells real edits from pin and preview updates.
-import { isContentEdit } from './modules/relay';
+import { isContentEdit } from '../modules/relay';
 // relay catch-up (src/modules/relay/catchUp).
-import { orderedChange, type CatchUpHooks } from './modules/relay';
+import { orderedChange, type CatchUpHooks } from '../modules/relay';
+import {
+    connectFluxerClient,
+    FLUXER_REST_TIMEOUT_MS,
+} from '../core/platforms/fluxerClient';
 
-/** the Fluxer REST request limit, long enough for a 50 MiB upload. */
-const FLUXER_REST_TIMEOUT_MS = 120_000;
-
-const startFluxerClient = async ({
-    linkService,
-    webhookService,
-    healthCheckService,
-    discordEntityResolver,
-    fluxerEntityResolver,
-    metricsService,
-    queueService,
-    discordStatsService,
-    fluxerStatsService,
-    dbStatsService,
-    // relay catch-up (src/modules/relay/catchUp).
-    catchUp,
-}: {
+type Services = {
     linkService: LinkService;
     webhookService: WebhookService;
     healthCheckService: HealthCheckService;
@@ -80,7 +68,9 @@ const startFluxerClient = async ({
     fluxerStatsService: FluxerStatsService;
     dbStatsService: DbStatsService;
     catchUp?: CatchUpHooks;
-}): Promise<Client> => {
+};
+
+function clientOptions() {
     const clientOptions: ClientOptions = {
         intents: 0,
         // the library's 15 s request limit aborts uploads of large
@@ -104,18 +94,32 @@ const startFluxerClient = async ({
             invite: FLUXER_INVITE_URL || undefined,
         },
     };
+    return clientOptions;
+}
 
-    const client = AUTODISCOVERY_FLUXER_DOMAIN
-        ? await Client.fromDiscovery(AUTODISCOVERY_FLUXER_DOMAIN, clientOptions)
-        : new Client(clientOptions);
-
-    console.log();
-
+function bindClient(
+    client: Client,
+    {
+        webhookService,
+        healthCheckService,
+        fluxerEntityResolver,
+        fluxerStatsService,
+    }: Services
+) {
     webhookService.setFluxerClient(client);
     healthCheckService.setFluxerClient(client);
     fluxerEntityResolver.setFluxerClient(client);
     fluxerStatsService.setClient(client);
+}
 
+function createRelay({
+    linkService,
+    webhookService,
+    metricsService,
+    queueService,
+    discordEntityResolver,
+    catchUp,
+}: Services) {
     const messageTransformer = new FluxerMessageTransformer();
     const messageRelay = new FluxerToDiscordMessageRelay({
         linkService,
@@ -131,7 +135,12 @@ const startFluxerClient = async ({
     const relayLive = catchUp
         ? catchUp.fluxer.bind(messageRelay)
         : (message: Message) => messageRelay.relayMessage(message);
+    return { messageTransformer, relayLive };
+}
 
+function createCommands(client: Client, services: Services) {
+    const { discordStatsService, fluxerStatsService, dbStatsService } =
+        services;
     const commandRegistry = new CommandRegistry<FluxerCommandHandler>();
     commandRegistry.registerCommand(
         'help',
@@ -146,6 +155,15 @@ const startFluxerClient = async ({
             dbStatsService
         )
     );
+    registerLinkCommands(client, commandRegistry, services);
+    return commandRegistry;
+}
+
+function registerLinkCommands(
+    client: Client,
+    commandRegistry: CommandRegistry<FluxerCommandHandler>,
+    { linkService, webhookService, discordEntityResolver }: Services
+) {
     commandRegistry.registerCommand(
         'link',
         new LinkFluxerCommandHandler(
@@ -172,7 +190,9 @@ const startFluxerClient = async ({
             discordEntityResolver
         )
     );
+}
 
+function registerLifecycle(client: Client, { healthCheckService }: Services) {
     client.once(Events.Ready, () => {
         logger.info('Fluxer bot is ready!');
         healthCheckService.pushFluxerHealthStatus();
@@ -181,7 +201,12 @@ const startFluxerClient = async ({
     client.on(Events.Error, (error) => {
         logger.error('Fluxer client error:', error);
     });
+}
 
+function registerDelete(
+    client: Client,
+    { catchUp, queueService, linkService, discordEntityResolver }: Services
+) {
     client.on(Events.MessageDelete, async (message: PartialMessage) =>
         orderedChange(catchUp?.fluxer, message.channelId, logger, async () => {
             if (
@@ -223,7 +248,19 @@ const startFluxerClient = async ({
             await linkService.deleteMessageLink(messageLink.id);
         })
     );
+}
 
+function registerUpdate(
+    client: Client,
+    messageTransformer: FluxerMessageTransformer,
+    {
+        catchUp,
+        queueService,
+        linkService,
+        webhookService,
+        discordEntityResolver,
+    }: Services
+) {
     client.on(Events.MessageUpdate, async (_oldMessage, updatedMessage) =>
         orderedChange(
             catchUp?.fluxer,
@@ -263,8 +300,14 @@ const startFluxerClient = async ({
             }
         )
     );
+}
 
-    const handleCommand = async (message: Parameters<typeof relayLive>[0]) => {
+type RelayLive = ReturnType<typeof createRelay>['relayLive'];
+
+function createCommandHandler(
+    commandRegistry: CommandRegistry<FluxerCommandHandler>
+) {
+    const handleCommand = async (message: Parameters<RelayLive>[0]) => {
         const { command, args } = parseCommandString(
             message.content,
             COMMAND_PREFIX
@@ -307,7 +350,15 @@ const startFluxerClient = async ({
                 );
         }
     };
+    return handleCommand;
+}
 
+function registerCreate(
+    client: Client,
+    relayLive: RelayLive,
+    handleCommand: ReturnType<typeof createCommandHandler>,
+    { linkService }: Services
+) {
     client.on(Events.MessageCreate, async (message) => {
         if (message.author.id === client.user?.id) return;
 
@@ -345,10 +396,24 @@ const startFluxerClient = async ({
             );
         }
     });
+}
 
-    await client.login(FLUXER_TOKEN);
+function registerEvents(client: Client, services: Services) {
+    bindClient(client, services);
+    const { messageTransformer, relayLive } = createRelay(services);
+    const commandRegistry = createCommands(client, services);
+    registerLifecycle(client, services);
+    registerDelete(client, services);
+    registerUpdate(client, messageTransformer, services);
+    const handleCommand = createCommandHandler(commandRegistry);
+    registerCreate(client, relayLive, handleCommand, services);
+}
 
-    return client;
-};
-
+const startFluxerClient = (services: Services): Promise<Client> =>
+    connectFluxerClient(
+        clientOptions(),
+        AUTODISCOVERY_FLUXER_DOMAIN,
+        FLUXER_TOKEN,
+        (client) => registerEvents(client, services)
+    );
 export default startFluxerClient;

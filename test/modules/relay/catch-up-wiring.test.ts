@@ -139,7 +139,7 @@ describe('catch-up wiring', () => {
             sleep: time.sleep,
             readyWaitMs: 0,
         });
-        // As src/discord.ts and src/fluxer.ts bind them.
+        // As src/wiring/discordEvents.ts and src/wiring/fluxerEvents.ts bind them.
         const relayLive = catchUp.hooks.discord.bind(relay);
         catchUp.hooks.fluxer.bind({ relayMessage: async () => undefined });
 

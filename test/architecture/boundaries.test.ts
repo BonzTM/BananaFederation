@@ -132,9 +132,6 @@ function checkModule(from: string, target: string, to: string) {
     const label = from + ' -> ' + to;
     const composition =
         from === 'src/main.ts' ||
-        // Both files build the relays and register platform event handlers, which is composition work.
-        from === 'src/discord.ts' ||
-        from === 'src/fluxer.ts' ||
         from.startsWith('src/wiring/') ||
         from.startsWith('src/tools/');
     if (!composition && target.startsWith('src/modules/')) {

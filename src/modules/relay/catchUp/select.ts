@@ -103,10 +103,9 @@ export interface SkipContext {
 }
 
 /**
- * Applies the live relay's loop guards and command check: own bot
- * (src/discord.ts:286, src/fluxer.ts:294), the link's own webhook
- * (src/discord.ts:288-298, src/fluxer.ts:296-306) and command strings
- * (src/discord.ts:356, src/fluxer.ts:365). Join notices are skipped too:
+ * Applies the live relay guards from src/wiring/discordEvents.ts and
+ * src/wiring/fluxerEvents.ts for the bot, its webhook and command strings.
+ * Join notices are skipped too:
  * the relay records no message link for them (DiscordToFluxerMessageRelay
  * :113, FluxerToDiscordMessageRelay :91), so a copy could not be told
  * apart from a second one.

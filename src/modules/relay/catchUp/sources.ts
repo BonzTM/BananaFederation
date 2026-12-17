@@ -16,7 +16,7 @@ import type { Candidate } from './select';
 
 /**
  * Where catch-up reads one side's missed messages, and where it sends
- * them: the live relay bound in src/discord.ts or src/fluxer.ts.
+ * them: the live relay bound in src/wiring/discordEvents.ts or src/wiring/fluxerEvents.ts.
  */
 export interface CatchUpSource<M> {
     readonly side: Side;

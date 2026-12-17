@@ -208,7 +208,7 @@ export async function start(
     const copied = recorder(false);
     const gate = new RelayGate(copied, logger, true);
     const deps = services();
-    const entry = load('../../src/' + side).default;
+    const entry = load('../../src/wiring/' + side + 'Events').default;
     const client = await entry({
         ...deps,
         extend: options.extend,

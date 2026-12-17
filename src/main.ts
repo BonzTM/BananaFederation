@@ -1,33 +1,16 @@
 import { StorageError } from './core/util/storage';
 import { checkArchiveStorage } from './modules/archive';
-import { CachedChannelLinkRepository } from './modules/links';
-import { CachedGuildLinkRepository } from './modules/links';
-import { CachedMessageLinkRepository } from './modules/links';
 import { initDatabase } from './core/db/migrator';
-import { SequelizeChannelLinkRepository } from './modules/links/db/sequelizerepos/SequelizeChannelLinkRepository';
-import { SequelizeGuildLinkRepository } from './modules/links/db/sequelizerepos/SequelizeGuildLinkRepository';
-import { SequelizeMessageLinkRepository } from './modules/links/db/sequelizerepos/SequelizeMessageLinkRepository';
-import startDiscordClient from './discord';
+import startDiscordClient from './wiring/discordEvents';
 import type { Client as FluxerClient } from '@fluxerjs/core';
-import startFluxerClient from './fluxer';
-import { DbStatsService } from './modules/links';
-import FluxerEntityResolver from './core/platforms/entityResolver/FluxerEntityResolver';
-import DiscordEntityResolver from './core/platforms/entityResolver/DiscordEntityResolver';
-import HealthCheckService from './core/health/HealthCheckService';
-import MetricsService from './core/health/MetricsService';
-import MessageQueueService from './modules/relay/MessageQueueService';
-import { LinkService } from './modules/links';
-import { WebhookService } from './modules/relay/WebhookService';
+import startFluxerClient from './wiring/fluxerEvents';
+import { createServices } from './wiring/services';
+import { FluxerSupervisor } from './core/platforms/fluxerSupervisor';
 import {
     DISCORD_APP_ID,
-    DISABLE_MESSAGE_QUEUE,
-    DISCORD_HEALTH_URL,
     ENABLE_WEB_DASHBOARD,
     FLUXER_APP_ID,
-    FLUXER_HEALTH_URL,
     GIT_COMMIT,
-    METRICS_PORT,
-    QUEUE_TTL_MS,
     REPO_URL,
     WEB_PORT,
 } from './core/config/env';
@@ -39,147 +22,36 @@ import {
 import logger from './core/logger/logger';
 // the add-on bootstrap (src/wiring/moduleRuntime.ts).
 import { configureModules, monitorRelay } from './wiring/moduleRuntime';
-import { DiscordStatsService } from './modules/links';
-import { FluxerStatsService } from './modules/links';
-// relay catch-up after downtime (src/modules/relay/catchUp).
-import { configureCatchUp } from './modules/relay/catchUp/runtime';
 
 process.on('unhandledRejection', (reason) => {
     logger.error('Unhandled promise rejection:', reason);
 });
 
-const main = async () => {
-    // fail startup on bad add-on settings, before anything runs.
-    const bootstrap = configureModules();
+type Services = ReturnType<typeof createServices>;
+type Bootstrap = ReturnType<typeof configureModules>;
+type Clients = {
+    discordClient: Awaited<ReturnType<typeof startDiscordClient>>;
+    fluxerClientRef: { current: FluxerClient | null };
+};
 
-    if (bootstrap.config.archive && bootstrap.config.archiveDir)
-        await checkArchiveStorage(bootstrap.config.archiveDir);
-
-    await initDatabase();
-    // add-on tables, only when add-ons are on.
-    await bootstrap.initDatabase();
-
-    logger.debug(`GIT_COMMIT: ${GIT_COMMIT ?? 'unset — stats will show N/A'}`);
-    logger.debug(
-        `REPO_URL: ${REPO_URL ?? 'unset — build link will be hash only'}`
-    );
-
-    const metricsService = new MetricsService(METRICS_PORT);
-    metricsService.queueEnabled.set(Number(!DISABLE_MESSAGE_QUEUE));
-    const queueService = DISABLE_MESSAGE_QUEUE
-        ? undefined
-        : new MessageQueueService(QUEUE_TTL_MS, metricsService);
-    if (DISABLE_MESSAGE_QUEUE) logger.info('Message queue is disabled');
-
-    const healthCheckService = new HealthCheckService(
-        DISCORD_HEALTH_URL || null,
-        FLUXER_HEALTH_URL || null,
-        logger
-    );
-    healthCheckService.setMetricsService(metricsService);
-
-    const guildLinkRepo = new SequelizeGuildLinkRepository();
-    const channelLinkRepo = new SequelizeChannelLinkRepository();
-    const messageLinkRepo = new SequelizeMessageLinkRepository();
-
-    const cachedGuildLinkRepo = new CachedGuildLinkRepository(guildLinkRepo, 0);
-    const cachedChannelLinkRepo = new CachedChannelLinkRepository(
-        channelLinkRepo,
-        0
-    );
-    const cachedMessageLinkRepo = new CachedMessageLinkRepository(
-        messageLinkRepo,
-        15_000
-    );
-
-    const linkService = new LinkService(
-        cachedGuildLinkRepo,
-        cachedChannelLinkRepo,
-        cachedMessageLinkRepo
-    );
-    // reads BF_RELAY_CATCH_UP* and notes the start time, before
-    // either client can relay a live message.
-    const catchUp = configureCatchUp(linkService, metricsService);
-    const webhookService = new WebhookService();
-    const discordEntityResolver = new DiscordEntityResolver();
-    const fluxerEntityResolver = new FluxerEntityResolver();
-    const discordStatsService = new DiscordStatsService();
-    const fluxerStatsService = new FluxerStatsService();
-    const dbStatsService = new DbStatsService(
-        cachedChannelLinkRepo,
-        cachedMessageLinkRepo
-    );
-
-    const FLUXER_DOWN_THRESHOLD = 5; // 5 × 30s = 2.5 min before restart
-    const FLUXER_MAX_RESTARTS = 3; // restart up to N times, then long backoff
-    const FLUXER_BACKOFF_MS = 20 * 60_000; // 20 min wait after exhausting restarts
-
-    const fluxerArgs = {
-        linkService,
-        webhookService,
-        healthCheckService,
-        discordEntityResolver,
-        fluxerEntityResolver,
-        metricsService,
-        queueService,
-        discordStatsService,
-        fluxerStatsService,
-        dbStatsService,
+function fluxerArguments(services: Services) {
+    return {
+        ...services,
         // live copies wait behind a channel's catch-up.
-        catchUp: catchUp.hooks,
+        catchUp: services.catchUp.hooks,
     };
+}
 
-    const fluxerClientRef: { current: FluxerClient | null } = { current: null };
-    let fluxerRestartAttempts = 0;
-    let fluxerRestartState: 'idle' | 'restarting' | 'backoff' = 'idle';
-
-    const doFluxerRestart = async () => {
-        fluxerRestartState = 'restarting';
-        fluxerRestartAttempts++;
-        logger.warn(
-            `[Fluxer] Restarting client (attempt #${fluxerRestartAttempts})...`
-        );
-        healthCheckService.resetFluxerDownCount();
-        try {
-            await fluxerClientRef.current?.destroy();
-            fluxerClientRef.current = null;
-        } catch {
-            logger.error(
-                '[Fluxer] Cannot confirm shutdown. Deferring restart.'
-            );
-            enterFluxerBackoff();
-            return;
-        }
-        await new Promise((r) => setTimeout(r, 3_000));
-        try {
-            fluxerClientRef.current = await startFluxerClient(fluxerArgs);
-            logger.info(
-                `[Fluxer] Client restarted successfully (attempt #${fluxerRestartAttempts})`
-            );
-            fluxerRestartState = 'idle';
-        } catch (err) {
-            logger.error(
-                `[Fluxer] Restart #${fluxerRestartAttempts} failed:`,
-                err
-            );
-            enterFluxerBackoff();
-        }
-    };
-
-    const enterFluxerBackoff = () => {
-        fluxerRestartState = 'backoff';
-        healthCheckService.resetFluxerDownCount();
-        logger.warn(
-            `[Fluxer] Entering ${FLUXER_BACKOFF_MS / 60_000}-minute backoff before next restart`
-        );
-        setTimeout(() => {
-            fluxerRestartState = 'idle';
-            doFluxerRestart().catch((err) =>
-                logger.error('[Fluxer] Restart after backoff failed:', err)
-            );
-        }, FLUXER_BACKOFF_MS);
-    };
-
+function superviseFluxer(services: Services) {
+    const { healthCheckService, queueService, webhookService, linkService } =
+        services;
+    const fluxerArgs = fluxerArguments(services);
+    const supervisor = new FluxerSupervisor(
+        healthCheckService,
+        () => startFluxerClient(fluxerArgs),
+        (client) => client?.destroy(),
+        setTimeout
+    );
     healthCheckService.setOnDiscordRecovered(() => {
         queueService
             ?.drain(webhookService, linkService, 'fluxer_to_discord')
@@ -188,23 +60,16 @@ const main = async () => {
             );
     });
     healthCheckService.setOnFluxerRecovered(() => {
-        fluxerRestartAttempts = 0;
+        supervisor.resetAttempts();
         queueService
             ?.drain(webhookService, linkService, 'discord_to_fluxer')
             .catch(() => logger.error('Queue drain on Fluxer recovery failed'));
     });
-    healthCheckService.setOnFluxerDown((count) => {
-        if (fluxerRestartState !== 'idle') return;
-        if (count < FLUXER_DOWN_THRESHOLD) return;
-        if (fluxerRestartAttempts >= FLUXER_MAX_RESTARTS) {
-            enterFluxerBackoff();
-            return;
-        }
-        doFluxerRestart().catch((err) =>
-            logger.error('[Fluxer] Restart error:', err)
-        );
-    });
+    supervisor.watch();
+    return supervisor;
+}
 
+function logInvites() {
     const perms = '536947712';
     const discordBotInviteLink = generateDiscordBotInviteLink(
         DISCORD_APP_ID,
@@ -216,61 +81,33 @@ const main = async () => {
         perms
     );
     logger.info(`Fluxer Bot Invite Link: ${fluxerBotInviteLink}`);
+}
 
-    const connectFluxer = async () => {
-        try {
-            fluxerClientRef.current = await startFluxerClient(fluxerArgs);
-        } catch (err) {
-            logger.error('[Fluxer] Initial connection failed:', err);
-            enterFluxerBackoff();
-        }
-    };
-
-    const [discordClient] = await Promise.all([
+function connectClients(
+    bootstrap: Bootstrap,
+    services: Services,
+    connectFluxer: FluxerSupervisor['connectFluxer']
+) {
+    return Promise.all([
         startDiscordClient({
-            linkService,
-            webhookService,
-            healthCheckService,
-            discordEntityResolver,
-            fluxerEntityResolver,
-            metricsService,
-            queueService,
-            discordStatsService,
-            fluxerStatsService,
-            dbStatsService,
+            ...fluxerArguments(services),
             // add-on intents, partials and commands.
-            extend: bootstrap.discordExtension(linkService),
-            // live copies wait behind a channel's catch-up.
-            catchUp: catchUp.hooks,
+            extend: bootstrap.discordExtension(services.linkService),
         }),
         connectFluxer(),
     ]);
+}
 
-    // add-ons start after both clients and stop on shutdown.
-    const addons = await bootstrap.start({
-        discordClient,
-        fluxerClientRef,
+async function startDashboard(
+    { discordClient, fluxerClientRef }: Clients,
+    {
         linkService,
         webhookService,
-        discordEntityResolver,
-        fluxerEntityResolver,
-    });
-
-    monitorRelay(
-        metricsService.health,
-        healthCheckService,
-        bootstrap.config.enabled,
-        addons,
-        () => fluxerClientRef.current !== null
-    );
-    logger.info(
-        'Startup complete. Gateway and database readiness are reported on /readyz.'
-    );
-
-    // after the add-ons, so caught-up copies get the same message
-    // fidelity as live ones. Runs in the background and never rejects.
-    void catchUp.start({ discordClient, fluxerClientRef });
-
+        discordStatsService,
+        fluxerStatsService,
+        dbStatsService,
+    }: Services
+) {
     if (ENABLE_WEB_DASHBOARD) {
         const webApp = await createWebApp({
             linkService,
@@ -285,6 +122,61 @@ const main = async () => {
             logger.info(`Web dashboard listening on port ${WEB_PORT}`);
         });
     }
+}
+
+function logBuild() {
+    logger.debug(`GIT_COMMIT: ${GIT_COMMIT ?? 'unset — stats will show N/A'}`);
+    logger.debug(
+        `REPO_URL: ${REPO_URL ?? 'unset — build link will be hash only'}`
+    );
+}
+
+const main = async () => {
+    // fail startup on bad add-on settings, before anything runs.
+    const bootstrap = configureModules();
+
+    if (bootstrap.config.archive && bootstrap.config.archiveDir)
+        await checkArchiveStorage(bootstrap.config.archiveDir);
+
+    await initDatabase();
+    // add-on tables, only when add-ons are on.
+    await bootstrap.initDatabase();
+
+    logBuild();
+    const services = createServices();
+    const { fluxerClientRef, connectFluxer } = superviseFluxer(services);
+    logInvites();
+    const [discordClient] = await connectClients(
+        bootstrap,
+        services,
+        connectFluxer
+    );
+    // add-ons start after both clients and stop on shutdown.
+    const addons = await bootstrap.start({
+        discordClient,
+        fluxerClientRef,
+        linkService: services.linkService,
+        webhookService: services.webhookService,
+        discordEntityResolver: services.discordEntityResolver,
+        fluxerEntityResolver: services.fluxerEntityResolver,
+    });
+
+    monitorRelay(
+        services.metricsService.health,
+        services.healthCheckService,
+        bootstrap.config.enabled,
+        addons,
+        () => fluxerClientRef.current !== null
+    );
+    logger.info(
+        'Startup complete. Gateway and database readiness are reported on /readyz.'
+    );
+
+    // after the add-ons, so caught-up copies get the same message
+    // fidelity as live ones. Runs in the background and never rejects.
+    void services.catchUp.start({ discordClient, fluxerClientRef });
+
+    await startDashboard({ discordClient, fluxerClientRef }, services);
 };
 
 main().catch((err) => {

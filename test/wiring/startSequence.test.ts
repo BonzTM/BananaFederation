@@ -87,8 +87,8 @@ function starters(
         await login;
         return fluxerClient;
     });
-    replace(root + 'discord', discord);
-    replace(root + 'fluxer', fluxer);
+    replace(root + 'wiring/discordEvents', discord);
+    replace(root + 'wiring/fluxerEvents', fluxer);
     return {
         discordClient,
         fluxerClient,

@@ -10,7 +10,7 @@ import { NO_FIDELITY, NO_PINGS, plainView } from './view';
 
 /**
  * The hooks the relay's message transformers call. The relay builds its
- * transformers in src/discord.ts, src/fluxer.ts and src/wiring/relayPayloads.ts
+ * transformers in src/wiring/discordEvents.ts, src/wiring/fluxerEvents.ts and src/wiring/relayPayloads.ts
  * without a way to pass dependencies, so the service is installed here
  * when the relay extras start and removed when they stop. Without it, or
  * when a lookup fails, every hook returns the relay's formatting with
