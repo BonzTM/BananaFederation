@@ -1,3 +1,4 @@
+import type { Transaction } from 'sequelize';
 import { ChannelLink } from '../entities/ChannelLink';
 
 export interface ChannelLinkRepository {
@@ -16,7 +17,10 @@ export interface ChannelLinkRepository {
         linkId: string
     ): Promise<ChannelLink | null>;
 
-    findAllByGuild(guildLinkId: string): Promise<ChannelLink[]>;
+    findAllByGuild(
+        guildLinkId: string,
+        transaction?: Transaction
+    ): Promise<ChannelLink[]>;
 
     findById(id: string): Promise<ChannelLink | null>;
 
@@ -28,7 +32,10 @@ export interface ChannelLinkRepository {
 
     deleteById(id: string): Promise<void>;
 
-    deleteByGuildLinkId(guildLinkId: string): Promise<void>;
+    deleteByGuildLinkId(
+        guildLinkId: string,
+        transaction?: Transaction
+    ): Promise<void>;
 
     getChannelLinksCount(): Promise<number>;
 }

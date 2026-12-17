@@ -1,3 +1,4 @@
+import type { Transaction } from 'sequelize';
 import { LRUCache } from 'lru-cache';
 import { MessageLink } from '../entities/MessageLink';
 import { MessageLinkRepository } from '../repositories/MessageLinkRepository';
@@ -69,18 +70,24 @@ export class CachedMessageLinkRepository implements MessageLinkRepository {
         this.metaCache.delete('count');
     }
 
-    async deleteByGuildLinkId(guildLinkId: string): Promise<void> {
-        await this.repository.deleteByGuildLinkId(guildLinkId);
-
-        for (const [key, value] of this.cache.entries()) {
-            if (value.guildLinkId === guildLinkId) {
-                this.cache.delete(key);
-                this.cache.delete(this.idKey(value.id));
-                this.cache.delete(this.discordKey(value.discordMessageId));
-                this.cache.delete(this.fluxerKey(value.fluxerMessageId));
+    async deleteByGuildLinkId(
+        guildLinkId: string,
+        transaction?: Transaction
+    ): Promise<void> {
+        await this.repository.deleteByGuildLinkId(guildLinkId, transaction);
+        const invalidate = () => {
+            for (const [key, value] of this.cache.entries()) {
+                if (value.guildLinkId === guildLinkId) {
+                    this.cache.delete(key);
+                    this.cache.delete(this.idKey(value.id));
+                    this.cache.delete(this.discordKey(value.discordMessageId));
+                    this.cache.delete(this.fluxerKey(value.fluxerMessageId));
+                }
             }
-        }
-        this.metaCache.delete('count');
+            this.metaCache.delete('count');
+        };
+        if (transaction) transaction.afterCommit(invalidate);
+        else invalidate();
     }
 
     async deleteByChannelLinkId(channelLinkId: string): Promise<void> {

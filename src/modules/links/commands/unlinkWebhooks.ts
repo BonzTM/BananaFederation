@@ -1,65 +1,74 @@
+import type Logger from '../../../core/logger/logger';
 import type { LinkWebhooks } from '../linkWebhooks';
 import type { ChannelLink } from '../db/entities/ChannelLink';
 
-export async function deleteGuildWebhooks(
-    webhookService: LinkWebhooks,
-    channelLinks: ChannelLink[],
-    logger: Pick<typeof import('../../../core/logger/logger').default, 'error'>
+type ErrorLogger = Pick<typeof Logger, 'error'>;
+type Cleanup = 'guild unlink' | 'channel unlink' | 'link rollback';
+
+// SDK errors can carry authenticated request URLs in the stack or metadata.
+function deletionError(error: unknown, token: string) {
+    if (!(error instanceof Error)) return 'Unknown webhook deletion error';
+    const message = error.message.replace(
+        /https?:\/\/\S+|\/webhooks\/\S+/gi,
+        '[redacted]'
+    );
+    return message.split(token).join('[redacted]').slice(0, 300);
+}
+
+export async function deleteWebhook(
+    service: LinkWebhooks,
+    logger: ErrorLogger,
+    operation: Cleanup,
+    platform: 'Discord' | 'Fluxer',
+    channelId: string,
+    webhook: { id: string; token: string }
 ) {
-    for (const link of channelLinks) {
-        await webhookService
-            .deleteDiscordWebhook(
-                link.discordWebhookId,
-                link.discordWebhookToken
-            )
-            .catch((err) =>
-                logger.error(
-                    'Failed to delete Discord webhook during guild unlink:',
-                    err
-                )
-            );
-        await webhookService
-            .deleteFluxerWebhook(link.fluxerWebhookId, link.fluxerWebhookToken)
-            .catch((err) =>
-                logger.error(
-                    'Failed to delete Fluxer webhook during guild unlink:',
-                    err
-                )
-            );
+    try {
+        if (platform === 'Discord')
+            await service.deleteDiscordWebhook(webhook.id, webhook.token);
+        else await service.deleteFluxerWebhook(webhook.id, webhook.token);
+    } catch (error) {
+        logger.error(
+            `Failed to delete ${platform} webhook during ${operation}:`,
+            {
+                webhookId: webhook.id,
+                channelId,
+                error: deletionError(error, webhook.token),
+            }
+        );
+    }
+}
+
+export async function deleteGuildWebhooks(
+    service: LinkWebhooks,
+    links: ChannelLink[],
+    logger: ErrorLogger
+) {
+    for (const link of links) {
+        await deleteChannelWebhooks(service, link, logger, 'guild unlink');
     }
 }
 
 export async function deleteChannelWebhooks(
-    webhookService: LinkWebhooks,
-    pending: Pick<
-        ChannelLink,
-        | 'discordWebhookId'
-        | 'discordWebhookToken'
-        | 'fluxerWebhookId'
-        | 'fluxerWebhookToken'
-    >,
-    logger: Pick<typeof import('../../../core/logger/logger').default, 'error'>
+    service: LinkWebhooks,
+    link: ChannelLink,
+    logger: ErrorLogger,
+    operation: Cleanup = 'channel unlink'
 ) {
-    await webhookService
-        .deleteDiscordWebhook(
-            pending.discordWebhookId,
-            pending.discordWebhookToken
-        )
-        .catch((err) =>
-            logger.error(
-                'Failed to delete Discord webhook during channel unlink:',
-                err
-            )
-        );
-    await webhookService
-        .deleteFluxerWebhook(
-            pending.fluxerWebhookId,
-            pending.fluxerWebhookToken
-        )
-        .catch((err) =>
-            logger.error(
-                'Failed to delete Fluxer webhook during channel unlink:',
-                err
-            )
-        );
+    await deleteWebhook(
+        service,
+        logger,
+        operation,
+        'Discord',
+        link.discordChannelId,
+        { id: link.discordWebhookId, token: link.discordWebhookToken }
+    );
+    await deleteWebhook(
+        service,
+        logger,
+        operation,
+        'Fluxer',
+        link.fluxerChannelId,
+        { id: link.fluxerWebhookId, token: link.fluxerWebhookToken }
+    );
 }

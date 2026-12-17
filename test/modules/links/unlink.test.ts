@@ -39,7 +39,7 @@ const channelDone = reply('Channel bridge removed.', success);
 
 for (const p of platforms) {
     const { other, remote, local, here, there } = sides(p);
-    const guildReads = current(other);
+    const guildReads = current(p);
     const guildPrompt = reply(
         'This will remove the bridge between this ' +
             p +
@@ -50,12 +50,7 @@ for (const p of platforms) {
             '`, including **all** channel links.\nRun `!b unlink confirm` to proceed.',
         warning
     );
-    const channelReads = [
-        call('getGuildLinkFor' + other + 'Guild', [there]),
-        lookup(other, there, null),
-        call('getChannelLinkBy' + other + 'ChannelId', [there]),
-        call('channel.findBy' + other + 'ChannelId', [there], first),
-    ];
+    const channelReads = [...current(p), ...list(p, [first])];
     const channelPrompt = reply(
         'This will remove the channel bridge for ' +
             other +
@@ -66,22 +61,26 @@ for (const p of platforms) {
             '>.\nRun `!b unlink confirm` to proceed.',
         warning
     );
-    const enumerate = list(p, [first, second]);
+    const enumerate = [
+        call('removeGuildLinkFrom' + p, [local, 'G']),
+        lookup(p, local),
+        call('begin'),
+        call('channel.findAllByGuild', ['G', 'tx'], [first, second]),
+    ];
     const cleanup = [...removeHooks(first), ...removeHooks(second)];
     const removeGuild = [
-        call('removeGuildLinkFrom' + p, [local]),
-        lookup(p, local),
-        call('message.deleteByGuildLinkId', ['G']),
-        call('channel.deleteByGuildLinkId', ['G']),
-        call('guild.deleteById', ['G']),
+        call('message.deleteByGuildLinkId', ['G', 'tx']),
+        call('channel.deleteByGuildLinkId', ['G', 'tx']),
+        call('guild.deleteById', ['G', 'tx']),
+        call('commit'),
     ];
-    const guildOps = [...enumerate, ...cleanup, ...removeGuild];
+    const guildOps = [...enumerate, ...removeGuild, ...cleanup];
     const channelOps = [
-        ...removeHooks(first),
-        call('removeChannelLinkFor' + p, [local, 'short']),
+        call('removeChannelLinkFor' + p, [local, 'short', 'row']),
         lookup(p, local),
         call('channel.findByGuildAndLinkId', ['G', 'short'], first),
         call('channel.deleteById', ['row']),
+        ...removeHooks(first),
     ];
     confirmationTests(
         p,
@@ -92,15 +91,15 @@ for (const p of platforms) {
         guildOps,
         guildDone,
         [
-            ...[8, 9, 10, 11].map((i) => failureAt(guildOps, i)),
+            failureAt(guildOps, 1),
+            ...[4, 5, 6].map((i) => {
+                const failure = failureAt(guildOps, i);
+                failure.steps.push(call('rollback'));
+                return failure;
+            }),
             {
-                label: 'guild vanished after webhook cleanup',
-                steps: [
-                    ...enumerate,
-                    ...cleanup,
-                    removeGuild[0],
-                    lookup(p, local, null),
-                ],
+                label: 'guild vanished before removal',
+                steps: [enumerate[0], lookup(p, local, null)],
                 message: 'Guild not linked',
             },
         ]
@@ -114,16 +113,16 @@ for (const p of platforms) {
         channelOps,
         channelDone,
         [
-            ...[3, 4, 5].map((i) => failureAt(channelOps, i)),
+            ...[1, 2, 3].map((i) => failureAt(channelOps, i)),
             {
-                label: 'guild missing after deleting hooks',
-                steps: [...channelOps.slice(0, 3), lookup(p, local, null)],
+                label: 'guild missing before deleting hooks',
+                steps: [...channelOps.slice(0, 1), lookup(p, local, null)],
                 message: 'Guild not linked',
             },
             {
-                label: 'foreign channel hooks deleted before checking membership',
+                label: 'missing channel leaves hooks intact',
                 steps: [
-                    ...channelOps.slice(0, 4),
+                    ...channelOps.slice(0, 2),
                     call('channel.findByGuildAndLinkId', ['G', 'short'], null),
                 ],
                 message: 'Link not found',
@@ -154,51 +153,166 @@ for (const p of platforms) {
                     const side = index % 2 ? 'Fluxer' : 'Discord';
                     await run('confirm', [
                         ...permission(guild),
-                        ...(guild ? enumerate : []),
+                        ...(guild
+                            ? [...enumerate, ...removeGuild]
+                            : channelOps.slice(0, 4)),
                         ...hooks.slice(0, index),
-                        fail(hook, 'gone'),
-                        log(
+                        fail(
+                            hook,
+                            'gone https://example.org/webhooks/' +
+                                hook.args[1] +
+                                '/' +
+                                hook.args[2] +
+                                ' ' +
+                                hook.args[2]
+                        ),
+                        call('error', [
                             'Failed to delete ' +
                                 side +
                                 ' webhook during ' +
                                 kind +
                                 ' unlink:',
-                            'gone'
-                        ),
+                            {
+                                webhookId: hook.args[1],
+                                channelId: String(hook.args[1]).slice(1),
+                                error: 'gone [redacted] [redacted]',
+                            },
+                        ]),
                         ...hooks.slice(index + 1),
-                        ...(guild
-                            ? [...removeGuild, guildDone]
-                            : [...channelOps.slice(2), channelDone]),
+                        guild ? guildDone : channelDone,
                     ]);
                 }
             );
         }
     }
-    for (const [label, reads] of [
-        ['empty guild', list(p, [])],
-        ['failed enumeration', list(p, new Error('offline'))],
+    it(
+        p +
+            ' unlink deletes database rows without webhook calls on empty guild',
+        async (t) => {
+            const run = driver(t, p, 'Unlink');
+            await run(remote, [
+                ...guildReads,
+                ...permission(true),
+                guildPrompt,
+            ]);
+            await run('confirm', [
+                ...permission(true),
+                ...enumerate.slice(0, 3),
+                { ...enumerate[3], result: [] },
+                ...removeGuild,
+                guildDone,
+            ]);
+        }
+    );
+    for (const [label, steps] of [
+        [
+            'failed enumeration',
+            [...enumerate.slice(0, 3), fail(enumerate[3]), call('rollback')],
+        ],
         ['failed guild read', [enumerate[0], fail(enumerate[1])]],
+        ['failed commit', [...guildOps.slice(0, 7), fail(removeGuild[3])]],
     ] as const) {
+        it(p + ' unlink stops on ' + label, async (t) => {
+            const run = driver(t, p, 'Unlink');
+            await run(remote, [
+                ...guildReads,
+                ...permission(true),
+                guildPrompt,
+            ]);
+            await run('confirm', [
+                ...permission(true),
+                ...steps,
+                reply('Failed to unlink guild: offline'),
+                log('Unlink guild failed:'),
+            ]);
+        });
+    }
+    const none = reply('No pending unlink action. Run `!b unlink <id>` first.');
+    const missing = (id: string) =>
+        reply(
+            'No active link found for ID `' +
+                id +
+                '`.\nUse `!b list` to see active links.'
+        );
+    for (const guild of [true, false]) {
+        const kind = guild ? 'guild' : 'channel';
+        const id = guild ? remote : there;
+        const start = [
+            ...(guild ? guildReads : channelReads),
+            ...permission(guild),
+            guild ? guildPrompt : channelPrompt,
+        ];
         it(
             p +
-                ' unlink deletes database rows without webhook calls on ' +
-                label,
+                ' unlink ' +
+                kind +
+                ' rejects confirmation elsewhere without consuming the preview',
             async (t) => {
                 const run = driver(t, p, 'Unlink');
-                await run(remote, [
-                    ...guildReads,
-                    ...permission(true),
-                    guildPrompt,
-                ]);
+                await run(id, start);
+                await run('confirm', [none], { guildId: '99' });
                 await run('confirm', [
-                    ...permission(true),
-                    ...reads,
-                    ...removeGuild,
-                    guildDone,
+                    ...permission(guild),
+                    ...(guild ? guildOps : channelOps),
+                    guild ? guildDone : channelDone,
                 ]);
             }
         );
+        it(p + ' unlink ' + kind + ' refuses a replacement row', async (t) => {
+            const run = driver(t, p, 'Unlink');
+            await run(id, start);
+            const message = guild ? 'Guild not linked' : 'Link not found';
+            await run('confirm', [
+                ...permission(guild),
+                ...(guild
+                    ? [enumerate[0], lookup(p, local, { id: 'replacement' })]
+                    : [
+                          ...channelOps.slice(0, 2),
+                          {
+                              ...channelOps[2],
+                              result: { ...first, id: 'replacement' },
+                          },
+                      ]),
+                reply('Failed to unlink ' + kind + ': ' + message),
+                log('Unlink ' + kind + ' failed:', message),
+            ]);
+        });
     }
+    it(p + ' unlink refuses unrelated remote guild', async (t) => {
+        const run = driver(t, p, 'Unlink');
+        await run('123', [...current(p), ...list(p, [first]), missing('123')]);
+        await run('confirm', [none]);
+    });
+    it(
+        p + ' unlink hides foreign channels even in a mixed result',
+        async (t) => {
+            const run = driver(t, p, 'Unlink');
+            await run(there, [
+                ...current(p),
+                ...list(p, [{ ...first, guildLinkId: 'foreign' }]),
+                missing(there),
+            ]);
+            await run('confirm', [none]);
+        }
+    );
+    it(
+        p + ' unlink from unbridged server cannot delete victim hooks',
+        async (t) => {
+            const run = driver(t, p, 'Unlink');
+            const attacker = { guildId: '99' };
+            await run(
+                there,
+                [
+                    call('getGuildLinkFor' + p + 'Guild', ['99']),
+                    lookup(p, '99', null),
+                    missing(there),
+                ],
+                attacker
+            );
+            await run('confirm', [none], attacker);
+            await run(there, [...channelReads, ...permission(), channelPrompt]);
+        }
+    );
     it(p + ' unlink usage and raw unknown IDs before permission', async (t) => {
         const run = driver(t, p, 'Unlink');
         await run('', [
@@ -211,65 +325,13 @@ for (const p of platforms) {
             ),
         ]);
         for (const id of ['all', '<#31>', '123']) {
-            const reads = channelReads.map((step) => ({
-                ...step,
-                args: [step.args[0], id],
-                result: null,
-            }));
-            const miss = reply(
-                'No active link found for ID `' +
-                    id +
-                    '`.\nUse `!b list` to see active links.'
-            );
-            await run(id, [...reads, miss]);
+            await run(id, [...current(p), ...list(p, []), missing(id)]);
+            await run(id, [...current(p, new Error('offline')), missing(id)]);
             await run(id, [
-                reads[0],
-                fail(reads[1]),
-                reads[2],
-                fail(reads[3]),
-                miss,
+                ...current(p),
+                ...list(p, new Error('offline')),
+                missing(id),
             ]);
         }
     });
-}
-
-for (const p of platforms) {
-    it(
-        p +
-            ' unlink accepts an unrelated remote guild and removes the confirming guild',
-        async (t) => {
-            const run = driver(t, p, 'Unlink');
-            const { other } = sides(p);
-            await run('123', [
-                call('getGuildLinkFor' + other + 'Guild', ['123']),
-                lookup(other, '123', { id: 'foreign' }),
-                ...permission(true),
-                reply(
-                    'This will remove the bridge between this ' +
-                        p +
-                        ' server and ' +
-                        other +
-                        ' guild `123`, including **all** channel links.\nRun `!b unlink confirm` to proceed.',
-                    warning
-                ),
-            ]);
-            const confirming = { id: 'confirming' };
-            await run(
-                'confirm',
-                [
-                    ...permission(true),
-                    call('getChannelLinksFor' + p + 'Guild', ['99']),
-                    lookup(p, '99', confirming),
-                    call('channel.findAllByGuild', ['confirming'], []),
-                    call('removeGuildLinkFrom' + p, ['99']),
-                    lookup(p, '99', confirming),
-                    call('message.deleteByGuildLinkId', ['confirming']),
-                    call('channel.deleteByGuildLinkId', ['confirming']),
-                    call('guild.deleteById', ['confirming']),
-                    guildDone,
-                ],
-                { guildId: '99' }
-            );
-        }
-    );
 }

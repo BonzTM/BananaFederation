@@ -23,8 +23,16 @@
 - SQLite support. PostgreSQL is required. The migration guide explains how to start fresh if the previous bridge used SQLite.
 - Automatic container publishing, hosted-service links and fallback reads of Git remote URLs.
 
+### Fixed
+
+- Check both channels before creating webhooks. If linking or autolinking fails, try to remove only the webhooks created for that pair.
+- Stop guild unlink if channel listing fails. Remove all guild link rows in one transaction. Clean up webhooks only after guild or channel removal succeeds.
+
 ### Security
 
+- Prevent cross-server unlink requests from revealing or deleting another server’s links or webhooks.
+- Bind link and unlink confirmations to the originating server, platform, command and author.
+- Hide the names of servers that belong to another bridge during link previews.
 - Use a restricted application role for new all-in-one PostgreSQL installations. Keep the bootstrap password outside the application container.
 - Build an image from selected inputs. Scan for credential files and token-shaped values before use.
 

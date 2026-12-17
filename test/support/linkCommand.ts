@@ -78,6 +78,9 @@ export function pair(d = '31', f = '42') {
 export function writes(d = '31', f = '42') {
     const data = pair(d, f);
     return [
+        call('assertChannelsAvailable', [d, f]),
+        call('channel.findByDiscordChannelId', [d], null),
+        call('channel.findByFluxerChannelId', [f], null),
         call(
             'createDiscordWebhook',
             [d, 'BananaFederation · Fluxer bridge for ' + d],
@@ -93,6 +96,17 @@ export function writes(d = '31', f = '42') {
         call('channel.findByFluxerChannelId', [f], null),
         call('channel.create', [data]),
     ];
+}
+
+export const rollback = [
+    call('deleteDiscordWebhook', ['D31', 'd31']),
+    call('deleteFluxerWebhook', ['F42', 'f42']),
+];
+export function linkFailure(index: number) {
+    const failure = failureAt(writes(), index);
+    if (index > 3)
+        failure.steps.push(...rollback.slice(0, index === 4 ? 1 : 2));
+    return failure;
 }
 
 const remoteGuild = Symbol('remote guild');
@@ -118,7 +132,18 @@ function service(record: RecordCall) {
         fake(record, 'guild.'),
         fake(record, 'channel.'),
         fake(record, 'message.'),
-    ] as ConstructorParameters<typeof LinkService>;
+        {
+            transaction: async (work: (tx: string) => Promise<unknown>) => {
+                record('begin');
+                const result = await work('tx').catch((error) => {
+                    record('rollback');
+                    throw error;
+                });
+                record('commit');
+                return result;
+            },
+        },
+    ] as unknown as ConstructorParameters<typeof LinkService>;
     return new Proxy(new LinkService(...repos), {
         get(target, key) {
             const method = Reflect.get(target, key);
@@ -183,7 +208,8 @@ export function driver(
     t: TestContext,
     p: Platform,
     command: 'Link' | 'Unlink' | 'Autolink',
-    footer = false
+    footer = false,
+    enableTimers = true
 ) {
     const actual: unknown[] = [];
     let expected: Step[] = [];
@@ -203,10 +229,11 @@ export function driver(
         warn: (...args: unknown[]) => record('warn', ...args),
     };
     const Handler = loadHandler(t, p, command, { footer }, logger);
-    t.mock.timers.enable({
-        apis: ['Date', 'setTimeout'],
-        now: Date.parse(timestamp),
-    });
+    if (enableTimers)
+        t.mock.timers.enable({
+            apis: ['Date', 'setTimeout'],
+            now: Date.parse(timestamp),
+        });
     const handler = new Handler(
         {},
         service(record),
@@ -298,25 +325,17 @@ function expiryTests(
     );
 }
 
-function pendingTests(
+function permissionTests(
     p: Platform,
     command: 'Link' | 'Unlink',
     guild: boolean,
     reads: Step[],
-    prompt: Step
+    prompt: Step,
+    title: string,
+    id: string,
+    refusal: Step,
+    none: Step
 ) {
-    const { remote, there } = sides(p);
-    const id = guild ? remote : there;
-    const name = command.toLowerCase();
-    const title = p + ' ' + name + (guild ? ' guild ' : ' channel ');
-    const none = reply(
-        'No pending ' + name + ' action. Run `!b ' + name + ' <id>` first.'
-    );
-    const refusal = reply(
-        guild
-            ? 'You need the `Manage Guild` permission to use this command.'
-            : denied
-    );
     it(
         title + 'denies even the configured owner after detection',
         async (t) => {
@@ -338,6 +357,29 @@ function pendingTests(
             await run('confirm', [none]);
         }
     );
+}
+
+function pendingTests(
+    p: Platform,
+    command: 'Link' | 'Unlink',
+    guild: boolean,
+    reads: Step[],
+    prompt: Step,
+    confirmed: Step[]
+) {
+    const { remote, there } = sides(p);
+    const id = guild ? remote : there;
+    const name = command.toLowerCase();
+    const title = p + ' ' + name + (guild ? ' guild ' : ' channel ');
+    const none = reply(
+        'No pending ' + name + ' action. Run `!b ' + name + ' <id>` first.'
+    );
+    const refusal = reply(
+        guild
+            ? 'You need the `Manage Guild` permission to use this command.'
+            : denied
+    );
+    permissionTests(p, command, guild, reads, prompt, title, id, refusal, none);
     expiryTests(
         p,
         command,
@@ -358,7 +400,12 @@ function pendingTests(
         it(title + scenario.label, async (t) => {
             const run = driver(t, p, command);
             await run(id, [...reads, ...permission(guild), prompt]);
-            await run('confirm', scenario.steps, scenario.options);
+            await run(
+                'confirm',
+                scenario.options?.dm ? [none] : scenario.steps,
+                scenario.options
+            );
+            if (scenario.options?.dm) await run('confirm', confirmed);
         });
     }
 }
@@ -373,7 +420,11 @@ export function confirmationTests(
     done: Step,
     failures: { label: string; steps: Step[]; message?: string }[]
 ) {
-    pendingTests(p, command, guild, reads, prompt);
+    pendingTests(p, command, guild, reads, prompt, [
+        ...permission(guild),
+        ...operations,
+        done,
+    ]);
     const { remote, there } = sides(p);
     const id = guild ? remote : there;
     const kind = guild ? 'guild' : 'channel';
@@ -401,6 +452,11 @@ export function confirmationTests(
             ),
         ]);
     });
+    isolationTest(title, p, command, prepare, [
+        ...permission(guild),
+        ...operations,
+        done,
+    ]);
     confirmationFailures(
         prepare,
         title,
@@ -409,6 +465,46 @@ export function confirmationTests(
         operations,
         done,
         failures
+    );
+}
+
+function isolationTest(
+    title: string,
+    p: Platform,
+    command: 'Link' | 'Unlink',
+    prepare: (t: TestContext) => Promise<ReturnType<typeof driver>>,
+    confirmed: Step[]
+) {
+    it(
+        title +
+            'isolates commands and platforms for the same user and guild ID',
+        async (t) => {
+            const run = await prepare(t);
+            const alternate = command === 'Link' ? 'Unlink' : 'Link';
+            for (const [platform, cmd] of [
+                [p, alternate],
+                [sides(p).other, command],
+            ] as const) {
+                await t.test(platform + cmd, async (child) => {
+                    const other = driver(child, platform, cmd, false, false);
+                    const verb = cmd.toLowerCase();
+                    await other(
+                        'confirm',
+                        [
+                            reply(
+                                'No pending ' +
+                                    verb +
+                                    ' action. Run `!b ' +
+                                    verb +
+                                    ' <id>` first.'
+                            ),
+                        ],
+                        { guildId: sides(p).local }
+                    );
+                });
+            }
+            await run('confirm', confirmed);
+        }
     );
 }
 

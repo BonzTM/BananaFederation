@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Sequelize } from 'sequelize';
+import { prepareDatabase } from './prepareDatabase';
 import { databaseAvailable } from '../../src/core/health/RelayHealth';
 import type { Webhook as FluxerWebhook } from '@fluxerjs/core';
 import { MessageType } from 'discord.js';
@@ -19,28 +19,6 @@ import {
 import { before, beforeEach, after, test } from 'node:test';
 
 const url = process.env.BF_TEST_POSTGRES_URL;
-const DATABASE = 'bananafederation_test_queue';
-
-async function prepareDatabase(base: string) {
-    const admin = new Sequelize(base, { logging: false });
-    try {
-        await admin.query(`DROP DATABASE IF EXISTS ${DATABASE}`);
-        await admin.query(`CREATE DATABASE ${DATABASE}`);
-    } finally {
-        await admin.close();
-    }
-    const parsed = new URL(base);
-    Object.assign(process.env, {
-        BF_DB_DIALECT: 'postgres',
-        BF_DB_HOST: parsed.hostname,
-        BF_DB_PORT: parsed.port || '5432',
-        BF_DB_NAME: DATABASE,
-        BF_DB_USER: decodeURIComponent(parsed.username),
-        BF_DB_PASS: decodeURIComponent(parsed.password) || 'fixture',
-        BF_DB_PASS_FILE: '',
-    });
-}
-
 const it = url ? test : test.skip;
 let dir: string;
 let Queue: typeof import('../../src/modules/relay/MessageQueueService').default;
@@ -59,7 +37,7 @@ before(async () => {
     if (!url) return;
     dir = await mkdtemp(join(tmpdir(), 'queue-recovery-'));
     process.env.BF_CONFIG_PATH = dir;
-    await prepareDatabase(url);
+    await prepareDatabase(url, 'queue');
     process.env.BF_DISCORD_TOKEN = 'fixture';
     process.env.BF_FLUXER_TOKEN = 'fixture';
     Queue = (await import('../../src/modules/relay/MessageQueueService'))

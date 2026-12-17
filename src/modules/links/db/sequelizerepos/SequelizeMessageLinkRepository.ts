@@ -1,3 +1,4 @@
+import type { Transaction } from 'sequelize';
 import { randomUUID } from 'crypto';
 import { MessageLink } from '../entities/MessageLink';
 import { MessageLinkRepository } from '../repositories/MessageLinkRepository';
@@ -57,10 +58,11 @@ export class SequelizeMessageLinkRepository implements MessageLinkRepository {
         });
     }
 
-    async deleteByGuildLinkId(guildLinkId: string): Promise<void> {
-        await MessageLinkModel.destroy({
-            where: { guildLinkId },
-        });
+    async deleteByGuildLinkId(
+        guildLinkId: string,
+        transaction?: Transaction
+    ): Promise<void> {
+        await MessageLinkModel.destroy({ transaction, where: { guildLinkId } });
     }
 
     async deleteByChannelLinkId(channelLinkId: string): Promise<void> {

@@ -76,6 +76,12 @@ Use a host reachable from inside the bridge container. The [bridge-only service]
 13. Check the destination with `!b list`.
 14. Test sends, edits and deletes in both directions.
 
+Confirm each link or unlink within five minutes from the same account on the same server and platform. A new preview for that command replaces your previous preview there.
+
+To remove a bridge, use `!b list` to check the remote ID. Send `!b unlink <id>` on the linked server. A channel ID removes one pair. **A guild ID removes the entire bridge and all its channel links.** Check the preview before sending `!b unlink confirm`.
+
+Link and autolink check both channels before creating webhooks. If a pair fails, the bridge tries to delete its new webhooks. Guild unlink stops if it cannot list channels and removes the database rows in one transaction. Unlink deletes webhooks only after database removal succeeds. Check the logs for cleanup failures and remove any leftover webhooks on the affected platforms.
+
 ## Optional add-ons and Fluxer database access
 
 The base relay needs no Fluxer database credentials. Set `BF_ADDONS_ENABLED=true` and the desired feature flags in `.env`. For archive, mount a private writable volume at the absolute `BF_ARCHIVE_DIR` before enabling it. UID 1000 must own or have write access to both storage directories.

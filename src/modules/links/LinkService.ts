@@ -1,3 +1,4 @@
+import type { Sequelize } from 'sequelize';
 import { MessageLinkRepository } from './db/repositories/MessageLinkRepository';
 import { ChannelLinkRepository } from './db/repositories/ChannelLinkRepository';
 import { GuildLinkRepository } from './db/repositories/GuildLinkRepository';
@@ -6,7 +7,8 @@ export class LinkService {
     constructor(
         private guildRepo: GuildLinkRepository,
         private channelRepo: ChannelLinkRepository,
-        private messageRepo: MessageLinkRepository
+        private messageRepo: MessageLinkRepository,
+        private db: Pick<Sequelize, 'transaction'>
     ) {}
 
     async getGuildLinkById(id: string) {
@@ -25,6 +27,20 @@ export class LinkService {
         return this.guildRepo.findAll();
     }
 
+    async canPreviewGuild(
+        platform: 'Discord' | 'Fluxer',
+        local: string,
+        remote: string
+    ) {
+        if (!local || !remote) return false;
+        if (platform === 'Discord') {
+            const link = await this.guildRepo.findByFluxerGuildId(remote);
+            return !link || link.discordGuildId === local;
+        }
+        const link = await this.guildRepo.findByDiscordGuildId(remote);
+        return !link || link.fluxerGuildId === local;
+    }
+
     async createGuildLink(discordGuildId: string, fluxerGuildId: string) {
         const existingDiscordLink =
             await this.guildRepo.findByDiscordGuildId(discordGuildId);
@@ -41,28 +57,46 @@ export class LinkService {
         return this.guildRepo.create(discordGuildId, fluxerGuildId);
     }
 
-    async removeGuildLinkFromDiscord(discordGuildId: string) {
-        const existingLink =
-            await this.guildRepo.findByDiscordGuildId(discordGuildId);
-        if (!existingLink) {
-            throw new Error('Guild not linked');
-        }
-
-        await this.messageRepo.deleteByGuildLinkId(existingLink.id);
-        await this.channelRepo.deleteByGuildLinkId(existingLink.id);
-        await this.guildRepo.deleteById(existingLink.id);
+    async removeGuildLinkFromDiscord(guildId: string, expectedId?: string) {
+        const link = await this.guildRepo.findByDiscordGuildId(guildId);
+        return this.removeGuildLink(link?.id, expectedId);
     }
 
-    async removeGuildLinkFromFluxer(fluxerGuildId: string) {
-        const existingLink =
-            await this.guildRepo.findByFluxerGuildId(fluxerGuildId);
-        if (!existingLink) {
+    async removeGuildLinkFromFluxer(guildId: string, expectedId?: string) {
+        const link = await this.guildRepo.findByFluxerGuildId(guildId);
+        return this.removeGuildLink(link?.id, expectedId);
+    }
+
+    private async removeGuildLink(id: string | undefined, expectedId?: string) {
+        if (!id || (expectedId !== undefined && expectedId !== id))
             throw new Error('Guild not linked');
+        return this.db.transaction(async (transaction) => {
+            const links = await this.channelRepo.findAllByGuild(
+                id,
+                transaction
+            );
+            await this.messageRepo.deleteByGuildLinkId(id, transaction);
+            await this.channelRepo.deleteByGuildLinkId(id, transaction);
+            await this.guildRepo.deleteById(id, transaction);
+            return links;
+        });
+    }
+
+    async assertChannelsAvailable(
+        discordChannelId: string,
+        fluxerChannelId: string
+    ) {
+        const existingDiscordChannelLink =
+            await this.channelRepo.findByDiscordChannelId(discordChannelId);
+        if (existingDiscordChannelLink) {
+            throw new Error('Discord channel already linked');
         }
 
-        await this.messageRepo.deleteByGuildLinkId(existingLink.id);
-        await this.channelRepo.deleteByGuildLinkId(existingLink.id);
-        await this.guildRepo.deleteById(existingLink.id);
+        const existingFluxerChannelLink =
+            await this.channelRepo.findByFluxerChannelId(fluxerChannelId);
+        if (existingFluxerChannelLink) {
+            throw new Error('Fluxer channel already linked');
+        }
     }
 
     async createChannelLink({
@@ -82,18 +116,7 @@ export class LinkService {
         fluxerWebhookId: string;
         fluxerWebhookToken: string;
     }) {
-        const existingDiscordChannelLink =
-            await this.channelRepo.findByDiscordChannelId(discordChannelId);
-        if (existingDiscordChannelLink) {
-            throw new Error('Discord channel already linked');
-        }
-
-        const existingFluxerChannelLink =
-            await this.channelRepo.findByFluxerChannelId(fluxerChannelId);
-        if (existingFluxerChannelLink) {
-            throw new Error('Fluxer channel already linked');
-        }
-
+        await this.assertChannelsAvailable(discordChannelId, fluxerChannelId);
         return this.channelRepo.create({
             guildLinkId,
             discordChannelId,
@@ -105,7 +128,11 @@ export class LinkService {
         });
     }
 
-    async removeChannelLinkForDiscord(discordGuildId: string, linkId: string) {
+    async removeChannelLinkForDiscord(
+        discordGuildId: string,
+        linkId: string,
+        expectedRowId?: string
+    ) {
         const guildLink =
             await this.guildRepo.findByDiscordGuildId(discordGuildId);
         if (!guildLink) {
@@ -117,7 +144,10 @@ export class LinkService {
             linkId
         );
 
-        if (!channelLink) {
+        if (
+            !channelLink ||
+            (expectedRowId !== undefined && channelLink.id !== expectedRowId)
+        ) {
             throw new Error('Link not found');
         }
 
@@ -126,7 +156,11 @@ export class LinkService {
         return channelLink;
     }
 
-    async removeChannelLinkForFluxer(fluxerGuildId: string, linkId: string) {
+    async removeChannelLinkForFluxer(
+        fluxerGuildId: string,
+        linkId: string,
+        expectedRowId?: string
+    ) {
         const guildLink =
             await this.guildRepo.findByFluxerGuildId(fluxerGuildId);
         if (!guildLink) {
@@ -138,7 +172,10 @@ export class LinkService {
             linkId
         );
 
-        if (!channelLink) {
+        if (
+            !channelLink ||
+            (expectedRowId !== undefined && channelLink.id !== expectedRowId)
+        ) {
             throw new Error('Link not found');
         }
 

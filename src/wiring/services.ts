@@ -1,3 +1,4 @@
+import sequelize from '../core/db/sequelize';
 import type { FidelityRef } from '../modules/relay';
 import { CachedChannelLinkRepository } from '../modules/links';
 import { CachedGuildLinkRepository } from '../modules/links';
@@ -61,7 +62,8 @@ function createLinks() {
     const linkService = new LinkService(
         cachedGuildLinkRepo,
         cachedChannelLinkRepo,
-        cachedMessageLinkRepo
+        cachedMessageLinkRepo,
+        sequelize
     );
     return { linkService, cachedChannelLinkRepo, cachedMessageLinkRepo };
 }

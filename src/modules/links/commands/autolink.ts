@@ -1,6 +1,7 @@
+import type Logger from '../../../core/logger/logger';
 import type { LinkWebhooks } from '../linkWebhooks';
 import type { LinkService } from '../LinkService';
-import { relayWebhookName } from '../../../core/platforms/relayWebhookName';
+import { linkChannel } from './linkChannel';
 import type { ChannelInfo, MatchProposal } from '../channelMatcher';
 import type { GuildLink } from '../db/entities/GuildLink';
 import type { ChannelLink } from '../db/entities/ChannelLink';
@@ -20,7 +21,7 @@ export function proposalPages(
     proposals: MatchProposal[],
     discordTextChannels: ChannelInfo[],
     fluxerTextChannels: ChannelInfo[],
-    COMMAND_PREFIX: string
+    prefix: string
 ) {
     const lines = proposals.map(
         (p) =>
@@ -35,7 +36,7 @@ export function proposalPages(
         unmatchedTotal > 0
             ? `${unmatchedTotal} channel${unmatchedTotal !== 1 ? 's' : ''} had no confident match.`
             : 'All unlinked channels were matched.',
-        `Run \`${COMMAND_PREFIX}autolink confirm\` to link all proposals.`,
+        `Run \`${prefix}autolink confirm\` to link all proposals.`,
     ];
     const chunks = chunkDescriptionLines(lines, '\n');
     return chunks.map((chunk, i) => {
@@ -47,37 +48,12 @@ export function proposalPages(
     });
 }
 
-async function linkProposal(
-    webhookService: LinkWebhooks,
-    linkService: LinkService,
-    guildLink: GuildLink,
-    proposal: MatchProposal
-) {
-    const discordWebhook = await webhookService.createDiscordWebhook(
-        proposal.discord.id,
-        relayWebhookName('discord', proposal.discord.id)
-    );
-    const fluxerWebhook = await webhookService.createFluxerWebhook(
-        proposal.fluxer.id,
-        relayWebhookName('fluxer', proposal.fluxer.id)
-    );
-    await linkService.createChannelLink({
-        guildLinkId: guildLink.id,
-        discordChannelId: proposal.discord.id,
-        fluxerChannelId: proposal.fluxer.id,
-        discordWebhookId: discordWebhook.id,
-        discordWebhookToken: discordWebhook.token,
-        fluxerWebhookId: fluxerWebhook.id,
-        fluxerWebhookToken: fluxerWebhook.token,
-    });
-}
-
 export async function executeProposals(
     webhookService: LinkWebhooks,
     linkService: LinkService,
     guildLink: GuildLink,
     proposals: MatchProposal[],
-    logger: Pick<typeof import('../../../core/logger/logger').default, 'error'>
+    logger: Pick<typeof Logger, 'error'>
 ) {
     // Execute all proposed links
     let successCount = 0;
@@ -85,11 +61,15 @@ export async function executeProposals(
 
     for (const proposal of proposals) {
         try {
-            await linkProposal(
+            await linkChannel(
                 webhookService,
                 linkService,
-                guildLink,
-                proposal
+                {
+                    guildLinkId: guildLink.id,
+                    discordChannelId: proposal.discord.id,
+                    fluxerChannelId: proposal.fluxer.id,
+                },
+                logger
             );
             successCount++;
         } catch (err: unknown) {

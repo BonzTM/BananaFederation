@@ -79,7 +79,10 @@ export default class LinkDiscordCommandHandler extends DiscordCommandHandler {
         message: DiscordCommandHandlerMessage,
         footer: Footer
     ) {
-        const pending = this.pending.takePending(message.author.id);
+        const pending = this.pending.takePending(
+            message.guildId,
+            message.author.id
+        );
         if (!pending) {
             await message.reply({
                 embeds: [
@@ -169,7 +172,17 @@ export default class LinkDiscordCommandHandler extends DiscordCommandHandler {
         )
             return;
         try {
-            await linkChannel(this.webhookService, this.linkService, pending);
+            const current = await this.linkService.getGuildLinkForDiscordGuild(
+                message.guildId!
+            );
+            if (!current || current.id !== pending.guildLinkId)
+                throw new Error('Guild not linked');
+            await linkChannel(
+                this.webhookService,
+                this.linkService,
+                pending,
+                logger
+            );
             await message.reply({
                 embeds: [
                     new EmbedBuilder()
@@ -215,7 +228,11 @@ export default class LinkDiscordCommandHandler extends DiscordCommandHandler {
             .fetchGuild(id)
             .catch(() => null);
         if (fluxerGuild) {
-            return this.promptGuild(message, footer, id, fluxerGuild);
+            const allowed = await this.linkService
+                .canPreviewGuild('Discord', message.guildId!, id)
+                .catch(() => false);
+            if (allowed)
+                return this.promptGuild(message, footer, id, fluxerGuild);
         }
         // 2. Try Fluxer channel (requires existing guild link)
         const guildLink = await this.linkService
@@ -225,7 +242,7 @@ export default class LinkDiscordCommandHandler extends DiscordCommandHandler {
             const fluxerChannel = await this.fluxerEntityResolver
                 .fetchChannel(guildLink.fluxerGuildId, id)
                 .catch(() => null);
-            if (fluxerChannel) {
+            if (!fluxerGuild && fluxerChannel) {
                 return this.promptChannel(
                     message,
                     footer,
@@ -255,7 +272,7 @@ export default class LinkDiscordCommandHandler extends DiscordCommandHandler {
         )
             return;
         const guildName = (fluxerGuild as { name?: string }).name ?? id;
-        this.pending.setPending(message.author.id, {
+        this.pending.setPending(message.guildId, message.author.id, {
             type: 'guild',
             fluxerGuildId: id,
             guildName,
@@ -292,7 +309,7 @@ export default class LinkDiscordCommandHandler extends DiscordCommandHandler {
         )
             return;
         const channelName = (fluxerChannel as { name?: string }).name ?? id;
-        this.pending.setPending(message.author.id, {
+        this.pending.setPending(message.guildId, message.author.id, {
             type: 'channel',
             fluxerChannelId: id,
             channelName,

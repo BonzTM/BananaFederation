@@ -1,3 +1,4 @@
+import type { Transaction } from 'sequelize';
 import { MessageLink } from '../entities/MessageLink';
 
 export interface MessageLinkRepository {
@@ -20,7 +21,10 @@ export interface MessageLinkRepository {
 
     deleteMessageLink(id: string): Promise<void>;
 
-    deleteByGuildLinkId(guildLinkId: string): Promise<void>;
+    deleteByGuildLinkId(
+        guildLinkId: string,
+        transaction?: Transaction
+    ): Promise<void>;
 
     deleteByChannelLinkId(channelLinkId: string): Promise<void>;
 

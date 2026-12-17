@@ -1,3 +1,4 @@
+import type { Transaction } from 'sequelize';
 import NodeCache from 'node-cache';
 import { GuildLink } from '../entities/GuildLink';
 import { GuildLinkRepository } from '../repositories/GuildLinkRepository';
@@ -24,7 +25,11 @@ export class CachedGuildLinkRepository implements GuildLinkRepository {
         return `fluxer:${fluxerGuildId}`;
     }
 
-    async findById(id: string): Promise<GuildLink | null> {
+    async findById(
+        id: string,
+        transaction?: Transaction
+    ): Promise<GuildLink | null> {
+        if (transaction) return this.repository.findById(id, transaction);
         const key = this.idKey(id);
 
         const cached = this.cache.get<GuildLink>(key);
@@ -86,15 +91,18 @@ export class CachedGuildLinkRepository implements GuildLinkRepository {
         return this.repository.findAll();
     }
 
-    async deleteById(id: string): Promise<void> {
-        const existing = await this.repository.findById(id);
-        if (!existing) return;
+    async deleteById(id: string, transaction?: Transaction): Promise<void> {
+        const existing = await this.repository.findById(id, transaction);
+        if (!existing) throw new Error('Guild not linked');
 
-        await this.repository.deleteById(id);
-
-        this.cache.del(this.idKey(existing.id));
-        this.cache.del(this.discordKey(existing.discordGuildId));
-        this.cache.del(this.fluxerKey(existing.fluxerGuildId));
+        await this.repository.deleteById(id, transaction);
+        const invalidate = () => {
+            this.cache.del(this.idKey(existing.id));
+            this.cache.del(this.discordKey(existing.discordGuildId));
+            this.cache.del(this.fluxerKey(existing.fluxerGuildId));
+        };
+        if (transaction) transaction.afterCommit(invalidate);
+        else invalidate();
     }
 
     private primeCache(entity: GuildLink) {

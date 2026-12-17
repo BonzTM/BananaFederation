@@ -1,6 +1,7 @@
+import type { Transaction } from 'sequelize';
 import { nanoid } from 'nanoid';
 import { ChannelLink } from '../entities/ChannelLink';
-import { ChannelLinkModel } from '../../../../core/db/models';
+import { ChannelLinkModel, GuildLinkModel } from '../../../../core/db/models';
 import { ChannelLinkRepository } from '../repositories/ChannelLinkRepository';
 
 export class SequelizeChannelLinkRepository implements ChannelLinkRepository {
@@ -13,17 +14,34 @@ export class SequelizeChannelLinkRepository implements ChannelLinkRepository {
         fluxerWebhookId: string;
         fluxerWebhookToken: string;
     }): Promise<ChannelLink> {
-        const model = await ChannelLinkModel.create({
-            id: crypto.randomUUID(),
-            linkId: nanoid(10),
-            ...data,
+        const db = ChannelLinkModel.sequelize;
+        if (!db) throw new Error('Database unavailable');
+        return db.transaction(async (transaction) => {
+            await this.lockGuild(data.guildLinkId, transaction);
+            const model = await ChannelLinkModel.create(
+                {
+                    id: crypto.randomUUID(),
+                    linkId: nanoid(10),
+                    ...data,
+                },
+                { transaction }
+            );
+
+            if (!model) {
+                throw new Error('Failed to create channel link');
+            }
+
+            return model.toJSON() as ChannelLink;
         });
+    }
 
-        if (!model) {
-            throw new Error('Failed to create channel link');
-        }
-
-        return model.toJSON() as ChannelLink;
+    // Serialize channel creation with the guild unlink snapshot.
+    private async lockGuild(id: string, transaction: Transaction) {
+        const guild = await GuildLinkModel.findByPk(id, {
+            transaction,
+            lock: transaction.LOCK.UPDATE,
+        });
+        if (!guild) throw new Error('Guild not linked');
     }
 
     async findByGuildAndLinkId(
@@ -39,8 +57,13 @@ export class SequelizeChannelLinkRepository implements ChannelLinkRepository {
         return model.toJSON() as ChannelLink;
     }
 
-    async findAllByGuild(guildLinkId: string): Promise<ChannelLink[]> {
+    async findAllByGuild(
+        guildLinkId: string,
+        transaction?: Transaction
+    ): Promise<ChannelLink[]> {
+        if (transaction) await this.lockGuild(guildLinkId, transaction);
         const models = await ChannelLinkModel.findAll({
+            transaction,
             where: { guildLinkId },
         });
 
@@ -82,15 +105,15 @@ export class SequelizeChannelLinkRepository implements ChannelLinkRepository {
     }
 
     async deleteById(id: string): Promise<void> {
-        await ChannelLinkModel.destroy({
-            where: { id },
-        });
+        const count = await ChannelLinkModel.destroy({ where: { id } });
+        if (count !== 1) throw new Error('Link not found');
     }
 
-    async deleteByGuildLinkId(guildLinkId: string): Promise<void> {
-        await ChannelLinkModel.destroy({
-            where: { guildLinkId },
-        });
+    async deleteByGuildLinkId(
+        guildLinkId: string,
+        transaction?: Transaction
+    ): Promise<void> {
+        await ChannelLinkModel.destroy({ transaction, where: { guildLinkId } });
     }
 
     async getChannelLinksCount(): Promise<number> {

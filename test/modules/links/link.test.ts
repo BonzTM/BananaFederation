@@ -8,6 +8,8 @@ import {
     fail,
     failureAt,
     log,
+    linkFailure,
+    rollback,
     lookup,
     permission,
     reply,
@@ -19,7 +21,12 @@ import {
 for (const p of platforms) {
     const { other, remote, there, here } = sides(p);
     const lower = other.toLowerCase();
-    const guildReads = [call('fetchGuild', [remote], { name: 'North' })];
+    const check = call('canPreviewGuild', [p, sides(p).local, remote]);
+    const guildReads = [
+        call('fetchGuild', [remote], { name: 'North' }),
+        check,
+        lookup(other, remote, null),
+    ];
     const guildPrompt = reply(
         'Found ' +
             other +
@@ -67,7 +74,7 @@ for (const p of platforms) {
             : 'Linked this channel ↔ **#news** on Discord successfully.',
         success
     );
-    const channelWrites = writes();
+    const channelWrites = [...current(p), ...writes()];
     function duplicate(guild: boolean, side: string, index: number) {
         const steps = guild ? guildWrites : channelWrites;
         const message =
@@ -104,12 +111,125 @@ for (const p of platforms) {
         channelWrites,
         channelDone,
         [
-            ...[0, 1, 3, 4, 5].map((i) => failureAt(channelWrites, i)),
+            ...[3, 4, 1, 2, 8, 6, 7].map((i) => {
+                const failure = linkFailure(i);
+                if (i > 5 && i < 8) failure.label += ' during write';
+                failure.steps.unshift(...current(p));
+                return failure;
+            }),
             duplicate(false, 'Discord', 3),
             duplicate(false, 'Fluxer', 4),
         ]
     );
 
+    it(
+        p +
+            ' link gives identical misses for foreign and unknown guilds when bridged',
+        async (t) => {
+            const run = driver(t, p, 'Link');
+            const id = '99';
+            const miss = [
+                ...current(p),
+                call('fetchChannel', [remote, id], null),
+                reply(
+                    'Could not find a ' +
+                        other +
+                        ' guild or channel with ID `99`.'
+                ),
+            ];
+            await run(id, [call('fetchGuild', [id], null), ...miss]);
+            await run(id, [
+                call('fetchGuild', [id], { name: 'Hidden' }),
+                call('canPreviewGuild', [p, sides(p).local, id]),
+                lookup(other, id, {
+                    discordGuildId: p === 'Discord' ? '98' : id,
+                    fluxerGuildId: p === 'Discord' ? id : '97',
+                }),
+                ...miss,
+            ]);
+            await run('confirm', [
+                reply('No pending link action. Run `!b link <id>` first.'),
+            ]);
+        }
+    );
+    it(
+        p + ' link hides guild names on foreign or unavailable ownership',
+        async (t) => {
+            const run = driver(t, p, 'Link');
+            for (const result of [
+                { id: 'foreign', discordGuildId: '90', fluxerGuildId: '91' },
+                new Error('offline'),
+            ]) {
+                await run(remote, [
+                    guildReads[0],
+                    check,
+                    lookup(other, remote, result),
+                    ...current(p, null),
+                    reply(
+                        'Could not find a ' +
+                            other +
+                            ' guild or channel with ID `' +
+                            remote +
+                            '`. (Link a ' +
+                            other +
+                            ' guild first with `!b link <' +
+                            lower +
+                            '-guild-id>`)'
+                    ),
+                ]);
+                await run('confirm', [
+                    reply('No pending link action. Run `!b link <id>` first.'),
+                ]);
+            }
+        }
+    );
+    it(
+        p + ' link refuses a replaced guild before webhook creation',
+        async (t) => {
+            const run = driver(t, p, 'Link');
+            await run(there, [
+                ...channelReads,
+                ...permission(),
+                channelPrompt('news'),
+            ]);
+            await run('confirm', [
+                ...permission(),
+                ...current(p, { id: 'new' }),
+                reply('Failed to link channel: Guild not linked'),
+                log('Link channel failed:', 'Guild not linked'),
+            ]);
+        }
+    );
+    it(p + ' link keeps two guild previews for one author', async (t) => {
+        const run = driver(t, p, 'Link');
+        await run(remote, [...guildReads, ...permission(true), guildPrompt]);
+        const second = { guildId: '99' };
+        await run(
+            '77',
+            [
+                call('fetchGuild', ['77'], { name: 'North' }),
+                call('canPreviewGuild', [p, '99', '77']),
+                lookup(other, '77', null),
+                ...permission(true),
+                guildPrompt,
+            ],
+            second
+        );
+        await run('confirm', [...permission(true), ...guildWrites, guildDone]);
+        const [d, f] = p === 'Discord' ? ['99', '77'] : ['77', '99'];
+        await run(
+            'confirm',
+            [
+                ...permission(true),
+                call('createGuildLink', [d, f]),
+                lookup('Discord', d, null),
+                lookup('Fluxer', f, null),
+                call('guild.create', [d, f]),
+                guildDone,
+            ],
+            second
+        );
+    });
     it(p + ' link usage before permission', async (t) => {
         await driver(
             t,
@@ -194,25 +314,38 @@ for (const p of platforms) {
             ]);
         }
     );
-    it(p + ' link uses confirming guild and original remote ID', async (t) => {
-        const run = driver(t, p, 'Link');
-        await run(remote, [...guildReads, ...permission(true), guildPrompt]);
-        const [d, f] = p === 'Discord' ? ['99', '22'] : ['11', '99'];
-        await run(
-            'confirm',
-            [
-                ...permission(true),
-                call('createGuildLink', [d, f]),
-                lookup('Discord', d, null),
-                lookup('Fluxer', f, null),
-                call('guild.create', [d, f]),
-                guildDone,
-            ],
-            { guildId: '99' }
+    for (const guild of [true, false]) {
+        it(
+            p +
+                ' link ' +
+                (guild ? 'guild' : 'channel') +
+                ' rejects confirmation elsewhere without consuming the preview',
+            async (t) => {
+                const run = driver(t, p, 'Link');
+                await run(guild ? remote : there, [
+                    ...(guild ? guildReads : channelReads),
+                    ...permission(guild),
+                    guild ? guildPrompt : channelPrompt('news'),
+                ]);
+                await run(
+                    'confirm',
+                    [
+                        reply(
+                            'No pending link action. Run `!b link <id>` first.'
+                        ),
+                    ],
+                    { guildId: '99', channelId: '98' }
+                );
+                await run('confirm', [
+                    ...permission(guild),
+                    ...(guild ? guildWrites : channelWrites),
+                    guild ? guildDone : channelDone,
+                ]);
+            }
         );
-    });
+    }
     it(
-        p + ' link uses the original pair even when confirmed in another guild',
+        p + ' link logs rollback failures and preserves the write error',
         async (t) => {
             const run = driver(t, p, 'Link');
             await run(there, [
@@ -220,11 +353,36 @@ for (const p of platforms) {
                 ...permission(),
                 channelPrompt('news'),
             ]);
-            await run(
-                'confirm',
-                [...permission(), ...channelWrites, channelDone],
-                { guildId: '99', channelId: '98' }
-            );
+            await run('confirm', [
+                ...permission(),
+                ...failureAt(channelWrites, 10).steps,
+                fail(
+                    rollback[0],
+                    'gone https://example.org/api/webhooks/D31/d31 d31'
+                ),
+                call('error', [
+                    'Failed to delete Discord webhook during link rollback:',
+                    {
+                        webhookId: 'D31',
+                        channelId: '31',
+                        error: 'gone [redacted] [redacted]',
+                    },
+                ]),
+                fail(
+                    rollback[1],
+                    'gone https://example.org/api/webhooks/F42/f42 f42'
+                ),
+                call('error', [
+                    'Failed to delete Fluxer webhook during link rollback:',
+                    {
+                        webhookId: 'F42',
+                        channelId: '42',
+                        error: 'gone [redacted] [redacted]',
+                    },
+                ]),
+                reply('Failed to link channel: offline'),
+                log('Link channel failed:'),
+            ]);
         }
     );
     it(p + ' link unnamed remote guild', async (t) => {
@@ -235,6 +393,8 @@ for (const p of platforms) {
             'Link'
         )(remote, [
             call('fetchGuild', [remote], {}),
+            check,
+            lookup(other, remote, null),
             ...permission(true),
             reply(
                 'Found ' +
@@ -261,7 +421,12 @@ for (const p of platforms) {
             ]);
             await run('confirm', [
                 ...permission(),
-                ...(p === 'Discord' ? [channelWrites[0]] : []),
+                ...current(p),
+                ...writes(
+                    p === 'Discord' ? '31' : 'bad',
+                    p === 'Discord' ? 'bad' : '42'
+                ).slice(0, 3),
+                ...(p === 'Discord' ? [channelWrites[5], rollback[0]] : []),
                 reply('Failed to link channel: Invalid webhook channel'),
                 log('Link channel failed:', 'Invalid webhook channel'),
             ]);

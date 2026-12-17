@@ -23,6 +23,7 @@ import {
     sides,
     success,
     writes,
+    linkFailure,
 } from '../../support/linkCommand';
 
 type Channel = [string, string, boolean?];
@@ -218,28 +219,25 @@ for (const p of platforms) {
             ]);
         }
     );
-    for (const index of [0, 1, 3, 4, 5]) {
-        const failure = failureAt(writes(), index);
-        it(
-            title + 'continues without cleanup when ' + failure.label,
-            async (t) => {
-                await driver(
-                    t,
-                    p,
-                    'Autolink'
-                )('confirm', [
-                    ...mixed,
-                    ...failure.steps,
-                    log('Autolink failed for #Book-Club ↔ #book_club:'),
-                    ...writes('71', '82'),
-                    ...writes('51', '62'),
-                    reply(
-                        'Successfully linked **2** of **3** proposed channel pairs.\n\nFailures:\n> `#Book-Club` ↔ `#book_club`: offline',
-                        warning
-                    ),
-                ]);
-            }
-        );
+    for (const index of [3, 4, 1, 2, 8]) {
+        const failure = linkFailure(index);
+        it(title + 'continues safely when ' + failure.label, async (t) => {
+            await driver(
+                t,
+                p,
+                'Autolink'
+            )('confirm', [
+                ...mixed,
+                ...failure.steps,
+                log('Autolink failed for #Book-Club ↔ #book_club:'),
+                ...writes('71', '82'),
+                ...writes('51', '62'),
+                reply(
+                    'Successfully linked **2** of **3** proposed channel pairs.\n\nFailures:\n> `#Book-Club` ↔ `#book_club`: offline',
+                    warning
+                ),
+            ]);
+        });
     }
     it(
         title + 'reports both duplicate checks around a successful pair',
@@ -251,15 +249,15 @@ for (const p of platforms) {
                 'Autolink'
             )('confirm', [
                 ...mixed,
-                ...writes().slice(0, 3),
-                { ...writes()[3], result: pair() },
+                ...writes().slice(0, 1),
+                { ...writes()[1], result: pair() },
                 log(
                     'Autolink failed for #Book-Club ↔ #book_club:',
                     'Discord channel already linked'
                 ),
                 ...writes('71', '82'),
-                ...last.slice(0, 4),
-                { ...last[4], result: pair('51', '62') },
+                ...last.slice(0, 2),
+                { ...last[2], result: pair('51', '62') },
                 log(
                     'Autolink failed for #cats ↔ #catz:',
                     'Fluxer channel already linked'
@@ -329,7 +327,7 @@ for (const p of platforms) {
             (name) => '> `#' + name + '` ↔ `#' + name + '`: offline'
         );
         const failures = names.flatMap((name, i) => [
-            fail(writes(String(100 + i), String(200 + i))[0]),
+            ...failureAt(writes(String(100 + i), String(200 + i)), 3).steps,
             log('Autolink failed for #' + name + ' ↔ #' + name + ':'),
         ]);
         await driver(

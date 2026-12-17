@@ -1,3 +1,4 @@
+import type { Transaction } from 'sequelize';
 import NodeCache from 'node-cache';
 import { ChannelLink } from '../entities/ChannelLink';
 import { ChannelLinkRepository } from '../repositories/ChannelLinkRepository';
@@ -77,7 +78,12 @@ export class CachedChannelLinkRepository implements ChannelLinkRepository {
         return result;
     }
 
-    async findAllByGuild(guildLinkId: string): Promise<ChannelLink[]> {
+    async findAllByGuild(
+        guildLinkId: string,
+        transaction?: Transaction
+    ): Promise<ChannelLink[]> {
+        if (transaction)
+            return this.repository.findAllByGuild(guildLinkId, transaction);
         const key = this.guildAllKey(guildLinkId);
 
         const cached = this.cache.get<ChannelLink[]>(key);
@@ -139,10 +145,11 @@ export class CachedChannelLinkRepository implements ChannelLinkRepository {
 
     async deleteById(id: string): Promise<void> {
         const existing = await this.repository.findById(id);
-        if (!existing) return;
+        if (!existing) throw new Error('Link not found');
 
         await this.repository.deleteById(id);
 
+        this.cache.del(id);
         this.cache.del(this.guildKey(existing.guildLinkId, existing.linkId));
         this.cache.del(this.discordKey(existing.discordChannelId));
         this.cache.del(this.fluxerKey(existing.fluxerChannelId));
@@ -150,18 +157,28 @@ export class CachedChannelLinkRepository implements ChannelLinkRepository {
         this.cache.del(this.countKey());
     }
 
-    async deleteByGuildLinkId(guildLinkId: string): Promise<void> {
-        const existingLinks = await this.repository.findAllByGuild(guildLinkId);
+    async deleteByGuildLinkId(
+        guildLinkId: string,
+        transaction?: Transaction
+    ): Promise<void> {
+        const existingLinks = await this.repository.findAllByGuild(
+            guildLinkId,
+            transaction
+        );
 
-        await this.repository.deleteByGuildLinkId(guildLinkId);
-
-        existingLinks.forEach((link) => {
-            this.cache.del(this.guildKey(link.guildLinkId, link.linkId));
-            this.cache.del(this.discordKey(link.discordChannelId));
-            this.cache.del(this.fluxerKey(link.fluxerChannelId));
-        });
-        this.cache.del(this.guildAllKey(guildLinkId));
-        this.cache.del(this.countKey());
+        await this.repository.deleteByGuildLinkId(guildLinkId, transaction);
+        const invalidate = () => {
+            existingLinks.forEach((link) => {
+                this.cache.del(link.id);
+                this.cache.del(this.guildKey(link.guildLinkId, link.linkId));
+                this.cache.del(this.discordKey(link.discordChannelId));
+                this.cache.del(this.fluxerKey(link.fluxerChannelId));
+            });
+            this.cache.del(this.guildAllKey(guildLinkId));
+            this.cache.del(this.countKey());
+        };
+        if (transaction) transaction.afterCommit(invalidate);
+        else invalidate();
     }
 
     async getChannelLinksCount(): Promise<number> {

@@ -17,17 +17,8 @@ import { deleteGuildWebhooks, deleteChannelWebhooks } from '../unlinkWebhooks';
 type Footer = ReturnType<UnlinkFluxerCommandHandler['footer']>;
 
 type PendingUnlink =
-    | { type: 'guild'; discordGuildId: string }
-    | {
-          type: 'channel';
-          linkId: string;
-          discordChannelId: string;
-          fluxerChannelId: string;
-          discordWebhookId: string;
-          discordWebhookToken: string;
-          fluxerWebhookId: string;
-          fluxerWebhookToken: string;
-      };
+    | { type: 'guild'; guildLinkId: string }
+    | { type: 'channel'; linkId: string; rowId: string };
 
 export default class UnlinkFluxerCommandHandler extends FluxerCommandHandler {
     private pending = new PendingActions<PendingUnlink>();
@@ -78,7 +69,10 @@ export default class UnlinkFluxerCommandHandler extends FluxerCommandHandler {
     }
 
     private async confirm(message: Message, footer: Footer) {
-        const pending = this.pending.takePending(message.author.id);
+        const pending = this.pending.takePending(
+            message.guildId,
+            message.author.id
+        );
         if (!pending) {
             await message.reply({
                 embeds: [
@@ -95,12 +89,16 @@ export default class UnlinkFluxerCommandHandler extends FluxerCommandHandler {
         }
 
         if (pending.type === 'guild') {
-            return this.confirmGuild(message, footer);
+            return this.confirmGuild(message, footer, pending.guildLinkId);
         }
         return this.confirmChannel(message, footer, pending);
     }
 
-    private async confirmGuild(message: Message, footer: Footer) {
+    private async confirmGuild(
+        message: Message,
+        footer: Footer,
+        guildLinkId: string
+    ) {
         if (
             !(await this.requirePermission(
                 message,
@@ -110,16 +108,16 @@ export default class UnlinkFluxerCommandHandler extends FluxerCommandHandler {
         )
             return;
         try {
-            // Clean up webhooks for all channel links before removing the guild link
-            const channelLinks = await this.linkService
-                .getChannelLinksForFluxerGuild(message.guildId!)
-                .catch(() => []);
+            const channelLinks =
+                await this.linkService.removeGuildLinkFromFluxer(
+                    message.guildId!,
+                    guildLinkId
+                );
             await deleteGuildWebhooks(
                 this.webhookService,
                 channelLinks,
                 logger
             );
-            await this.linkService.removeGuildLinkFromFluxer(message.guildId!);
             await message.reply({
                 embeds: [
                     new EmbedBuilder()
@@ -169,11 +167,12 @@ export default class UnlinkFluxerCommandHandler extends FluxerCommandHandler {
         )
             return;
         try {
-            await deleteChannelWebhooks(this.webhookService, pending, logger);
-            await this.linkService.removeChannelLinkForFluxer(
+            const removed = await this.linkService.removeChannelLinkForFluxer(
                 message.guildId!,
-                pending.linkId
+                pending.linkId,
+                pending.rowId
             );
+            await deleteChannelWebhooks(this.webhookService, removed, logger);
             await message.reply({
                 embeds: [
                     new EmbedBuilder()
@@ -208,19 +207,25 @@ export default class UnlinkFluxerCommandHandler extends FluxerCommandHandler {
     }
 
     private async detect(message: Message, footer: Footer, id: string) {
-        // 1. Check if ID matches a guild link by Discord guild ID
-        const guildLink = await this.linkService
-            .getGuildLinkForDiscordGuild(id)
-            .catch(() => null);
-        if (guildLink) {
-            return this.promptGuild(message, footer, id);
+        const guildLink = message.guildId
+            ? await this.linkService
+                  .getGuildLinkForFluxerGuild(message.guildId)
+                  .catch(() => null)
+            : null;
+        if (guildLink?.discordGuildId === id) {
+            return this.promptGuild(message, footer, id, guildLink.id);
         }
-        // 2. Check if ID matches a channel link by Discord channel ID
-        const channelLink = await this.linkService
-            .getChannelLinkByDiscordChannelId(id)
-            .catch(() => null);
-        if (channelLink) {
-            return this.promptChannel(message, footer, id, channelLink);
+        if (guildLink) {
+            const links = await this.linkService
+                .getChannelLinksForFluxerGuild(message.guildId!)
+                .catch(() => null);
+            const channelLink = links?.find(
+                (link) =>
+                    link.guildLinkId === guildLink.id &&
+                    link.discordChannelId === id
+            );
+            if (channelLink)
+                return this.promptChannel(message, footer, id, channelLink);
         }
         await message.reply({
             embeds: [
@@ -236,7 +241,12 @@ export default class UnlinkFluxerCommandHandler extends FluxerCommandHandler {
         });
     }
 
-    private async promptGuild(message: Message, footer: Footer, id: string) {
+    private async promptGuild(
+        message: Message,
+        footer: Footer,
+        id: string,
+        guildLinkId: string
+    ) {
         if (
             !(await this.requirePermission(
                 message,
@@ -245,9 +255,9 @@ export default class UnlinkFluxerCommandHandler extends FluxerCommandHandler {
             ))
         )
             return;
-        this.pending.setPending(message.author.id, {
+        this.pending.setPending(message.guildId, message.author.id, {
             type: 'guild',
-            discordGuildId: id,
+            guildLinkId,
         });
         await message.reply({
             embeds: [
@@ -278,15 +288,10 @@ export default class UnlinkFluxerCommandHandler extends FluxerCommandHandler {
             ))
         )
             return;
-        this.pending.setPending(message.author.id, {
+        this.pending.setPending(message.guildId, message.author.id, {
             type: 'channel',
             linkId: channelLink.linkId,
-            discordChannelId: id,
-            fluxerChannelId: channelLink.fluxerChannelId,
-            discordWebhookId: channelLink.discordWebhookId,
-            discordWebhookToken: channelLink.discordWebhookToken,
-            fluxerWebhookId: channelLink.fluxerWebhookId,
-            fluxerWebhookToken: channelLink.fluxerWebhookToken,
+            rowId: channelLink.id,
         });
         await message.reply({
             embeds: [

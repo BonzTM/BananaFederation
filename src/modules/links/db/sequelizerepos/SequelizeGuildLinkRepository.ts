@@ -1,10 +1,12 @@
+import type { Transaction } from 'sequelize';
 import { GuildLink } from '../entities/GuildLink';
 import { GuildLinkModel } from '../../../../core/db/models';
 import { GuildLinkRepository } from '../repositories/GuildLinkRepository';
 
 export class SequelizeGuildLinkRepository implements GuildLinkRepository {
-    async findById(id: string) {
+    async findById(id: string, transaction?: Transaction) {
         const model = await GuildLinkModel.findOne({
+            transaction,
             where: { id },
         });
 
@@ -48,9 +50,11 @@ export class SequelizeGuildLinkRepository implements GuildLinkRepository {
         return models.map((m) => m.toJSON() as GuildLink);
     }
 
-    async deleteById(id: string) {
-        await GuildLinkModel.destroy({
+    async deleteById(id: string, transaction?: Transaction) {
+        const count = await GuildLinkModel.destroy({
+            transaction,
             where: { id },
         });
+        if (count !== 1) throw new Error('Guild not linked');
     }
 }
