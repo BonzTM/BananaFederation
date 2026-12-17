@@ -6,7 +6,6 @@ import { TABLES as T } from './schema';
 const summary = `SELECT
     (SELECT count(*) FROM ${T.historyMessages} WHERE "fluxerMessageId" IS NULL) AS history,
     (SELECT count(*) FROM ${T.historyJobs} WHERE status='failed') AS failed,
-    (SELECT count(*) FROM ${T.threadDeliveries}) AS threads,
     (SELECT count(*) FROM ${T.archiveChannels} WHERE status IN ('failed','forbidden')) AS blocked,
     (SELECT count(*) FROM ${T.archiveFiles} WHERE status IN ('failed','gone')) AS files`;
 
@@ -32,7 +31,6 @@ export async function recoveryCounts(db: Sequelize) {
         return {
             historyHolds: count(row.history),
             historyFailed: count(row.failed),
-            threadHolds: count(row.threads),
             archiveBlocked: count(row.blocked),
             archiveFileProblems: count(row.files),
         };

@@ -1,6 +1,9 @@
 import type { SnapshotSide } from '../addons/db/schema';
 import { withTimeout } from '../addons/host';
-import type { ThreadRecovery } from './threadRecovery';
+import {
+    FreshThreadReservationError,
+    type ThreadRecovery,
+} from './threadRecovery';
 import { validMessageId } from '../services/relayAttempt';
 import { UnrecordedWriteError, type AddonLogger } from '../addons/isolation';
 import type { CatchUpConfig } from '../relay-extras/catchUp/config';
@@ -99,6 +102,7 @@ export interface ThreadCatchUpSummary {
 
 function recoveryFailure(error: unknown): string {
     if (error instanceof UnrecordedWriteError) throw error;
+    if (error instanceof FreshThreadReservationError) return error.message;
     if (error instanceof Error && error.message === 'Missing Access')
         return 'Missing Access';
     return 'Recovery operation failed';

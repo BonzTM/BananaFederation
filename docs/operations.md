@@ -49,7 +49,7 @@ The [inspection CLI](../src/relay-extras/queueReviewCli.ts) opens only the Banan
 | `receipt` | Verify the destination ID and mapping. The worker can retry linking until the attempt cap. Preserve a conflict for repair. |
 | `terminal` | Review expiry, rejection or failed edits. Verify the source and destination before planning a repair. |
 
-For PostgreSQL after add-on migration 00018, run `node dist/relay-extras/queueReviewCli.js --threads`. Continue with `--threads --after UUID`. Inspect both thread IDs, side, source ID and any destination receipt. An `unknown` row can indicate preparation failed, the provider rejected the request or a response was lost. Treat all three as unresolved. A `receipt` row can finish linking when the relay next sees the same reply under the same mapping. These holds survive a reset and block migration rollback. Inspect them even when the channel queue gauge is zero.
+For PostgreSQL after add-on migration 00018, run `node dist/relay-extras/queueReviewCli.js --threads`. Continue with `--threads --after UUID`. Inspect both thread IDs, side, source ID and any destination receipt. An `unknown` row has no recorded receipt. A send may still be active. The next attempt can immediately reclaim a reservation from the previous writer. A reservation left by failed cleanup in the current process must be older than five minutes. A `receipt` row can finish linking under the same mapping without sending again. Any remaining row blocks migration rollback.
 
 The CLI cannot authorize or apply repairs. See [channel delivery](design/relay-catch-up.md#channel-delivery) for scope and retention.
 
@@ -71,7 +71,7 @@ node dist/relay-extras/copyReview/cli.js thread 201 401
 node dist/relay-extras/copyReview/cli.js history 200 410
 ~~~
 
-The [inventory](../src/relay-extras/copyReview/store.ts) joins channel and thread mappings with Discord-origin holds and available archived messages. History checks cover only recorded imports for that target. No archive row means the source is absent from the snapshot. The tool does not query Discord. A missing archive row cannot establish deletion. A thread requires the archived Discord parent and its channel link to verify a webhook. A replaced webhook or mapping needs independent provenance checks.
+The [inventory](../src/relay-extras/copyReview/store.ts) joins channel and thread mappings with Discord-origin delivery records and available archived messages. History checks cover only recorded imports for that target. No archive row means the source is absent from the snapshot. The tool does not query Discord. A missing archive row cannot establish deletion. A thread requires the archived Discord parent and its channel link to verify a webhook. A replaced webhook or mapping needs independent provenance checks.
 
 | Report evidence | Interpretation |
 | --- | --- |
@@ -201,7 +201,7 @@ See [relay recovery](design/relay-catch-up.md), [metrics](../src/services/Metric
 
 Check `bananafederation_addons_enabled` before interpreting `bananafederation_addons_database_ready` (startup migrations). `bananafederation_addons_degraded` can be 1 while the base is ready. Check for failed migrations, missing or failed modules, isolation failures, a live pause or unavailable samples. Inspect retained failures before resuming work.
 
-[Recovery counts](../src/addons/db/health.ts) cover local tables with a three-second PostgreSQL statement timeout. `bananafederation_history_failed`, `bananafederation_archive_blocked` (failed or forbidden channels) and `bananafederation_archive_file_problems` (failed or gone files) contribute to degradation. `bananafederation_history_unfinished` and `bananafederation_thread_unfinished` can include sends still in progress. All five counts read -1 when disabled, unavailable or stale. `bananafederation_addons_sample_timestamp_seconds` retains the last successful sample time. Success timestamps start at zero.
+[Recovery counts](../src/addons/db/health.ts) cover local tables with a three-second PostgreSQL statement timeout. `bananafederation_history_failed`, `bananafederation_archive_blocked` (failed or forbidden channels) and `bananafederation_archive_file_problems` (failed or gone files) contribute to degradation. `bananafederation_history_unfinished` can include sends still in progress. All four counts read -1 when disabled, unavailable or stale. `bananafederation_addons_sample_timestamp_seconds` retains the last successful sample time. Success timestamps start at zero.
 
 Check `bananafederation_queue_enabled` and `bananafederation_channel_recovery_enabled` first. Compare `bananafederation_queue_sample_timestamp_seconds` with the drain cadence. `bananafederation_channel_recovery_sample_timestamp_seconds` records a scan result. Only a complete scan advances the corresponding success timestamp.
 

@@ -13,7 +13,6 @@ const database = async () => true;
 const counts = {
     historyHolds: 1,
     historyFailed: 2,
-    threadHolds: 3,
     archiveBlocked: 4,
     archiveFileProblems: 5,
 };

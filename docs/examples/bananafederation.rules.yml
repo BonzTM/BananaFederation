@@ -17,7 +17,7 @@ groups:
           runbook: "docs/operations.md#diagnostics"
           summary: "Inspect migration and isolation failures, archive errors and failed imports before enabling writes."
       - alert: BananaFederationDeliveryReview
-        expr: (bananafederation_queue_review{job="bananafederation"} > 0) or (bananafederation_history_unfinished{job="bananafederation"} > 0) or (bananafederation_thread_unfinished{job="bananafederation"} > 0)
+        expr: (bananafederation_queue_review{job="bananafederation"} > 0) or (bananafederation_history_unfinished{job="bananafederation"} > 0)
         for: 5m
         labels: {owner: bridge-operator, severity: warning}
         annotations:

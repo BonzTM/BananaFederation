@@ -311,7 +311,6 @@ describe('Recovery of failed history settlements', { skip: !url }, () => {
         assert.deepEqual(result, {
             historyHolds: 1,
             historyFailed: 1,
-            threadHolds: 0,
             archiveBlocked: 0,
             archiveFileProblems: 0,
         });

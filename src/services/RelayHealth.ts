@@ -3,7 +3,6 @@ import { QueryTypes, type Sequelize } from 'sequelize';
 export interface RecoveryCounts {
     historyHolds: number;
     historyFailed: number;
-    threadHolds: number;
     archiveBlocked: number;
     archiveFileProblems: number;
 }

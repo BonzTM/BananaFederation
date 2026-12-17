@@ -43,10 +43,6 @@ export default class MetricsService {
         'bananafederation_history_failed',
         'Failed history jobs, -1 unknown'
     );
-    private readonly threads = this.gauge(
-        'bananafederation_thread_unfinished',
-        'Unresolved thread reservations including in-flight sends, -1 unknown'
-    );
     private readonly archive = this.gauge(
         'bananafederation_archive_blocked',
         'Failed or forbidden archive channels, -1 unknown'
@@ -158,7 +154,6 @@ export default class MetricsService {
         this.countsAt.set(state.addonAt / 1000);
         this.history.set(state.counts?.historyHolds ?? -1);
         this.failed.set(state.counts?.historyFailed ?? -1);
-        this.threads.set(state.counts?.threadHolds ?? -1);
         this.archive.set(state.counts?.archiveBlocked ?? -1);
         this.files.set(state.counts?.archiveFileProblems ?? -1);
     }

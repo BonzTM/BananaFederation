@@ -8,7 +8,10 @@ import {
     type ParkedMessageStore,
 } from './parkedMessages';
 import type { ThreadRelayStore } from './store';
-import type { ThreadRecovery } from './threadRecovery';
+import {
+    FreshThreadReservationError,
+    type ThreadRecovery,
+} from './threadRecovery';
 import type { ThreadMirror } from './threadMirror';
 
 export { MAX_PARKED_MESSAGES } from './parkedMessages';
@@ -18,11 +21,10 @@ export { MAX_PARKED_MESSAGES } from './parkedMessages';
  * relay handles only messages posted directly in a bridged text channel,
  * so this covers the rest: create, edit and delete, in both directions.
  *
- * A reply whose thread does not exist on the other side yet, or whose
- * thread history is still being copied, is parked (parkedMessages.ts) and
- * sent later. Order is kept per thread: while a thread has parked replies,
- * a new reply parks behind them, and a thread's parked replies are sent
- * oldest first, stopping at the first one that must still wait. Parked
+ * Park live replies when a send fails, the thread is missing or its
+ * history is still being copied. New replies wait behind parked replies
+ * in the same thread. Send the oldest first and stop at the first reply
+ * that must still wait. Parked
  * threads are retried every {@link PARKED_POLL_MS} and after each sync
  * cycle. Work for one thread runs one task at a time.
  *
@@ -215,7 +217,13 @@ export class ThreadRelay {
             await work();
         } catch (error) {
             if (error instanceof UnrecordedWriteError) throw error;
-            this.deps.logger.warn(`[guild-sync] Thread relay ${what} failed`);
+            const detail =
+                error instanceof FreshThreadReservationError
+                    ? `: ${error.message}`
+                    : '';
+            this.deps.logger.warn(
+                `[guild-sync] Thread relay ${what} failed${detail}`
+            );
         }
     }
 
@@ -377,7 +385,8 @@ export class ThreadRelay {
             const result = await this.route(
                 from,
                 change?.event ?? event,
-                change?.raw ?? raw
+                change?.raw ?? raw,
+                'catch-up'
             );
             if (result === 'unmapped') throw new Error('Thread reply pending');
         });
@@ -391,7 +400,7 @@ export class ThreadRelay {
         if (!this.deps.active()) return;
         await this.queued(threadKey(from, event.channelId), () =>
             this.guarded('send', async () => {
-                await this.route(from, event, raw);
+                await this.route(from, event, raw, 'live');
             })
         );
     }
@@ -399,7 +408,8 @@ export class ThreadRelay {
     private async route(
         from: SnapshotSide,
         event: ThreadMessageEvent,
-        raw: unknown
+        raw: unknown,
+        source: 'live' | 'catch-up'
     ): Promise<Outcome> {
         const link = await this.relayable(from, event);
         if (!link) return 'ignored';
@@ -408,7 +418,14 @@ export class ThreadRelay {
             await this.drain(from, event.channelId);
             return (await this.copied(from, event.id)) ? 'relayed' : 'unmapped';
         }
-        const result = await this.relay(from, link, event, raw);
+        let result: Outcome;
+        try {
+            result = await this.relay(from, link, event, raw);
+        } catch (error) {
+            if (source === 'live' && !(error instanceof UnrecordedWriteError))
+                await this.park(from, event);
+            throw error;
+        }
         if (result === 'unmapped') await this.park(from, event);
         return result;
     }
@@ -452,6 +469,12 @@ export class ThreadRelay {
             return await this.resend(parked);
         } catch (error) {
             if (error instanceof UnrecordedWriteError) throw error;
+            if (error instanceof FreshThreadReservationError) {
+                this.deps.logger.warn(
+                    `[guild-sync] ${parked.messageId}: ${error.message}`
+                );
+                return false;
+            }
             const failures = await this.parked.failed(
                 parked.from,
                 parked.messageId

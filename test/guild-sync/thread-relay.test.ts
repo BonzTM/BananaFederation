@@ -1,3 +1,4 @@
+import { UnrecordedWriteError } from '../../src/addons/isolation';
 import { deliveryFixture } from './thread-delivery-fixture';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -477,20 +478,36 @@ describe('ThreadRelay', () => {
     });
 
     it('reports send failures to recovery so a failed page stays open', async () => {
-        const { relay, state } = await setup();
+        const parked = new MemoryParkedMessages();
+        const { relay, state } = await setup(parked);
         state.failSend = true;
         await assert.rejects(
             relay.caughtUp('discord', inPost('m1'), 'hello'),
             /503/
         );
+        assert.equal(parked.size, 0);
         await assert.rejects(
             relay.caughtUp('discord', inNew('m2'), 'pending'),
             /pending/
         );
     });
 
-    it('logs a failed send and does not throw', async () => {
-        const { relay, state, logger, store } = await setup();
+    it('propagates an unrecorded structure write without parking the reply', async () => {
+        const parked = new MemoryParkedMessages();
+        const { relay, store } = await setup(parked);
+        store.findThreadPair = async () => {
+            throw new UnrecordedWriteError('mapping failed');
+        };
+        await assert.rejects(
+            relay.created('discord', inPost('m1'), 'hello'),
+            UnrecordedWriteError
+        );
+        assert.equal(parked.size, 0);
+    });
+
+    it('logs a failed live send and retries it once on the next flush', async () => {
+        const parked = new MemoryParkedMessages();
+        const { relay, state, logger, store, calls } = await setup(parked);
         state.failSend = true;
         await relay.created('discord', inPost('m1'), 'hello');
         assert.match(
@@ -498,6 +515,13 @@ describe('ThreadRelay', () => {
             /Thread relay send failed/
         );
         assert.deepEqual(store.messages, []);
+        assert.equal(parked.size, 1);
+        state.failSend = false;
+        await relay.flush();
+        await relay.flush();
+        assert.deepEqual(calls, ['send fluxer f-post hello']);
+        assert.equal(parked.size, 0);
+        assert.equal(store.messages.length, 1);
     });
 
     it('never sends a held reply twice when its copy cannot be recorded', async () => {

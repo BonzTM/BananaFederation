@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { QueryTypes, type Sequelize } from 'sequelize';
+import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
 import { TABLES, type SnapshotSide } from '../addons/db/schema';
 import { validMessageId } from '../services/relayAttempt';
 import type { ThreadPair } from './threadMirror';
+import { UnrecordedWriteError } from '../addons/isolation';
 
 export interface ThreadScan extends ThreadPair {
     mapId: string;
@@ -28,6 +29,23 @@ const checkpoints = TABLES.threadCheckpoints;
 const attempts = TABLES.threadDeliveries;
 const maps = TABLES.objectMap;
 const pairs = TABLES.threadMessages;
+const CLEANUP_RETRY_MS = 5 * 60_000;
+// Protect active sends within this process even after the cleanup cutoff.
+const inFlight = new Set<string>();
+
+export class FreshThreadReservationError extends Error {
+    constructor() {
+        super('Unreceipted thread reservation is still fresh');
+    }
+}
+
+function cleanupFailure(send: unknown, cleanup: unknown) {
+    const message = 'Thread send and reservation cleanup failed';
+    const cause = { send, cleanup };
+    if (send instanceof UnrecordedWriteError)
+        return new UnrecordedWriteError(message, { cause });
+    return Object.defineProperty(new Error(message), 'cause', { value: cause });
+}
 
 function boundPair(pair: ThreadPair) {
     if (
@@ -42,7 +60,10 @@ function boundPair(pair: ThreadPair) {
 // PostgreSQL owns both the reservation and the final mapping. No transaction
 // or connection is held while the webhook is in flight.
 export class PostgresThreadRecovery implements ThreadRecovery {
-    constructor(private readonly db: Sequelize) {}
+    constructor(
+        private readonly db: Sequelize,
+        private readonly startedAt = Math.floor(performance.timeOrigin)
+    ) {}
 
     async cursor(side: SnapshotSide, threadId: string) {
         const field = side === 'discord' ? 'discordId' : 'fluxerId';
@@ -88,36 +109,69 @@ export class PostgresThreadRecovery implements ThreadRecovery {
     async deliver(reply: ThreadReply) {
         if (!validMessageId(reply.sourceId))
             throw new Error('Invalid source ID');
-        const reservation = await this.reserve(reply);
-        if (reservation) {
+        const key = `${reply.from}:${reply.sourceId}`;
+        if (inFlight.has(key)) throw new Error('Thread delivery in progress');
+        inFlight.add(key);
+        try {
+            const reservation = await this.reserve(reply);
+            if (reservation) {
+                const receipt = await this.send(reply, reservation);
+                await this.record(reservation, receipt);
+            }
+            // A saved receipt can finish the mapping without another POST.
+            await this.finish(reply);
+        } finally {
+            inFlight.delete(key);
+        }
+    }
+
+    private async send(reply: ThreadReply, reservation: string) {
+        try {
             const id = await reply.send();
             if (!validMessageId(id))
                 throw new Error('Missing thread delivery receipt');
-            await this.record(reservation, id);
+            return id;
+        } catch (error) {
+            try {
+                await this.db.query(
+                    `DELETE FROM ${attempts} WHERE id=$1 AND "receiptId" IS NULL`,
+                    { bind: [reservation], type: QueryTypes.DELETE }
+                );
+            } catch (cleanup) {
+                throw cleanupFailure(error, cleanup);
+            }
+            throw error;
         }
-        // An earlier process may have received the POST response but failed
-        // before recording the mapping. Only a matching receipt permits repair.
-        await this.finish(reply);
     }
 
     private async reserve({ from, pair, sourceId, now }: ThreadReply) {
         const id = randomUUID();
+        // The previous writer is fenced before startup.
+        const cutoff = new Date(
+            Math.max(this.startedAt, now.getTime() - CLEANUP_RETRY_MS)
+        );
         const field =
             from === 'discord' ? 'discordMessageId' : 'fluxerMessageId';
         return this.db.transaction(async (transaction) => {
             const rows = await this.db.query(
-                `INSERT INTO ${attempts} (id,"mapId","guildLinkId","discordId","fluxerId",side,"messageId","createdAt")
+                `INSERT INTO ${attempts} AS a (id,"mapId","guildLinkId","discordId","fluxerId",side,"messageId","createdAt")
              SELECT $4,id,"guildLinkId","discordId","fluxerId",$5,$6,$7 FROM ${maps}
              WHERE "guildLinkId"=$1 AND "discordId"=$2 AND "fluxerId"=$3 AND kind='thread' AND state='active'
              AND NOT EXISTS (SELECT 1 FROM ${pairs} WHERE "${field}"=$6)
-             ON CONFLICT (side,"messageId") DO NOTHING RETURNING id`,
+             ON CONFLICT (side,"messageId") DO UPDATE SET
+               id=EXCLUDED.id,"mapId"=EXCLUDED."mapId","guildLinkId"=EXCLUDED."guildLinkId",
+               "discordId"=EXCLUDED."discordId","fluxerId"=EXCLUDED."fluxerId","createdAt"=EXCLUDED."createdAt"
+             WHERE a."receiptId" IS NULL AND a."createdAt"<$8 RETURNING id`,
                 {
-                    bind: [...boundPair(pair), id, from, sourceId, now],
+                    bind: [...boundPair(pair), id, from, sourceId, now, cutoff],
                     type: QueryTypes.SELECT,
                     transaction,
                 }
             );
-            if (rows.length !== 1) return null;
+            if (!rows.length) {
+                await this.checkFresh(from, sourceId, cutoff, transaction);
+                return null;
+            }
             // A concurrent mapper might remove its reservation after our INSERT
             // took its snapshot. Recheck under the newly acquired unique key.
             const existing = await this.db.query(
@@ -128,6 +182,24 @@ export class PostgresThreadRecovery implements ThreadRecovery {
                 throw new Error('Thread message already mapped');
             return id;
         });
+    }
+
+    private async checkFresh(
+        from: SnapshotSide,
+        sourceId: string,
+        cutoff: Date,
+        transaction: Transaction
+    ) {
+        const fresh = await this.db.query(
+            `SELECT 1 FROM ${attempts} WHERE side=$1 AND "messageId"=$2
+                     AND "receiptId" IS NULL AND "createdAt">=$3`,
+            {
+                bind: [from, sourceId, cutoff],
+                type: QueryTypes.SELECT,
+                transaction,
+            }
+        );
+        if (fresh.length) throw new FreshThreadReservationError();
     }
 
     private async record(id: string, receipt: string) {
@@ -158,6 +230,6 @@ export class PostgresThreadRecovery implements ThreadRecovery {
                 type: QueryTypes.SELECT,
             }
         );
-        if (rows.length !== 1) throw new Error('Thread delivery needs review');
+        if (rows.length !== 1) throw new Error('Thread delivery incomplete');
     }
 }

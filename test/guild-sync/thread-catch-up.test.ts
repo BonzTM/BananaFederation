@@ -306,7 +306,7 @@ describe('thread recovery checkpoints', () => {
         assert.equal(t.discord.asked.length, 1);
     });
 
-    it('keeps the previous cursor after a failure even if a later reply succeeded', async () => {
+    it('advances the cursor on retry without repeating a later successful reply', async () => {
         const t = setup();
         t.discord.threads = [thread()];
         t.discord.pages.set(T1, [found(M1), found(M2)]);
@@ -324,6 +324,16 @@ describe('thread recovery checkpoints', () => {
             JSON.stringify(t.logger.entries),
             /private response/
         );
+        t.messages.push({
+            guildLinkId: 'g',
+            discordThreadId: T1,
+            fluxerThreadId: '22',
+            discordMessageId: M2,
+            fluxerMessageId: '33',
+        });
+        await new ThreadCatchUp(t.deps).run();
+        assert.deepEqual(t.relayed, [`discord ${M2}`, `discord ${M1}`]);
+        assert.equal(t.cursors.get('discord:' + T1), M2);
     });
 
     it('rejects duplicate or misrouted events before dispatching any work', async () => {
