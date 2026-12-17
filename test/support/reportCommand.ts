@@ -80,14 +80,17 @@ type Handler = new (...services: unknown[]) => {
     ): Promise<void>;
 };
 
-function loadHandler(
+export function loadHandler(
     t: TestContext,
     platform: Platform,
-    command: 'List' | 'Stats',
-    options: Invocation
+    command: 'List' | 'Stats' | 'Link' | 'Unlink' | 'Autolink',
+    options: Invocation,
+    logger?: object
 ) {
     const { load, replace } = modules(t);
+    if (logger) replace('../../src/core/logger/logger', logger);
     replace('../../src/core/config/env', {
+        COMMAND_PREFIX: '!b ',
         DELETE_INVOCATION: options.footer ?? false,
         DISCORD_OWNER_ID: '1',
         FLUXER_OWNER_ID: '1',
