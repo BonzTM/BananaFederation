@@ -1,23 +1,23 @@
 import { StorageError } from './core/util/storage';
 import { checkArchiveStorage } from './archive/paths';
-import { CachedChannelLinkRepository } from './db/cachedrepos/CachedChannelLinkRepository';
-import { CachedGuildLinkRepository } from './db/cachedrepos/CachedGuildLinkRepository';
-import { CachedMessageLinkRepository } from './db/cachedrepos/CachedMessageLinkRepository';
+import { CachedChannelLinkRepository } from './modules/links';
+import { CachedGuildLinkRepository } from './modules/links';
+import { CachedMessageLinkRepository } from './modules/links';
 import { initDatabase } from './core/db/migrator';
-import { SequelizeChannelLinkRepository } from './db/sequelizerepos/SequelizeChannelLinkRepository';
-import { SequelizeGuildLinkRepository } from './db/sequelizerepos/SequelizeGuildLinkRepository';
-import { SequelizeMessageLinkRepository } from './db/sequelizerepos/SequelizeMessageLinkRepository';
+import { SequelizeChannelLinkRepository } from './modules/links/db/sequelizerepos/SequelizeChannelLinkRepository';
+import { SequelizeGuildLinkRepository } from './modules/links/db/sequelizerepos/SequelizeGuildLinkRepository';
+import { SequelizeMessageLinkRepository } from './modules/links/db/sequelizerepos/SequelizeMessageLinkRepository';
 import startDiscordClient from './discord';
 import type { Client as FluxerClient } from '@fluxerjs/core';
 import startFluxerClient from './fluxer';
-import { DbStatsService } from './services/DbStatsService';
+import { DbStatsService } from './modules/links';
 import FluxerEntityResolver from './core/platforms/entityResolver/FluxerEntityResolver';
 import DiscordEntityResolver from './core/platforms/entityResolver/DiscordEntityResolver';
 import HealthCheckService from './core/health/HealthCheckService';
 import MetricsService from './core/health/MetricsService';
-import MessageQueueService from './services/MessageQueueService';
-import { LinkService } from './services/LinkService';
-import { WebhookService } from './services/WebhookService';
+import MessageQueueService from './modules/relay/MessageQueueService';
+import { LinkService } from './modules/links';
+import { WebhookService } from './modules/relay/WebhookService';
 import {
     DISCORD_APP_ID,
     DISABLE_MESSAGE_QUEUE,
@@ -39,10 +39,10 @@ import {
 import logger from './core/logger/logger';
 // the add-on bootstrap (src/addons/runtime.ts).
 import { configureAddons, monitorRelay } from './addons/runtime';
-import DiscordStatsService from './services/statsService/DiscordStatsService';
-import FluxerStatsService from './services/statsService/FluxerStatsService';
-// relay catch-up after downtime (src/relay-extras/catchUp).
-import { configureCatchUp } from './relay-extras/catchUp/runtime';
+import { DiscordStatsService } from './modules/links';
+import { FluxerStatsService } from './modules/links';
+// relay catch-up after downtime (src/modules/relay/catchUp).
+import { configureCatchUp } from './modules/relay/catchUp/runtime';
 
 process.on('unhandledRejection', (reason) => {
     logger.error('Unhandled promise rejection:', reason);

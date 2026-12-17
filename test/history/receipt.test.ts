@@ -4,10 +4,10 @@ import {
     RelayBridge,
     type RelayServices,
 } from '../../src/guild-sync/relayBridge';
-import WebhookEmbed from '../../src/services/WebhookEmbed';
+import WebhookEmbed from '../../src/modules/relay/WebhookEmbed';
 import { contentHash } from '../../src/history/format';
-import { FLUXER_MAX_FILE_BYTES } from '../../src/services/fluxerFiles';
-import { loadWebhookService } from '../relay-extras/fidelity-fakes';
+import { FLUXER_MAX_FILE_BYTES } from '../../src/modules/relay/fluxerFiles';
+import { loadWebhookService } from '../modules/relay/fidelity-fakes';
 
 const target = {
     destination: '400',

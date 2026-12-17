@@ -1,10 +1,10 @@
 import express from 'express';
 import path from 'path';
 import type { Client as DiscordClient } from 'discord.js';
-import { LinkService } from '../services/LinkService';
-import { WebhookService } from '../services/WebhookService';
-import { DbStatsService } from '../services/DbStatsService';
-import type StatsService from '../services/statsService/StatsService';
+import { LinkService } from '../modules/links';
+import type { WebhookService } from '../modules/relay';
+import { DbStatsService } from '../modules/links';
+import type { StatsService } from '../modules/links';
 import { isProduction, WEB_TRUST_PROXY } from '../core/config/env';
 import logger from '../core/logger/logger';
 import type { FluxerClientRef } from './clientRefs';

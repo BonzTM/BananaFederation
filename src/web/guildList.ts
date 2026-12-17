@@ -1,4 +1,4 @@
-import type { GuildLink } from '../db/entities/GuildLink';
+import type { GuildLink } from '../modules/links';
 import type { StoredGuild } from './session';
 import type { GuildsResponse, GuildSummary } from './types';
 

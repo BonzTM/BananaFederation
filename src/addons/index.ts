@@ -19,8 +19,9 @@ import { createHistoryAddon, editorThreads, historyLinkHook } from '../history';
 import type { HistoryPorts } from '../history/types';
 import { createIdentityAddon, type IdentityPorts } from '../identity';
 import { createNameSyncAddon } from '../name-sync';
-import { createRelayExtras, withRelayExtras } from '../relay-extras';
-import type { RelayLookupPorts } from '../relay-extras/types';
+import { fidelityPorts } from '../wiring/fidelityPorts';
+import { createRelayExtras, withRelayExtras } from '../modules/relay';
+import type { RelayLookupPorts } from '../modules/relay';
 
 export { requireAddonConfig } from '../core/config/modules';
 export { addonDiscordIntents, addonDiscordPartials } from './intents';
@@ -97,15 +98,25 @@ function guildAddon(deps: AddonDeps, config: AddonConfig) {
             identityEnabled: config.identity,
             excludedChannels: config.excludedChannels,
         }),
-        createRelayExtras({
-            discordClient: deps.discordClient,
-            fluxerClientRef: deps.fluxerClientRef,
-            sequelize: deps.sequelize,
-            lookups: deps.bridge,
-            excludedChannels: config.excludedChannels,
-            listGuildLinks: deps.listGuildLinks,
-            links: deps.bridge,
-        })
+        createRelayExtras(
+            {
+                discordClient: deps.discordClient,
+                fluxerClientRef: deps.fluxerClientRef,
+                sequelize: deps.sequelize,
+                lookups: deps.bridge,
+                excludedChannels: config.excludedChannels,
+            },
+            (store, findPair, logger) =>
+                fidelityPorts({
+                    sequelize: deps.sequelize,
+                    store,
+                    listGuildLinks: deps.listGuildLinks,
+                    links: deps.bridge,
+                    findPair,
+                    fluxerClientRef: deps.fluxerClientRef,
+                    logger,
+                })
+        )
     );
 }
 

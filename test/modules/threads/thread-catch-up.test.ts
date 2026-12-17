@@ -15,7 +15,7 @@ import {
     type ThreadCatchUpDeps,
     type ThreadCatchUpSource,
 } from '../../../src/modules/threads/threadCatchUp';
-import { snowflakeBefore } from '../../../src/relay-extras/catchUp/select';
+import { snowflakeBefore } from '../../../src/modules/relay/catchUp/select';
 import { createRecordingLogger } from '../../support/fakes';
 
 const HOUR = 60 * 60_000;

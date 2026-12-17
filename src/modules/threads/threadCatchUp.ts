@@ -4,14 +4,10 @@ import {
     FreshThreadReservationError,
     type ThreadRecovery,
 } from './threadRecovery';
-import { validMessageId } from '../../services/relayAttempt';
+import { validMessageId } from '../relay';
 import { UnrecordedWriteError, type AddonLogger } from '../../addons/isolation';
 import type { CatchUpConfig } from '../../core/config/catchUp';
-import {
-    laterId,
-    newestId,
-    snowflakeBefore,
-} from '../../relay-extras/catchUp/select';
+import { laterId, newestId, snowflakeBefore } from '../relay';
 import type { ThreadRelayStore } from './store';
 import type { ThreadMessageEvent } from './threadRelay';
 
@@ -38,7 +34,7 @@ export interface FoundMessage {
     readonly raw: unknown;
 }
 
-/** Where catch-up reads one side's threads (threadCatchUpSources.ts). */
+/** Where catch-up reads one side's threads (src/modules/threads/threadCatchUpSources.ts). */
 export interface ThreadPage {
     readonly ids: readonly string[];
     readonly found: readonly FoundMessage[];
@@ -251,7 +247,7 @@ export class ThreadCatchUp {
      * True for a message catch-up leaves alone. A post's starter has the
      * post's ID: guild-sync posts a Discord one with the post, and a paired
      * Fluxer one was mirrored with its post. An unpaired Fluxer starter
-     * goes through, so the relay mirrors its post (threadMirror.ts).
+     * goes through, so the relay mirrors its post (src/modules/threads/threadMirror.ts).
      */
     private async skip(
         side: SnapshotSide,

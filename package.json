@@ -13,8 +13,8 @@
         "format": "prettier --write src test",
         "format:check": "prettier --check src test",
         "typecheck:test": "tsc -p tsconfig.test.json",
-        "test": "node --import tsx --test 'test/core/**/*.test.ts' 'test/modules/**/*.test.ts' 'test/wiring/*.test.ts' 'test/architecture/*.test.ts' 'test/addons/*.test.ts' 'test/guild-sync/*.test.ts' 'test/history/*.test.ts' 'test/identity/*.test.ts' 'test/relay-extras/*.test.ts' 'test/archive/*.test.ts' 'test/fluxer-db/*.test.ts' 'test/name-sync/*.test.ts' 'test/history-rewrite/*.test.ts'",
-        "test:integration": "node --import tsx --test test/integration/*.test.ts"
+        "test": "node --import tsx --test 'test/core/**/*.test.ts' 'test/modules/**/*.test.ts' 'test/wiring/*.test.ts' 'test/architecture/*.test.ts' 'test/addons/*.test.ts' 'test/guild-sync/*.test.ts' 'test/history/*.test.ts' 'test/identity/*.test.ts' 'test/archive/*.test.ts' 'test/fluxer-db/*.test.ts' 'test/name-sync/*.test.ts' 'test/history-rewrite/*.test.ts'",
+        "test:integration": "node --import tsx --test 'test/integration/*.test.ts'"
     },
     "repository": "github:BonzTM/BananaFederation",
     "license": "GPL-3.0-only",

@@ -11,7 +11,7 @@ import {
 import type { AssetSource } from './assets';
 import { IdMap } from '../core/mapping/idmap';
 import { OwnershipLostError } from './cycleGuard';
-import type { ChannelLinker, ThreadSource } from './links';
+import type { ChannelLinker, ThreadSource } from '../modules/relay';
 import type { JsonValue, MapRow, PlanOp } from '../core/mapping/ops';
 import { destIdOf, isRemoval } from '../core/mapping/ops';
 import type { Plan } from './plan';

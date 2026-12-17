@@ -4,7 +4,7 @@ import { after, before, describe, it } from 'node:test';
 import { DataTypes, Sequelize } from 'sequelize';
 import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
-import { PostgresHistoryPairs } from '../../src/relay-extras/historyPairs';
+import { PostgresHistoryPairs } from '../../src/modules/relay/historyPairs';
 import { createRecordingLogger } from '../support/fakes';
 
 /**

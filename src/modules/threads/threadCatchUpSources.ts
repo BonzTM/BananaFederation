@@ -20,7 +20,7 @@ import { discordThreadMessage, isFluxerUserMessage } from './threadEvents';
 
 /**
  * Where thread catch-up reads each platform. Messages pass the same skip
- * rules as live ones (threadEvents.ts).
+ * rules as live ones (src/modules/threads/threadEvents.ts).
  */
 
 /** Bound on the guild links one run reads. */

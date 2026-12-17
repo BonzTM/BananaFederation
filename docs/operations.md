@@ -8,7 +8,7 @@ This runbook describes the pre-release code. Use fresh storage and dedicated bot
 | --- | --- |
 | [Base relay](../src/index.ts) | Gateway traffic, commands, webhook creation and delivery, message links, queue, channel recovery, health and dashboard are independent of add-on mode. Stopping add-ons does not stop these writers. |
 | [Structure](../src/guild-sync/cycle.ts) | Discord-led structural apply requires process permission and a guild decision. Review adoption, exclusions, privileged roles, effective visibility, overwrites and destructive plans. [Thread settings](design/two-way-thread-settings.md) have a two-sided policy. |
-| [Thread relay](../src/modules/threads/threadRelay.ts), [pins and reactions](../src/relay-extras) | Can write in dry-run. Read-only stops this add-on relay. The bot represents a reaction, not each participant. |
+| [Thread relay](../src/modules/threads/threadRelay.ts), [pins and reactions](../src/modules/relay) | Can write in dry-run. Read-only stops this add-on relay. The bot represents a reaction, not each participant. |
 | [History](../src/history/index.ts) | Import and mirror writes require eligible direction and apply. Inspect opt-outs, mention rendering, archived thread state, failures and exclusions. A failure after reopening a thread requires a state check. |
 | [Identity](../src/identity) | DM linking can store associations. Membership and moderation writes require eligible scope. Check mapped destination roles and privileged overwrites against fresh snapshots. Removing a link creates cleanup obligations for the guild links present at unlink. Check unresolved cleanup before decommissioning. |
 | [Archive](../src/archive) | Reads Discord and persists local data even outside apply. Contains personal data, including metadata after text redaction. Protect the file volume and database together. Verify deletions, opt-outs, shared content and retention in backups. |
@@ -40,7 +40,7 @@ The [inspection CLI](../src/relay-extras/queueReviewCli.ts) opens only the Banan
 - For SQLite set `BF_DB_DIALECT=sqlite` and `BF_CONFIG_PATH` to the directory containing the existing `bananafederation.sqlite`.
 - For PostgreSQL set `BF_DB_DIALECT=postgres`, `BF_DB_HOST`, `BF_DB_NAME`, `BF_DB_USER` and `BF_DB_PASS_FILE` or `BF_DB_PASS`. Port `BF_DB_PORT` defaults to 5432. The session requests read-only transactions.
 - Before migration run `node dist/relay-extras/queueReviewCli.js --preflight`. Check total entries and duplicate groups by direction and source ID. Exit 2 means conflicts. The unique index refuses these rows. Preserve both records for investigation. Exit 1 means inspection failed. Exit 0 describes uniqueness only.
-- After migration run `node dist/relay-extras/queueReviewCli.js`. Read up to 100 entries per call. Continue with `--after UUID` using the returned `next` until null. The [projection](../src/relay-extras/queueReview.ts) excludes payloads, arbitrary errors and credentials. Missing or malformed message IDs appear as null.
+- After migration run `node dist/relay-extras/queueReviewCli.js`. Read up to 100 entries per call. Continue with `--after UUID` using the returned `next` until null. The [projection](../src/modules/relay/queueReview.ts) excludes payloads, arbitrary errors and credentials. Missing or malformed message IDs appear as null.
 
 | State | Operator action |
 | --- | --- |
@@ -130,7 +130,7 @@ timeout 30 docker run --rm --network none --read-only --tmpfs /tmp:rw,size=64m -
 
 **Warning.** A clean archive can still be out of date. For zero loss, independently record the final sequence for every source and partition. Preserve a durable event log and all referenced bytes from the backup through the final write fence. Include edits, deletions, opt-outs and outstanding receipts. Keep capturing user activity during a relay pause or fence it at the source. Compare the restored state against the independent record. Stop on any gap, uncertain outcome or missing proof.
 
-The current bridge cannot guarantee zero loss. [Catch-up](design/relay-catch-up.md) cannot reconstruct every missed event. [Queue review](../src/services/MessageQueueService.ts) can retain a marker without content. Retry bodies expire by default after five minutes. Failed record cleanup uses the longer of seven days and the queue TTL. Preserve the source independently. Never treat an empty queue as proof of completeness.
+The current bridge cannot guarantee zero loss. [Catch-up](design/relay-catch-up.md) cannot reconstruct every missed event. [Queue review](../src/modules/relay/MessageQueueService.ts) can retain a marker without content. Retry bodies expire by default after five minutes. Failed record cleanup uses the longer of seven days and the queue TTL. Preserve the source independently. Never treat an empty queue as proof of completeness.
 
 1. Choose recovery point and recovery time objectives. Record an owner and alert threshold for missed backups and overdue restore exercises.
 2. Quiesce the bridge, archive workers and offline jobs. Coordinate Fluxer writers and object storage at the same recovery point. Capture consistent PostgreSQL backups including migration history, grant definitions and required recovery logs. For SQLite, use a stopped, consistent volume backup.

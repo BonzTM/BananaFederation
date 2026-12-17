@@ -1,4 +1,4 @@
-import { applyEdit } from './services/messageRelay/applyEdit';
+import { applyEdit } from './modules/relay';
 import {
     Client,
     ClientOptions,
@@ -27,30 +27,30 @@ import {
     FLUXER_STATIC_CDN_URL,
     FLUXER_INVITE_URL,
 } from './core/config/env';
-import { LinkService } from './services/LinkService';
-import LinkFluxerCommandHandler from './commands/fluxer/handlers/LinkFluxerCommandHandler';
-import UnlinkFluxerCommandHandler from './commands/fluxer/handlers/UnlinkFluxerCommandHandler';
-import ListFluxerCommandHandler from './commands/fluxer/handlers/ListFluxerCommandHandler';
-import { WebhookService } from './services/WebhookService';
-import FluxerToDiscordMessageRelay from './services/messageRelay/FluxerToDiscordMessageRelay';
-import HelpFluxerCommandHandler from './commands/fluxer/handlers/HelpFluxerCommandHandler';
-import AutolinkFluxerCommandHandler from './commands/fluxer/handlers/AutolinkFluxerCommandHandler';
+import { LinkService } from './modules/links';
+import LinkFluxerCommandHandler from './modules/links/commands/fluxer/LinkFluxerCommandHandler';
+import UnlinkFluxerCommandHandler from './modules/links/commands/fluxer/UnlinkFluxerCommandHandler';
+import ListFluxerCommandHandler from './modules/links/commands/fluxer/ListFluxerCommandHandler';
+import type { WebhookService } from './modules/relay';
+import FluxerToDiscordMessageRelay from './modules/relay/messageRelay/FluxerToDiscordMessageRelay';
+import HelpFluxerCommandHandler from './modules/links/commands/fluxer/HelpFluxerCommandHandler';
+import AutolinkFluxerCommandHandler from './modules/links/commands/fluxer/AutolinkFluxerCommandHandler';
 import HealthCheckService from './core/health/HealthCheckService';
 import FluxerEntityResolver from './core/platforms/entityResolver/FluxerEntityResolver';
 import DiscordEntityResolver from './core/platforms/entityResolver/DiscordEntityResolver';
-import FluxerMessageTransformer from './services/messageTransformer/FluxerMessageTransformer';
+import FluxerMessageTransformer from './modules/relay/messageTransformer/FluxerMessageTransformer';
 import MetricsService from './core/health/MetricsService';
-import MessageQueueService from './services/MessageQueueService';
-import StatsFluxerCommandHandler from './commands/fluxer/handlers/StatsFluxerCommandHandler';
-import DiscordStatsService from './services/statsService/DiscordStatsService';
-import FluxerStatsService from './services/statsService/FluxerStatsService';
-import { DbStatsService } from './services/DbStatsService';
-// the relay's channel check (src/relay-extras/channels.ts).
-import { isRelayedFluxerChannel } from './relay-extras/channels';
+import type { MessageQueueService } from './modules/relay';
+import StatsFluxerCommandHandler from './modules/links/commands/fluxer/StatsFluxerCommandHandler';
+import { DiscordStatsService } from './modules/links';
+import { FluxerStatsService } from './modules/links';
+import { DbStatsService } from './modules/links';
+// the relay's channel check (src/modules/relay/channels.ts).
+import { isRelayedFluxerChannel } from './modules/relay';
 // tells real edits from pin and preview updates.
-import { isContentEdit } from './relay-extras/edits';
-// relay catch-up (src/relay-extras/catchUp).
-import { orderedChange, type CatchUpHooks } from './relay-extras/catchUp/gate';
+import { isContentEdit } from './modules/relay';
+// relay catch-up (src/modules/relay/catchUp).
+import { orderedChange, type CatchUpHooks } from './modules/relay';
 
 /** the Fluxer REST request limit, long enough for a 50 MiB upload. */
 const FLUXER_REST_TIMEOUT_MS = 120_000;
@@ -66,7 +66,7 @@ const startFluxerClient = async ({
     discordStatsService,
     fluxerStatsService,
     dbStatsService,
-    // relay catch-up (src/relay-extras/catchUp).
+    // relay catch-up (src/modules/relay/catchUp).
     catchUp,
 }: {
     linkService: LinkService;
@@ -126,7 +126,7 @@ const startFluxerClient = async ({
         discordEntityResolver,
     });
     // catch-up relays through this same relay; live copies wait
-    // behind a running catch-up of their channel (src/relay-extras/catchUp).
+    // behind a running catch-up of their channel (src/modules/relay/catchUp).
     // A restarted client binds its new relay in place of the old one.
     const relayLive = catchUp
         ? catchUp.fluxer.bind(messageRelay)
@@ -244,7 +244,7 @@ const startFluxerClient = async ({
                     : updatedMessage;
                 if (newMessage.webhookId) return;
                 // a pin or link preview is not an edit; relaying it marks the
-                // copy "(edited)" (src/relay-extras/edits.ts).
+                // copy "(edited)" (src/modules/relay/edits.ts).
                 if (!isContentEdit(_oldMessage, newMessage, receivedAt)) return;
 
                 const render = async (guildId: string) =>

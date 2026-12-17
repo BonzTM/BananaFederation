@@ -1,5 +1,5 @@
 import type { AddonLogger } from '../addons/isolation';
-import { FIDELITY_TTL_MS } from '../relay-extras/fidelity/cache';
+import { FIDELITY_TTL_MS } from '../modules/relay';
 import type { MentionBackfill } from './backfill';
 import { describeError } from './errors';
 import type { MentionFixups } from './fixup';

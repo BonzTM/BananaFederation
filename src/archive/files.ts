@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { Readable, Transform, type TransformCallback } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
-import { FileGoneError } from '../services/fluxerFiles';
+import { FileGoneError } from '../modules/relay';
 import { KeyedQueue } from '../core/util/keyedQueue';
 import type { ArchiveFileStore, CommitBlob } from './types';
 

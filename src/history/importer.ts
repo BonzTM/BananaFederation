@@ -1,9 +1,9 @@
 import { cutoffBefore, snowflakeMillis } from '../core/util/snowflake';
 import { randomUUID } from 'node:crypto';
-import { disposition } from '../services/relayAttempt';
+import { disposition } from '../modules/relay';
 import type { AddonLogger } from '../addons/isolation';
 import type { LinkedGuild } from '../core/mapping/guildLink';
-import type { ChannelLinker, RelayPayload } from '../guild-sync/links';
+import type { ChannelLinker, RelayPayload } from '../modules/relay';
 import type { MapRow } from '../core/mapping/ops';
 import {
     LINKED_CHANNEL_TYPES,

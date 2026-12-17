@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { DiskFileStore, type Fetch } from '../../src/archive/files';
-import { FileGoneError } from '../../src/services/fluxerFiles';
+import { FileGoneError } from '../../src/modules/relay/fluxerFiles';
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 

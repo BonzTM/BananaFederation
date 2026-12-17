@@ -4,7 +4,7 @@ import {
     reviewCursor,
     reviewPage,
     reviewThreads,
-} from './queueReview';
+} from '../modules/relay';
 
 async function run(args: string[]) {
     const preflight = args.length === 1 && args[0] === '--preflight';

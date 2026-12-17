@@ -1,10 +1,10 @@
 # Relay recovery
 
-[Channel recovery](../../src/relay-extras/catchUp) belongs to the base relay. [Thread recovery](../../src/modules/threads/threadCatchUp.ts) belongs to guild sync. They have different coverage.
+[Channel recovery](../../src/modules/relay/catchUp) belongs to the base relay. [Thread recovery](../../src/modules/threads/threadCatchUp.ts) belongs to guild sync. They have different coverage.
 
 ## Channel recovery
 
-- Start after add-on initialization. Wait up to 120 seconds for both clients and relay bindings. Retry incomplete work after 60 seconds. Wait ten minutes after an idle pass. Run one pass at a time. See [scheduling](../../src/relay-extras/catchUp/runtime.ts).
+- Start after add-on initialization. Wait up to 120 seconds for both clients and relay bindings. Retry incomplete work after 60 seconds. Wait ten minutes after an idle pass. Run one pass at a time. See [scheduling](../../src/modules/relay/catchUp/runtime.ts).
 - Read each direction independently. Start after the latest of its durable scan cursor, link creation boundary and maximum age boundary. A newer live message or import cannot prove earlier coverage.
 - Read at most one page per direction per pass. Sort by numeric snowflake. Skip duplicate IDs, own bot, the link’s own webhook, commands and join messages. Reuse the live sender. Check the retry queue, message links and available history records before sending. Serialize live creates, edits and deletes with the scan for that source channel, including between passes.
 - Save a monotonic checkpoint only after the page was processed. A new handoff needs a recorded link, history pair or queue entry. Invalid cursors, failed reads, failed handoffs or a deadline inside a page prevent advancement. A full page schedules continuation. A missing channel counts as a failure. An unsupported channel type is skipped.
@@ -36,13 +36,13 @@ The startup pass covers at most 50 linked guilds, 500 active threads per side an
 
 ## Channel delivery
 
-With the [queue](../../src/services/MessageQueueService.ts) enabled, ordinary channel creates and replays use a unique row per direction and source message. Run a single writer. The in-process locks coordinate gateway events, scans and drains within that writer.
+With the [queue](../../src/modules/relay/MessageQueueService.ts) enabled, ordinary channel creates and replays use a unique row per direction and source message. Run a single writer. The in-process locks coordinate gateway events, scans and drains within that writer.
 
 1. Check for a queued copy or a recorded message link. Resolve the target and webhook.
 2. Save a reservation with the payload before the webhook POST. A failed reservation stops the send.
 3. On a valid destination ID, save the receipt before creating the message link. Delete the row only after linking. A drain can finish a pending link without sending again. A conflicting receipt stays for review.
 4. On a timeout, lost response, invalid ID or HTTP 5xx, keep the payload and retry. A retry after a lost response can post a second copy. If both receipt writes fail after a confirmed send, create the message link from the delivered ID without sending again. An interruption during the POST leaves the reservation in place. The next drain sends it.
-5. Retry every 30 seconds. See [the retry delay](../../src/services/relayAttempt.ts). On a rate limit or recognized Fluxer block, honor longer retry guidance up to one day, subject to expiry. A drain started by platform recovery retries failed rows for that destination at once. It never bypasses a rate limit. A rejected reply or sticker can use the existing field fallback. Other permanent request failures discard the body.
+5. Retry every 30 seconds. See [the retry delay](../../src/modules/relay/relayAttempt.ts). On a rate limit or recognized Fluxer block, honor longer retry guidance up to one day, subject to expiry. A drain started by platform recovery retries failed rows for that destination at once. It never bypasses a rate limit. A rejected reply or sticker can use the existing field fallback. Other permanent request failures discard the body.
 
 Drains process up to 100 rows per pass. They run at startup, on recovery and every 30 seconds. A queued edit replaces the unsent payload without extending its lifetime. A delete cancels unsent work. A change after a saved receipt first completes the mapping. An edit replaces the payload of an interrupted send. A delete cancels its retry. Failed edits and missed events still require investigation.
 

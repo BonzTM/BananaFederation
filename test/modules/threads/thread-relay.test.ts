@@ -26,7 +26,7 @@ import {
 import {
     excludedLinks,
     type LinkedChannel,
-} from '../../../src/guild-sync/links';
+} from '../../../src/modules/relay/channelLinks';
 import { createRecordingLogger } from '../../support/fakes';
 import { FakeLinker } from '../../guild-sync/fake-store';
 

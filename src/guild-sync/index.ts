@@ -30,7 +30,11 @@ import {
     ThreadRelay,
     type ThreadRelayPorts,
 } from '../modules/threads';
-import { excludedLinks, type ChannelLinker, type ThreadSource } from './links';
+import {
+    excludedLinks,
+    type ChannelLinker,
+    type ThreadSource,
+} from '../modules/relay';
 import { NoticeBoard } from './notices';
 import { discordNoticeSender, discordStatusMessenger } from './notifier';
 import { DiscordGuildReader } from './readers/discord';

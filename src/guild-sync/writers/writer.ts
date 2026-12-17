@@ -1,5 +1,5 @@
 import { withTimeout } from '../../addons/host';
-import type { RelayPayload, WebhookRef } from '../links';
+import type { RelayPayload, WebhookRef } from '../../modules/relay';
 
 /**
  * Destination writes, in destination terms: IDs are destination IDs and

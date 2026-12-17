@@ -10,7 +10,7 @@ import {
     type Webhook,
 } from '@fluxerjs/core';
 import { withTimeout } from '../../addons/host';
-import type { RelayPayload } from '../links';
+import type { RelayPayload } from '../../modules/relay';
 import { THREAD_ONLY_TYPES } from '../../core/mapping/snapshot';
 import { fluxerThreadWebhook } from '../../modules/threads';
 import {

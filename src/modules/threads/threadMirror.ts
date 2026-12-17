@@ -1,6 +1,6 @@
 import { UnrecordedWriteError, type AddonLogger } from '../../addons/isolation';
 import { CLOCK_SKEW_MS, snowflakeTime } from '../../core/util/snowflake';
-import type { LinkedChannel } from '../../guild-sync/links';
+import type { LinkedChannel } from '../relay';
 import { projectDestThread, type Fields } from '../../core/mapping/project';
 import type { ThreadSnap } from '../../core/mapping/snapshot';
 import type { NewMapping } from '../../core/mapping/objectMap';
@@ -11,7 +11,7 @@ import type { ThreadMessageEvent } from './threadRelay';
  * Copies a thread or forum post started on Fluxer to Discord, so the thread
  * relay has a pair to relay its replies to, both ways. Structure syncs from
  * Discord, so the new Discord thread becomes the source of that pair. Its
- * settings sync both ways (threadSettings.ts): later edits on Discord
+ * settings sync both ways (src/modules/threads/threadSettings.ts): later edits on Discord
  * follow to Fluxer, and later edits on Fluxer are written back to Discord.
  *
  * The copy takes the Fluxer thread's settings where Discord allows them,
@@ -40,7 +40,7 @@ export interface DiscordThreadInfo {
     readonly id: string;
     /** Who started it: a user, or the webhook that posted a forum post. */
     readonly ownerId: string | null;
-    /** As the Discord reader snapshots it (readers/discord.ts). */
+    /** As the Discord reader snapshots it (src/guild-sync/readers/discord.ts). */
     readonly look: ThreadLook;
     /**
      * For a new copy: each edit of its settings Discord refused, with the

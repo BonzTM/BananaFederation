@@ -1,4 +1,7 @@
-import type { RelayPayload, WebhookRef } from '../../src/guild-sync/links';
+import type {
+    RelayPayload,
+    WebhookRef,
+} from '../../src/modules/relay/channelLinks';
 import type {
     Fixup,
     FixupPatch,

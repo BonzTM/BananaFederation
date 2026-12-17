@@ -1,4 +1,4 @@
-import { applyEdit } from './services/messageRelay/applyEdit';
+import { applyEdit } from './modules/relay';
 import {
     Client,
     EmbedBuilder,
@@ -20,34 +20,34 @@ import {
     isCommandString,
     parseCommandString,
 } from './core/commands/parseCommandString';
-import { LinkService } from './services/LinkService';
-import LinkDiscordCommandHandler from './commands/discord/handlers/LinkDiscordCommandHandler';
-import UnlinkDiscordCommandHandler from './commands/discord/handlers/UnlinkDiscordCommandHandler';
-import ListDiscordCommandHandler from './commands/discord/handlers/ListDiscordCommandHandler';
-import { WebhookService } from './services/WebhookService';
-import DiscordToFluxerMessageRelay from './services/messageRelay/DiscordToFluxerMessageRelay';
-import HelpDiscordCommandHandler from './commands/discord/handlers/HelpDiscordCommandHandler';
-import AutolinkDiscordCommandHandler from './commands/discord/handlers/AutolinkDiscordCommandHandler';
+import { LinkService } from './modules/links';
+import LinkDiscordCommandHandler from './modules/links/commands/discord/LinkDiscordCommandHandler';
+import UnlinkDiscordCommandHandler from './modules/links/commands/discord/UnlinkDiscordCommandHandler';
+import ListDiscordCommandHandler from './modules/links/commands/discord/ListDiscordCommandHandler';
+import type { WebhookService } from './modules/relay';
+import DiscordToFluxerMessageRelay from './modules/relay/messageRelay/DiscordToFluxerMessageRelay';
+import HelpDiscordCommandHandler from './modules/links/commands/discord/HelpDiscordCommandHandler';
+import AutolinkDiscordCommandHandler from './modules/links/commands/discord/AutolinkDiscordCommandHandler';
 import HealthCheckService from './core/health/HealthCheckService';
 import FluxerEntityResolver from './core/platforms/entityResolver/FluxerEntityResolver';
 import DiscordEntityResolver from './core/platforms/entityResolver/DiscordEntityResolver';
-import DiscordMessageTransformer from './services/messageTransformer/DiscordMessageTransformer';
+import DiscordMessageTransformer from './modules/relay/messageTransformer/DiscordMessageTransformer';
 import MetricsService from './core/health/MetricsService';
-import MessageQueueService from './services/MessageQueueService';
-import FluxerStatsService from './services/statsService/FluxerStatsService';
-import DiscordStatsService from './services/statsService/DiscordStatsService';
-import StatsDiscordCommandHandler from './commands/discord/handlers/StatsDiscordCommandHandler';
-import { DbStatsService } from './services/DbStatsService';
-// the relay's channel check (src/relay-extras/channels.ts).
-import { isRelayedDiscordChannel } from './relay-extras/channels';
+import type { MessageQueueService } from './modules/relay';
+import { FluxerStatsService } from './modules/links';
+import { DiscordStatsService } from './modules/links';
+import StatsDiscordCommandHandler from './modules/links/commands/discord/StatsDiscordCommandHandler';
+import { DbStatsService } from './modules/links';
+// the relay's channel check (src/modules/relay/channels.ts).
+import { isRelayedDiscordChannel } from './modules/relay';
 // the add-on extension type (src/addons/bootstrap.ts).
 import type { DiscordClientExtension } from './addons/bootstrap';
 // tells real edits from pin and preview updates.
-import { isContentEdit } from './relay-extras/edits';
+import { isContentEdit } from './modules/relay';
 // keeps base commands out of DMs (src/addons/intents.ts).
 import { relayCommandAllowed } from './addons/intents';
-// relay catch-up (src/relay-extras/catchUp).
-import { orderedChange, type CatchUpHooks } from './relay-extras/catchUp/gate';
+// relay catch-up (src/modules/relay/catchUp).
+import { orderedChange, type CatchUpHooks } from './modules/relay';
 
 const startDiscordClient = async ({
     linkService,
@@ -62,7 +62,7 @@ const startDiscordClient = async ({
     dbStatsService,
     // what the enabled add-ons add (src/addons/bootstrap.ts).
     extend = {},
-    // relay catch-up (src/relay-extras/catchUp).
+    // relay catch-up (src/modules/relay/catchUp).
     catchUp,
 }: {
     linkService: LinkService;
@@ -117,7 +117,7 @@ const startDiscordClient = async ({
         fluxerEntityResolver,
     });
     // catch-up relays through this same relay; live copies wait
-    // behind a running catch-up of their channel (src/relay-extras/catchUp).
+    // behind a running catch-up of their channel (src/modules/relay/catchUp).
     const relayLive = catchUp
         ? catchUp.discord.bind(messageRelay)
         : (message: Parameters<typeof messageRelay.relayMessage>[0]) =>
@@ -241,7 +241,7 @@ const startDiscordClient = async ({
             async (receivedAt) => {
                 if (newMessage.webhookId) return;
                 // a pin or link preview is not an edit; relaying it marks the
-                // copy "(edited)" (src/relay-extras/edits.ts).
+                // copy "(edited)" (src/modules/relay/edits.ts).
                 if (!isContentEdit(_oldMessage, newMessage, receivedAt)) return;
 
                 const render = async (guildId: string) =>

@@ -1,7 +1,7 @@
 import type { SnapshotSide } from '../../core/db/schema';
 import { UnrecordedWriteError, type AddonLogger } from '../../addons/isolation';
 import { KeyedQueue } from '../../core/util/keyedQueue';
-import type { ChannelLinker, LinkedChannel } from '../../guild-sync/links';
+import type { ChannelLinker, LinkedChannel } from '../relay';
 import {
     MemoryParkedMessages,
     type ParkedMessage,
@@ -91,7 +91,7 @@ export interface ThreadRelayDeps {
     readonly isArchiveThread?: (fluxerThreadId: string) => Promise<boolean>;
     /**
      * Creates the Discord copy of a thread started on Fluxer (see
-     * threadMirror.ts). Without it, such a thread's replies wait and expire.
+     * src/modules/threads/threadMirror.ts). Without it, such a thread's replies wait and expire.
      */
     readonly mirror?: ThreadMirror['mirror'];
     /** Where parked replies are kept; in memory when unset. */

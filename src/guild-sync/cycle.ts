@@ -24,7 +24,7 @@ import {
 import { checkShrink, checkSourceHealth } from './health';
 import { IdMap } from '../core/mapping/idmap';
 import { historyLocks } from '../core/mapping/project';
-import type { ChannelLinker, ThreadSource } from './links';
+import type { ChannelLinker, ThreadSource } from '../modules/relay';
 import {
     applyAlert,
     applyNotice,

@@ -1,5 +1,5 @@
 import { relayWebhookName } from '../core/platforms/relayWebhookName';
-import { validMessageId } from '../services/relayAttempt';
+import { validMessageId } from '../modules/relay';
 import {
     ForumChannel as FluxerForumChannel,
     MediaChannel as FluxerMediaChannel,
@@ -43,13 +43,13 @@ import { copyWebhook, NO_MENTIONS } from '../history/quietWebhook';
 import type { IdentityPorts, MemberState, UserInfo } from '../identity';
 import type { Side } from '../identity/store';
 import type { SnapshotSide } from '../core/db/schema';
-import type { ChannelLink } from '../db/entities/ChannelLink';
+import type { ChannelLink } from '../modules/links';
 import type DiscordEntityResolver from '../core/platforms/entityResolver/DiscordEntityResolver';
 import type FluxerEntityResolver from '../core/platforms/entityResolver/FluxerEntityResolver';
-import type { LinkService } from '../services/LinkService';
-import DiscordMessageTransformer from '../services/messageTransformer/DiscordMessageTransformer';
-import FluxerMessageTransformer from '../services/messageTransformer/FluxerMessageTransformer';
-import type { WebhookService } from '../services/WebhookService';
+import type { LinkService } from '../modules/links';
+import DiscordMessageTransformer from '../modules/relay/messageTransformer/DiscordMessageTransformer';
+import FluxerMessageTransformer from '../modules/relay/messageTransformer/FluxerMessageTransformer';
+import type { WebhookService } from '../modules/relay';
 import {
     defuseContent,
     relayCommandPrefix,
@@ -59,9 +59,9 @@ import type {
     LinkedChannel,
     RelayPayload,
     ThreadSource,
-} from './links';
+} from '../modules/relay';
 import { isNotFound } from '../core/platforms/notFound';
-import { AuthorMembers, type GuildMembers } from './authorMembers';
+import { AuthorMembers, type GuildMembers } from '../modules/relay';
 import { discordThread } from './readers/discord';
 import { fluxerThread as snapFluxerThread } from './readers/fluxer';
 import {
@@ -75,8 +75,8 @@ import {
     fluxerThreadWebhook,
 } from '../modules/threads';
 import type { FluxerWebhookSend } from './writers/fluxer';
-import { NO_PINGS } from '../relay-extras/fidelity/view';
-import { withoutNativeReply } from '../relay-extras/fidelity';
+import { NO_PINGS } from '../modules/relay';
+import { withoutNativeReply } from '../modules/relay';
 
 /**
  * Connects guild-sync to the base relay: its channel links, webhooks and
@@ -282,7 +282,7 @@ export class RelayBridge
 
     // ---- message formatting
 
-    /** The payload with every ping off (src/relay-extras/fidelity). */
+    /** The payload with every ping off (src/modules/relay/fidelity). */
     private quiet(payload: RelayPayload): RelayPayload {
         return {
             ...payload,
@@ -1323,7 +1323,7 @@ export class RelayBridge
         });
     }
 
-    // ---- ReactionPorts (src/relay-extras: live reactions and pins)
+    // ---- ReactionPorts (src/modules/relay: live reactions and pins)
 
     /** The message_links pair of a message relayed in a bridged channel. */
     async bridgedMessage(side: SnapshotSide, messageId: string) {

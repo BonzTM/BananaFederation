@@ -17,7 +17,7 @@ const SNOWFLAKE = /^\d{1,25}$/;
 
 /**
  * The users a copy renders as mentions: those named by a `<@id>` token in
- * the text, which fidelity maps (relay-extras/fidelity/mentions.ts), and
+ * the text, which fidelity maps (src/modules/relay/fidelity/mentions.ts), and
  * the rest of Discord's `mentions` list. The replied-to user is in that
  * list when the reply pinged, but a history copy only quotes the reply,
  * with a plain name, so they count only when the text names them too.

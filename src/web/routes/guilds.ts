@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import type { Client as DiscordClient } from 'discord.js';
-import { LinkService } from '../../services/LinkService';
-import { WebhookService } from '../../services/WebhookService';
+import { LinkService } from '../../modules/links';
+import type { WebhookService } from '../../modules/relay';
 import logger from '../../core/logger/logger';
 import type { FluxerClientRef } from '../clientRefs';
 import {

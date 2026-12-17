@@ -5,7 +5,10 @@ import {
     CATEGORY_WARN_INTERVAL_MS,
     discordCategory,
 } from '../../src/guild-sync/index';
-import { excludedLinks, type LinkedChannel } from '../../src/guild-sync/links';
+import {
+    excludedLinks,
+    type LinkedChannel,
+} from '../../src/modules/relay/channelLinks';
 import { createRecordingLogger } from '../support/fakes';
 
 const link = (discordChannelId: string): LinkedChannel => ({

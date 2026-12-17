@@ -2,22 +2,22 @@ import { openReviewDatabase } from '../../src/db/review';
 import {
     migrationPreflight,
     reviewPage,
-} from '../../src/relay-extras/queueReview';
+} from '../../src/modules/relay/queueReview';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { Sequelize } from 'sequelize';
 import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
-import { SqlCatchUpStore } from '../../src/relay-extras/catchUp/store';
+import { SqlCatchUpStore } from '../../src/modules/relay/catchUp/store';
 import { createRecordingLogger } from '../support/fakes';
-import { idAt, NOW } from '../relay-extras/catch-up-fakes';
+import { idAt, NOW } from '../modules/relay/catch-up-fakes';
 import {
     CHANNEL_LINK,
     GUILD_LINK,
     prepareRelay,
     relayCases,
-} from '../relay-extras/catch-up-store-cases';
+} from '../modules/relay/catch-up-store-cases';
 
 /**
  * Catch-up's reads on a real Postgres (BF_TEST_POSTGRES_URL), in its own

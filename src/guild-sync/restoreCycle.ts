@@ -1,6 +1,6 @@
 import type { AddonLogger } from '../addons/isolation';
 import type { MissingCopy } from './diff';
-import type { ChannelLinker } from './links';
+import type { ChannelLinker } from '../modules/relay';
 import type { Finding, MapRow } from '../core/mapping/ops';
 import type { GuildReader } from './readers/reader';
 import {

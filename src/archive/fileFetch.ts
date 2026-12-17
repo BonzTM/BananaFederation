@@ -1,5 +1,5 @@
 import type { AddonLogger } from '../addons/isolation';
-import { FileGoneError } from '../services/fluxerFiles';
+import { FileGoneError } from '../modules/relay';
 import type { PostgresArchiveStore } from './store';
 import type { ArchiveFileStore, FileRef } from './types';
 

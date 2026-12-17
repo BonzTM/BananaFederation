@@ -5,10 +5,10 @@ import {
     TextChannel as DiscordTextChannel,
 } from 'discord.js';
 import type { Client as DiscordClient } from 'discord.js';
-import { GuildLink } from '../../db/entities/GuildLink';
-import { LinkService } from '../../services/LinkService';
-import { WebhookService } from '../../services/WebhookService';
-import { matchChannels } from '../../utils/channelMatcher';
+import { GuildLink } from '../../modules/links';
+import { LinkService } from '../../modules/links';
+import type { WebhookService } from '../../modules/relay';
+import { matchChannels } from '../../modules/links';
 import logger from '../../core/logger/logger';
 import type { FluxerClientRef } from '../clientRefs';
 import {

@@ -5,7 +5,7 @@ import {
     ChannelType,
     type ThreadEditOptions,
 } from 'discord.js';
-import type { LinkedChannel } from '../../src/guild-sync/links';
+import type { LinkedChannel } from '../../src/modules/relay/channelLinks';
 import type { FluxerThreadInfo } from '../../src/modules/threads/threadMirror';
 import {
     RelayBridge,

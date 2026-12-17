@@ -1,4 +1,4 @@
-import type { RelayPayload, WebhookRef } from '../guild-sync/links';
+import type { RelayPayload, WebhookRef } from '../modules/relay';
 
 /**
  * Shapes shared by the history importer, its store and the platform ports.

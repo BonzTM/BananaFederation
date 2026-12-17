@@ -14,7 +14,7 @@ import {
     isCommandMessage,
     relayCommandPrefix,
 } from '../../core/commands/commandPrefix';
-import { isContentEdit, type EditView } from '../../relay-extras/edits';
+import { isContentEdit, type EditView } from '../relay';
 import type { ThreadMessageEvent, ThreadRelay } from './threadRelay';
 
 /**
@@ -91,7 +91,7 @@ export function listenToDiscordThreads(
         ) => {
             const event = discordEvent(next);
             if (!event || next.partial) return;
-            // A pin or link preview is not an edit (relay-extras/edits.ts).
+            // A pin or link preview is not an edit (src/modules/relay/edits.ts).
             if (!isContentEdit(old, next, Date.now())) return;
             await relay.edited('discord', event, next);
         }
@@ -221,7 +221,7 @@ export function listenToFluxerThreads(
 
 /**
  * The Fluxer thread fields that thread settings sync compares
- * (readers/fluxer.ts fluxerThread): only a change in one of them
+ * (src/guild-sync/readers/fluxer.ts fluxerThread): only a change in one of them
  * schedules a cycle.
  */
 const SETTING_KEYS = [
@@ -251,8 +251,8 @@ export function settingsChanged(old: unknown, next: object): boolean {
 
 /**
  * Schedules a cycle when the settings of a synced Fluxer thread change,
- * as Discord's ThreadUpdate does (index.ts SOURCE_EVENTS): the cycle
- * writes the edit back to Discord (threadSettings.ts). The library emits
+ * as Discord's ThreadUpdate does (src/guild-sync/index.ts SOURCE_EVENTS): the cycle
+ * writes the edit back to Discord (src/modules/threads/threadSettings.ts). The library emits
  * ThreadUpdate for both CHANNEL_UPDATE and THREAD_UPDATE of a thread.
  * BananaFederation's own writes schedule a cycle too, which finds nothing to do.
  * Returns a function that stops it.

@@ -3,7 +3,7 @@ import type { GatewayIntentBits, Partials } from 'discord.js';
 import { StatusSignal } from '../guild-sync/statusSignal';
 import { ThreadResetPort } from '../guild-sync/threadResetJob';
 import type { RelayServices } from '../guild-sync/relayBridge';
-import type { LinkService } from '../services/LinkService';
+import type { LinkService } from '../modules/links';
 import type { AddonCommandDeps, DiscordCommandFactory } from './commands';
 import { parseCatchUpConfig, type CatchUpConfig } from '../core/config/catchUp';
 import { requireAddonConfig, type AddonConfig } from '../core/config/modules';
@@ -148,7 +148,7 @@ async function startConfiguredAddons(
 
 /**
  * BF_RELAY_CATCH_UP* for thread catch-up. The relay's start already
- * refused a bad value (relay-extras/catchUp/runtime.ts), so one here means
+ * refused a bad value (src/modules/relay/catchUp/runtime.ts), so one here means
  * off.
  */
 function threadCatchUpConfig(env: Env): CatchUpConfig | undefined {

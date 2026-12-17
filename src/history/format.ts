@@ -1,6 +1,6 @@
 import { defuseCommand } from '../core/commands/commandPrefix';
 import { createHash } from 'node:crypto';
-import type { RelayPayload } from '../guild-sync/links';
+import type { RelayPayload } from '../modules/relay';
 import { MAX_CONTENT_LENGTH } from '../core/platforms/limits';
 import { capMentions } from './mentions';
 import type { HistoryStore } from './store';

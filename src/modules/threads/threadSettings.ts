@@ -215,7 +215,7 @@ export interface ThreadPair {
     /**
      * True while the pair's history import is not finished: the import
      * opens and closes the destination thread, so its state is not a
-     * person's edit (history/importer.ts whileOpen).
+     * person's edit (src/history/importer.ts whileOpen).
      */
     readonly held: boolean;
 }

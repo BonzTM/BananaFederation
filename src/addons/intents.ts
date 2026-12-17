@@ -11,7 +11,7 @@ import { addonDatabaseState } from './state';
  * also take the relay down. It is requested only when identity is on.
  *
  * Guild Message Reactions (not privileged) feeds the live reaction relay
- * that starts with guild-sync (src/relay-extras).
+ * that starts with guild-sync (src/modules/relay).
  */
 export function addonDiscordIntents(
     config: AddonConfig,

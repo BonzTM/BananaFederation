@@ -1,6 +1,6 @@
 import { Webhook, type Client } from '@fluxerjs/core';
 import type { WebhookClient } from 'discord.js';
-import type { WebhookRef } from '../../guild-sync/links';
+import type { WebhookRef } from '../relay';
 
 /**
  * Webhooks aimed at a thread. The relay's send and edit helpers know only

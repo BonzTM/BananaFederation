@@ -2,7 +2,7 @@ import { TABLES } from '../../src/core/db/schema';
 import { ThreadRelay } from '../../src/modules/threads/threadRelay';
 import { FakeLinker } from '../guild-sync/fake-store';
 import { createRecordingLogger } from '../support/fakes';
-import { reviewThreads } from '../../src/relay-extras/queueReview';
+import { reviewThreads } from '../../src/modules/relay/queueReview';
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import type { Sequelize } from 'sequelize';

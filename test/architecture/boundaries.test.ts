@@ -17,24 +17,59 @@ const coreExceptions = new Set([
     'src/core/db/moduleMigrator.ts -> src/addons/isolation',
 ]);
 
-// Each value identifies the migration that removes the import.
-const moduleExceptions = new Map([
-    ['src/modules/threads/threadCatchUp.ts -> src/addons/host', 7],
-    ['src/modules/threads/threadCatchUp.ts -> src/services/relayAttempt', 4],
-    ['src/modules/threads/threadCatchUp.ts -> src/addons/isolation', 7],
-    [
-        'src/modules/threads/threadCatchUp.ts -> src/relay-extras/catchUp/select',
-        4,
-    ],
-    ['src/modules/threads/threadCatchUpStart.ts -> src/addons/isolation', 7],
-    ['src/modules/threads/threadEvents.ts -> src/relay-extras/edits', 4],
-    ['src/modules/threads/threadMirror.ts -> src/addons/isolation', 7],
-    ['src/modules/threads/threadMirror.ts -> src/guild-sync/links', 4],
-    ['src/modules/threads/threadRecovery.ts -> src/services/relayAttempt', 4],
-    ['src/modules/threads/threadRecovery.ts -> src/addons/isolation', 7],
-    ['src/modules/threads/threadRelay.ts -> src/addons/isolation', 7],
-    ['src/modules/threads/threadRelay.ts -> src/guild-sync/links', 4],
-    ['src/modules/threads/threadWebhook.ts -> src/guild-sync/links', 4],
+const moduleExceptions = new Set([
+    // Platform clients register commands and relays until event registration moves to wiring.
+    'src/discord.ts -> src/modules/links/commands/discord/AutolinkDiscordCommandHandler',
+    'src/discord.ts -> src/modules/links/commands/discord/HelpDiscordCommandHandler',
+    'src/discord.ts -> src/modules/links/commands/discord/LinkDiscordCommandHandler',
+    'src/discord.ts -> src/modules/links/commands/discord/ListDiscordCommandHandler',
+    'src/discord.ts -> src/modules/links/commands/discord/StatsDiscordCommandHandler',
+    'src/discord.ts -> src/modules/links/commands/discord/UnlinkDiscordCommandHandler',
+    'src/discord.ts -> src/modules/relay/messageRelay/DiscordToFluxerMessageRelay',
+    'src/discord.ts -> src/modules/relay/messageTransformer/DiscordMessageTransformer',
+    'src/fluxer.ts -> src/modules/links/commands/fluxer/AutolinkFluxerCommandHandler',
+    'src/fluxer.ts -> src/modules/links/commands/fluxer/HelpFluxerCommandHandler',
+    'src/fluxer.ts -> src/modules/links/commands/fluxer/LinkFluxerCommandHandler',
+    'src/fluxer.ts -> src/modules/links/commands/fluxer/ListFluxerCommandHandler',
+    'src/fluxer.ts -> src/modules/links/commands/fluxer/StatsFluxerCommandHandler',
+    'src/fluxer.ts -> src/modules/links/commands/fluxer/UnlinkFluxerCommandHandler',
+    'src/fluxer.ts -> src/modules/relay/messageRelay/FluxerToDiscordMessageRelay',
+    'src/fluxer.ts -> src/modules/relay/messageTransformer/FluxerMessageTransformer',
+    // The bridge builds message transformers until payload construction moves to wiring.
+    'src/guild-sync/relayBridge.ts -> src/modules/relay/messageTransformer/DiscordMessageTransformer',
+    'src/guild-sync/relayBridge.ts -> src/modules/relay/messageTransformer/FluxerMessageTransformer',
+    // Startup constructs the concrete repositories and relay services until wiring owns them.
+    'src/index.ts -> src/modules/links/db/sequelizerepos/SequelizeChannelLinkRepository',
+    'src/index.ts -> src/modules/links/db/sequelizerepos/SequelizeGuildLinkRepository',
+    'src/index.ts -> src/modules/links/db/sequelizerepos/SequelizeMessageLinkRepository',
+    'src/index.ts -> src/modules/relay/MessageQueueService',
+    'src/index.ts -> src/modules/relay/WebhookService',
+    'src/index.ts -> src/modules/relay/catchUp/runtime',
+    // Link commands need the webhook type until links owns its webhook port.
+    'src/modules/links/commands/discord/AutolinkDiscordCommandHandler.ts -> src/modules/relay',
+    'src/modules/links/commands/discord/LinkDiscordCommandHandler.ts -> src/modules/relay',
+    'src/modules/links/commands/discord/UnlinkDiscordCommandHandler.ts -> src/modules/relay',
+    'src/modules/links/commands/fluxer/AutolinkFluxerCommandHandler.ts -> src/modules/relay',
+    'src/modules/links/commands/fluxer/LinkFluxerCommandHandler.ts -> src/modules/relay',
+    'src/modules/links/commands/fluxer/UnlinkFluxerCommandHandler.ts -> src/modules/relay',
+    // Relay and threads use the add-on host until it moves into core.
+    'src/modules/relay/catchUp/gate.ts -> src/addons/isolation',
+    'src/modules/relay/catchUp/relayCatchUp.ts -> src/addons/isolation',
+    'src/modules/relay/catchUp/runner.ts -> src/addons/host',
+    'src/modules/relay/catchUp/runner.ts -> src/addons/isolation',
+    'src/modules/relay/catchUp/runtime.ts -> src/addons/loop',
+    'src/modules/relay/catchUp/runtime.ts -> src/addons/state',
+    'src/modules/relay/fidelity/types.ts -> src/addons/isolation',
+    'src/modules/relay/module.ts -> src/addons/host',
+    'src/modules/relay/pinRelay.ts -> src/addons/isolation',
+    'src/modules/relay/reactionRelay.ts -> src/addons/isolation',
+    'src/modules/relay/types.ts -> src/addons/isolation',
+    'src/modules/threads/threadCatchUp.ts -> src/addons/host',
+    'src/modules/threads/threadCatchUp.ts -> src/addons/isolation',
+    'src/modules/threads/threadCatchUpStart.ts -> src/addons/isolation',
+    'src/modules/threads/threadMirror.ts -> src/addons/isolation',
+    'src/modules/threads/threadRecovery.ts -> src/addons/isolation',
+    'src/modules/threads/threadRelay.ts -> src/addons/isolation',
 ]);
 
 // Use emitted requires so inline type specifiers and type re-exports cannot form cycles.
@@ -144,14 +179,26 @@ const lowerModules: Record<string, string[]> = {
     web: ['links', 'relay'],
 };
 
-function checkModule(from: string, target: string, to: string) {
+function checkModule(
+    from: string,
+    target: string,
+    to: string,
+    typeOnly: boolean
+) {
     const label = from + ' -> ' + to;
-    if (
-        from.startsWith('src/guild-sync/') &&
-        target.startsWith('src/modules/threads/')
-    )
-        assert.equal(target, 'src/modules/threads/index.ts', label);
-    if (moduleExceptions.has(label)) return;
+    if (moduleExceptions.has(label)) {
+        if (from.startsWith('src/modules/links/')) assert.ok(typeOnly, label);
+        return;
+    }
+    const composition =
+        from === 'src/main.ts' ||
+        from.startsWith('src/wiring/') ||
+        from.startsWith('src/tools/');
+    if (!composition && target.startsWith('src/modules/')) {
+        const root = 'src/modules/' + target.split('/')[2] + '/';
+        if (!from.startsWith(root))
+            assert.equal(target, root + 'index.ts', label);
+    }
     if (!from.startsWith('src/modules/') || target.startsWith('src/core/'))
         return;
     const owner = from.split('/')[2];
@@ -177,7 +224,7 @@ function valueGraph(files: string[], edges: Edge[]) {
             stem + '.d.ts',
         ].find((f) => graph.has(f));
         assert.ok(target, from + ' -> ' + to);
-        checkModule(from, target, to);
+        checkModule(from, target, to, typeOnly);
         if (!typeOnly) imports.add(target);
     }
     return graph;
@@ -213,7 +260,7 @@ it('checks import boundaries, runtime cycles and database ownership', (t) => {
     const { edges, files } = scan();
     edges.forEach(enforce);
     const labels = new Set(edges.map((e) => e.from + ' -> ' + e.to));
-    for (const label of [...coreExceptions, ...moduleExceptions.keys()])
+    for (const label of [...coreExceptions, ...moduleExceptions])
         assert.ok(labels.has(label), 'Stale exception: ' + label);
     checkReachability(valueGraph(files, edges));
     const pools = files

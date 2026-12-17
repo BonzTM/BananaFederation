@@ -4,7 +4,7 @@ import type {
     ChannelLinker,
     LinkedChannel,
     ThreadSource,
-} from '../../src/guild-sync/links';
+} from '../../src/modules/relay/channelLinks';
 import type { ReadResult } from '../../src/guild-sync/health';
 import { NoticeBoard } from '../../src/guild-sync/notices';
 import type { MapRow } from '../../src/core/mapping/ops';

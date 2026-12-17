@@ -6,7 +6,7 @@ import type { AddonLogger } from '../addons/isolation';
 import { RepeatingTask } from '../addons/loop';
 import { resolveMode } from '../guild-sync/cycle';
 import type { LinkedGuild } from '../core/mapping/guildLink';
-import type { ChannelLinker } from '../guild-sync/links';
+import type { ChannelLinker } from '../modules/relay';
 import { NoticeBoard, type SendNotice } from '../guild-sync/notices';
 import type { StatusSignal } from '../guild-sync/statusSignal';
 import { HISTORY_LOCK_KEY } from '../core/db/leaderLock';

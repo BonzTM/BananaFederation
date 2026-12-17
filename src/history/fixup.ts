@@ -1,5 +1,5 @@
 import type { AddonLogger } from '../addons/isolation';
-import type { RelayPayload } from '../guild-sync/links';
+import type { RelayPayload } from '../modules/relay';
 import { copyText, type HistoryEditor } from './editor';
 import { describeError, isTransient } from './errors';
 import {
@@ -22,7 +22,7 @@ import type { HistoryPorts, ImportedMessage } from './types';
 /**
  * Renders imported copies again once a member they mention links accounts:
  * a copy made before the link shows a plain @name, and fidelity maps the
- * mention only for linked members (relay-extras/fidelity). Each copy is
+ * mention only for linked members (src/modules/relay/fidelity). Each copy is
  * rebuilt exactly as the importer builds it (CopyFormatter) and edited
  * through HistoryEditor, which opens a closed thread for the edit, only
  * when the new text differs from the copy's recorded hash.

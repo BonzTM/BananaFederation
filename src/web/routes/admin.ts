@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import type { Client as DiscordClient } from 'discord.js';
-import { LinkService } from '../../services/LinkService';
-import { WebhookService } from '../../services/WebhookService';
-import { DbStatsService } from '../../services/DbStatsService';
-import type StatsService from '../../services/statsService/StatsService';
+import { LinkService } from '../../modules/links';
+import type { WebhookService } from '../../modules/relay';
+import { DbStatsService } from '../../modules/links';
+import type { StatsService } from '../../modules/links';
 import { getHeapUsageMB } from '../../core/util/memory';
 import { GIT_COMMIT, REPO_URL } from '../../core/config/env';
 import type { FluxerClientRef } from '../clientRefs';

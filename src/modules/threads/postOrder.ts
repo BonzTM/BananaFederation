@@ -15,7 +15,7 @@ import {
 /**
  * Failures in a row after which a post stops holding up the newer posts
  * in its channel. They go ahead, and the broken post lands out of order
- * whenever it is created. With failures.ts's backoff this is a few hours.
+ * whenever it is created. With src/guild-sync/failures.ts's backoff this is a few hours.
  */
 export const MAX_BLOCKING_FAILURES = 5;
 

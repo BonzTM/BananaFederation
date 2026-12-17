@@ -1,4 +1,4 @@
-import { webhookName } from '../relay-extras/fidelity/profile';
+import { webhookName } from '../modules/relay';
 
 /** The names Discord holds for one member of one server. */
 export interface DiscordNames {
@@ -11,7 +11,7 @@ export interface DiscordNames {
 /**
  * The name a Fluxer copy shows, exactly as the relay picks it: the server
  * nickname, else the global display name, else the username
- * (relay-extras/fidelity/sources.ts discordAuthor), falling back to the
+ * (src/modules/relay/fidelity/sources.ts discordAuthor), falling back to the
  * username when Fluxer would refuse the name (fidelity/view.ts finishWith).
  */
 export function copyName(names: DiscordNames): string {

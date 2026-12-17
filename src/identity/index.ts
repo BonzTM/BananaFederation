@@ -24,7 +24,7 @@ import { followFluxerClient } from '../core/platforms/followFluxerClient';
 import { HistoryEditor, type EditorThreads } from '../history/editor';
 import { PostgresHistoryStore } from '../history/store';
 import type { HistoryPorts } from '../history/types';
-import type { ChannelLinker } from '../guild-sync/links';
+import type { ChannelLinker } from '../modules/relay';
 import {
     describeUser,
     handleDm,

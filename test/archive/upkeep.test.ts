@@ -4,7 +4,7 @@ import { FileFetcher } from '../../src/archive/fileFetch';
 import type { FileRetry, MessageRow } from '../../src/archive/store';
 import type { FileRef } from '../../src/archive/types';
 import { ArchiveUpkeep } from '../../src/archive/upkeep';
-import { FileGoneError } from '../../src/services/fluxerFiles';
+import { FileGoneError } from '../../src/modules/relay/fluxerFiles';
 import { createRecordingLogger } from '../support/fakes';
 import { attachment, rawMessage } from './fakes';
 
