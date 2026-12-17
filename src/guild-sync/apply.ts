@@ -24,7 +24,7 @@ import {
     isThreadCreate,
     threadParents,
     type ThreadCreate,
-} from './postOrder';
+} from '../modules/threads';
 import {
     botHeldBits,
     everyoneHidden,

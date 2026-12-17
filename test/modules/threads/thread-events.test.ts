@@ -10,13 +10,13 @@ import { Events, MessageType, type Client } from 'discord.js';
 import {
     FLUXER_FALLBACK_WATCH_MS,
     followFluxerClient,
-} from '../../src/core/platforms/followFluxerClient';
+} from '../../../src/core/platforms/followFluxerClient';
 import {
     listenToDiscordThreads,
     listenToFluxerThreadSettings,
     listenToFluxerThreads,
-} from '../../src/guild-sync/threadEvents';
-import type { ThreadRelay } from '../../src/guild-sync/threadRelay';
+} from '../../../src/modules/threads/threadEvents';
+import type { ThreadRelay } from '../../../src/modules/threads/threadRelay';
 
 type Wrap = Parameters<typeof listenToDiscordThreads>[2];
 

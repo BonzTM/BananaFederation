@@ -1,6 +1,6 @@
 # Relay recovery
 
-[Channel recovery](../../src/relay-extras/catchUp) belongs to the base relay. [Thread recovery](../../src/guild-sync/threadCatchUp.ts) belongs to guild sync. They have different coverage.
+[Channel recovery](../../src/relay-extras/catchUp) belongs to the base relay. [Thread recovery](../../src/modules/threads/threadCatchUp.ts) belongs to guild sync. They have different coverage.
 
 ## Channel recovery
 
@@ -16,12 +16,12 @@ A checkpoint records **handoff coverage**. Queue expiry, destination deletion or
 
 **Upgrade warning.** The first scan under [migration 00018](../../src/core/db/moduleMigrations/00018-thread-recovery.ts) can revisit the full configured age window. Review unrecorded legacy posts before enabling a candidate. A pre-upgrade send with no surviving mapping can still duplicate.
 
-[Startup](../../src/guild-sync/threadCatchUpStart.ts) holds up to 1,000 live creates. Further creates go directly to the relay. Live edits and deletes take precedence over a stale page. The relay remembers changes to up to 1,000 messages during the pass. Overflow prevents further scanned sends until the pass ends.
+[Startup](../../src/modules/threads/threadCatchUpStart.ts) holds up to 1,000 live creates. Further creates go directly to the relay. Live edits and deletes take precedence over a stale page. The relay remembers changes to up to 1,000 messages during the pass. Overflow prevents further scanned sends until the pass ends.
 
 - Read active threads on both sides. Start at the later of the age floor and the last completed page for this thread mapping and direction. The newest copied reply can coexist with an earlier gap.
 - Validate page IDs and thread scope before sending. Check message mappings, history coverage and forum starters. Keep filtered raw IDs for pagination. Commit a checkpoint only for an active pair after the full page succeeds. A failed send, pending reply, interruption inside the page or stale pair leaves that page open.
-- [Reserve each ordinary thread reply](../../src/guild-sync/threadRecovery.ts) before the send. Store identifiers and time only. Save a valid receipt before finalizing. Insert the mapping and remove the reservation in one statement. A later attempt can repair that mapping without repeating the POST. Release the reservation if the send throws or returns an invalid ID. A lost response can lead to a duplicate on retry. If the destination accepts a live thread reply but the bridge fails to save its receipt, the bridge sends the reply again after about five minutes.
-- [Park failed live replies](../../src/guild-sync/threadRelay.ts) for ordered retry. The relay checks parked threads every 15 seconds and after each sync cycle. A new reply can also trigger a retry. Waiting for a fresh reservation does not count toward the three failed retries. Parked replies expire after six hours. An unrecorded structure write stops add-ons instead of entering this retry path.
+- [Reserve each ordinary thread reply](../../src/modules/threads/threadRecovery.ts) before the send. Store identifiers and time only. Save a valid receipt before finalizing. Insert the mapping and remove the reservation in one statement. A later attempt can repair that mapping without repeating the POST. Release the reservation if the send throws or returns an invalid ID. A lost response can lead to a duplicate on retry. If the destination accepts a live thread reply but the bridge fails to save its receipt, the bridge sends the reply again after about five minutes.
+- [Park failed live replies](../../src/modules/threads/threadRelay.ts) for ordered retry. The relay checks parked threads every 15 seconds and after each sync cycle. A new reply can also trigger a retry. Waiting for a fresh reservation does not count toward the three failed retries. Parked replies expire after six hours. An unrecorded structure write stops add-ons instead of entering this retry path.
 - A reset drops the checkpoint with its mapping. Reservations survive reset. The single writer can reclaim an unreceipted reservation from a previous process immediately. If cleanup fails in this process, a later attempt can reclaim the reservation once it is older than five minutes and the send has ended. Saved receipts never expire. Forum starter creation and history imports use separate paths.
 
 The startup pass covers at most 50 linked guilds, 500 active threads per side and ten pages per thread. More than 50 guilds fails the listing. The pass has a ten-minute budget for starting work. A request can outlive its wait deadline. Unread sides, incomplete threads and failures appear in the startup report. Continuation requires another startup with the source still active and within the age window. There is no recurring thread scan.

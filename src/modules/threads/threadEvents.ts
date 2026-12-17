@@ -13,8 +13,8 @@ import {
 import {
     isCommandMessage,
     relayCommandPrefix,
-} from '../core/commands/commandPrefix';
-import { isContentEdit, type EditView } from '../relay-extras/edits';
+} from '../../core/commands/commandPrefix';
+import { isContentEdit, type EditView } from '../../relay-extras/edits';
 import type { ThreadMessageEvent, ThreadRelay } from './threadRelay';
 
 /**

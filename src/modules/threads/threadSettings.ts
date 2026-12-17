@@ -1,13 +1,13 @@
-import { snowflakeTime } from '../core/util/snowflake';
+import { snowflakeTime } from '../../core/util/snowflake';
 import type {
     FieldChange,
     Finding,
     JsonValue,
     PlanOp,
-} from '../core/mapping/ops';
-import type { Fields } from '../core/mapping/project';
-import type { ChannelSnap, ThreadSnap } from '../core/mapping/snapshot';
-import { lastActivityId, THREAD_ONLY_TYPES } from '../core/mapping/snapshot';
+} from '../../core/mapping/ops';
+import type { Fields } from '../../core/mapping/project';
+import type { ChannelSnap, ThreadSnap } from '../../core/mapping/snapshot';
+import { lastActivityId, THREAD_ONLY_TYPES } from '../../core/mapping/snapshot';
 
 /**
  * Thread and forum post settings sync both ways; the rest of the server

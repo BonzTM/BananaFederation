@@ -13,7 +13,13 @@ import {
     flagNames,
     translatePermissions,
 } from '../core/platforms/permissions';
-import { oldestFirstPerParent } from './postOrder';
+import {
+    oldestFirstPerParent,
+    archivedWhileIdle,
+    compareThread,
+    planThreadPair,
+    writableFields,
+} from '../modules/threads';
 import type { Fields, ProjectionContext } from '../core/mapping/project';
 import {
     botHeldBits,
@@ -45,12 +51,6 @@ import {
     channelKind,
     copyType,
 } from '../core/mapping/snapshot';
-import {
-    archivedWhileIdle,
-    compareThread,
-    planThreadPair,
-    writableFields,
-} from './threadSettings';
 
 /** Fluxer refuses a 51st channel in one category (ChannelHelpers.ts). */
 export const MAX_CHANNELS_PER_CATEGORY = 50;

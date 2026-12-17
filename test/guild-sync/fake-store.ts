@@ -15,23 +15,25 @@ import type {
     ThreadPatch,
 } from '../../src/guild-sync/writers/writer';
 import type { GuildSnapshot } from '../../src/core/mapping/snapshot';
+import { LEADER_LOCK_KEY } from '../../src/core/db/leaderLock';
 import {
-    LEADER_LOCK_KEY,
     RESTORE_OP,
     THREAD_RESET_OP,
     type AuditEntry,
     type CopiedThread,
     type GuildSyncStore,
-    type MappedCounts,
-    type NewMapping,
     type RestoreCleared,
     type RestoreTarget,
     type StatusMessageRef,
     type SyncSettings,
-    type ThreadMessage,
     type ThreadResetAudit,
     type ThreadResetCleared,
 } from '../../src/guild-sync/store';
+import type {
+    MappedCounts,
+    NewMapping,
+} from '../../src/core/mapping/objectMap';
+import type { ThreadMessage } from '../../src/core/mapping/threadMessages';
 import type { HistoryJob } from '../../src/history/types';
 import type { DestMissingUpdate } from '../../src/guild-sync/restore';
 

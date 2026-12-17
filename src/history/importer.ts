@@ -2,7 +2,7 @@ import { cutoffBefore, snowflakeMillis } from '../core/util/snowflake';
 import { randomUUID } from 'node:crypto';
 import { disposition } from '../services/relayAttempt';
 import type { AddonLogger } from '../addons/isolation';
-import type { LinkedGuild } from '../guild-sync/cycle';
+import type { LinkedGuild } from '../core/mapping/guildLink';
 import type { ChannelLinker, RelayPayload } from '../guild-sync/links';
 import type { MapRow } from '../core/mapping/ops';
 import {

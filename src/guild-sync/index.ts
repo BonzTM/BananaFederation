@@ -12,13 +12,24 @@ import {
     runCycle,
     type CycleDeps,
     type CycleOutcome,
-    type LinkedGuild,
 } from './cycle';
+import type { LinkedGuild } from '../core/mapping/guildLink';
 import { CycleBackoff, guardCycle } from './cycleGuard';
 import { StoredFailureLedger, type FailureLedger } from './failures';
 import { PostgresFailureCountStore } from './failureStore';
-import { PostgresParkedMessages } from './parkedMessages';
-import { ThreadMirror, type ThreadMirrorPorts } from './threadMirror';
+import {
+    PostgresParkedMessages,
+    ThreadMirror,
+    type ThreadMirrorPorts,
+    type ThreadRelayStore,
+    listenToDiscordThreads,
+    listenToFluxerThreadSettings,
+    listenToFluxerThreads,
+    PostgresThreadRecovery,
+    startThreadCatchUp,
+    ThreadRelay,
+    type ThreadRelayPorts,
+} from '../modules/threads';
 import { excludedLinks, type ChannelLinker, type ThreadSource } from './links';
 import { NoticeBoard } from './notices';
 import { discordNoticeSender, discordStatusMessenger } from './notifier';
@@ -27,22 +38,10 @@ import { FluxerGuildReader } from './readers/fluxer';
 import { DEFAULT_SCHEDULE, SyncScheduler } from './scheduler';
 import { PostgresHistoryStore } from '../history/store';
 import { PostgresIdentityStore } from '../identity/store';
-import {
-    PostgresGuildSyncStore,
-    type GuildSyncStore,
-    type ThreadRelayStore,
-} from './store';
+import { PostgresGuildSyncStore, type GuildSyncStore } from './store';
 import { StatusBoard } from './statusBoard';
 import type { StatusSignal } from './statusSignal';
 import { followFluxerClient } from '../core/platforms/followFluxerClient';
-import {
-    listenToDiscordThreads,
-    listenToFluxerThreadSettings,
-    listenToFluxerThreads,
-} from './threadEvents';
-import { PostgresThreadRecovery } from './threadRecovery';
-import { startThreadCatchUp } from './threadCatchUpStart';
-import { ThreadRelay, type ThreadRelayPorts } from './threadRelay';
 import { ThreadResetRunner, type ThreadResetPort } from './threadResetJob';
 import { DiscordThreadWriter } from './writers/discord';
 import { FluxerGuildWriter, type FluxerWebhookSend } from './writers/fluxer';

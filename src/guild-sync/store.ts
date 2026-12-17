@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
 import {
     OBJECT_KINDS,
-    OBJECT_STATES,
     PLAN_STATUSES,
     SYNC_DIRECTIONS,
     SYNC_MODES,
@@ -22,6 +21,28 @@ import type { Plan, PlanBody } from './plan';
 import type { DestMissingUpdate } from './restore';
 import type { GuildSnapshot } from '../core/mapping/snapshot';
 import { countObjects } from '../core/mapping/snapshot';
+import { PostgresLeaderLock, LEADER_LOCK_KEY } from '../core/db/leaderLock';
+import {
+    StoreDataError,
+    type Row,
+    oneOf,
+    int,
+    optionalId,
+} from '../core/db/storeData';
+import {
+    PostgresObjectMap,
+    MAX_MAP_ROWS,
+    type AppliedFields,
+    type NewMapping,
+    type MappedCounts,
+} from '../core/mapping/objectMap';
+import {
+    PostgresThreadMessages,
+    type ThreadMessage,
+} from '../core/mapping/threadMessages';
+import { PostgresThreadStore, type ThreadRelayStore } from '../modules/threads';
+
+export { StoreDataError };
 
 /** `addon_settings` for one guild link. */
 export interface SyncSettings extends GuardSettings, ShrinkLimits {
@@ -36,27 +57,10 @@ export interface SyncSettings extends GuardSettings, ShrinkLimits {
     readonly enforceDrift: boolean;
 }
 
-type AppliedFields = Readonly<Record<string, JsonValue>>;
-
 /** Where guild-sync's live status message for a link was posted. */
 export interface StatusMessageRef {
     readonly channelId: string;
     readonly messageId: string;
-}
-
-/** Active object map rows, by kind. A kind with no rows is absent. */
-export type MappedCounts = Readonly<Partial<Record<ObjectKind, number>>>;
-
-/** A new `addon_object_map` row. */
-export interface NewMapping {
-    readonly guildLinkId: string;
-    readonly kind: ObjectKind;
-    /** Null on the source side for an object with no source (archive category). */
-    readonly discordId: string | null;
-    readonly fluxerId: string | null;
-    /** False for an object that existed before, such as @everyone. */
-    readonly createdBySync: boolean;
-    readonly appliedFields: AppliedFields;
 }
 
 /** One `addon_audit_log` row: a write that was attempted. */
@@ -74,15 +78,6 @@ export interface AuditEntry {
      * platform then refused outright (adopt.ts).
      */
     readonly result: 'ok' | 'failed' | 'intent' | 'refused';
-}
-
-/** The two copies of one message relayed inside a thread. */
-export interface ThreadMessage {
-    readonly guildLinkId: string;
-    readonly discordThreadId: string;
-    readonly fluxerThreadId: string;
-    readonly discordMessageId: string;
-    readonly fluxerMessageId: string;
 }
 
 /** A Fluxer thread copy that a thread reset deletes (threadReset.ts). */
@@ -140,33 +135,6 @@ function sumCleared(
         }
     }
     return total;
-}
-
-/** The database access the thread relay needs. */
-export interface ThreadRelayStore {
-    /** The active thread pair that holds this thread, on either side. */
-    findThreadPair(
-        side: SnapshotSide,
-        threadId: string
-    ): Promise<{
-        guildLinkId: string;
-        discordId: string;
-        fluxerId: string;
-    } | null>;
-    saveThreadMessage(message: ThreadMessage, now: Date): Promise<void>;
-    findThreadMessage(
-        side: SnapshotSide,
-        messageId: string
-    ): Promise<ThreadMessage | null>;
-    deleteThreadMessage(side: SnapshotSide, messageId: string): Promise<void>;
-    /**
-     * True when history import copied this Discord reply, or covered it:
-     * it is at or before the cutoff of the thread's finished history job.
-     */
-    historyCovers?(
-        discordThreadId: string,
-        discordMessageId: string
-    ): Promise<boolean>;
 }
 
 /** The database access one cycle needs. The cycle depends only on this. */
@@ -300,48 +268,6 @@ export interface GuildSyncStore {
     ): Promise<RestoreCleared>;
 }
 
-/** Arbitrary constant: 'bfsg' in ASCII. Shared by every bridge instance. */
-export const LEADER_LOCK_KEY = 0x62667367;
-/** 'bfhi': the history import loop. */
-export const HISTORY_LOCK_KEY = 0x62666869;
-/** 'bfid': the account-linking role sweep. */
-export const IDENTITY_LOCK_KEY = 0x62666964;
-
-export class StoreDataError extends Error {
-    constructor(message: string) {
-        super(message);
-        this.name = 'StoreDataError';
-    }
-}
-
-type Row = Record<string, unknown>;
-
-function oneOf<T extends string>(
-    values: readonly T[],
-    value: unknown,
-    field: string
-): T {
-    const match = values.find((candidate) => candidate === value);
-    if (match === undefined) {
-        throw new StoreDataError(`${field} has an unknown value`);
-    }
-    return match;
-}
-
-function int(value: unknown, field: string): number {
-    if (typeof value !== 'number' || !Number.isInteger(value)) {
-        throw new StoreDataError(`${field} is not an integer`);
-    }
-    return value;
-}
-
-function optionalId(value: unknown, field: string): string | null {
-    if (value === null) return null;
-    if (typeof value !== 'string')
-        throw new StoreDataError(`${field} is not a string`);
-    return value;
-}
-
 /** Parses an `addon_settings` row. Rows are validated, not trusted. */
 export function parseSettings(row: Row): SyncSettings {
     if (typeof row.killSwitch !== 'boolean') {
@@ -375,46 +301,6 @@ export function parseSettings(row: Row): SyncSettings {
         deleteBudgetPerDay: int(row.deleteBudgetPerDay, 'deleteBudgetPerDay'),
         writeCapPerCycle: int(row.writeCapPerCycle, 'writeCapPerCycle'),
     };
-}
-
-function optionalDate(value: unknown, field: string): Date | null {
-    if (value === null) return null;
-    if (!(value instanceof Date)) {
-        throw new StoreDataError(`${field} is not a date`);
-    }
-    return value;
-}
-
-/** Parses an `addon_object_map` row. */
-export function parseMapRow(row: Row): MapRow {
-    if (typeof row.id !== 'string' || typeof row.createdBySync !== 'boolean') {
-        throw new StoreDataError('object map row is malformed');
-    }
-    return {
-        id: row.id,
-        kind: oneOf(OBJECT_KINDS, row.kind, 'kind'),
-        discordId: optionalId(row.discordId, 'discordId'),
-        fluxerId: optionalId(row.fluxerId, 'fluxerId'),
-        state: oneOf(OBJECT_STATES, row.state, 'state'),
-        createdBySync: row.createdBySync,
-        missingSince: optionalDate(row.missingSince, 'missingSince'),
-        missingCount: int(row.missingCount, 'missingCount'),
-        destMissingSince: optionalDate(
-            row.destMissingSince,
-            'destMissingSince'
-        ),
-        destMissingCount: int(row.destMissingCount, 'destMissingCount'),
-        appliedFields: parseApplied(row.appliedFields),
-    };
-}
-
-/** `appliedFields` is NULL or a JSON object. Only the bridge writes it. */
-function parseApplied(value: unknown): AppliedFields | null {
-    if (value === null || value === undefined) return null;
-    if (typeof value !== 'object' || Array.isArray(value)) {
-        throw new StoreDataError('appliedFields is not an object');
-    }
-    return value as AppliedFields;
 }
 
 const PLAN_LISTS = ['ops', 'deferred', 'findings'] as const;
@@ -482,23 +368,6 @@ export function parseSnapshot(payload: unknown): GuildSnapshot {
 /** Plans kept per link however old: `sync status` and debugging use them. */
 export const PLANS_KEPT_PER_LINK = 20;
 
-/**
- * Upper bound on map rows per guild link: roles, channels, expressions and
- * every synced thread and forum post, which is where most rows come from.
- */
-export const MAX_MAP_ROWS = 100_000;
-
-/**
- * The object map is over MAX_MAP_ROWS. Only that link's cycle stops: it is
- * a size limit, not corrupt data, so the add-ons stay in their mode.
- */
-export class MapTooLargeError extends Error {
-    constructor(message: string) {
-        super(message);
-        this.name = 'MapTooLargeError';
-    }
-}
-
 /** A create-intent audit row, or nothing when it is malformed. */
 function parseIntent(row: Row): CreateIntent[] {
     const after = row.after as { name?: unknown; refused?: unknown } | null;
@@ -534,21 +403,6 @@ export function parseStatusMessage(row: Row): StatusMessageRef | null {
         'statusMessageId'
     );
     return channelId && messageId ? { channelId, messageId } : null;
-}
-
-/** Map row counts by kind, from `SELECT kind, count(*)` rows. */
-export function parseMappedCounts(rows: readonly Row[]): MappedCounts {
-    const counts: Partial<Record<ObjectKind, number>> = {};
-    for (const row of rows.slice(0, OBJECT_KINDS.length)) {
-        const kind = oneOf(OBJECT_KINDS, row.kind, 'kind');
-        // count() is bigint, which pg returns as text.
-        const count = Number(row.count);
-        if (!Number.isSafeInteger(count) || count < 0) {
-            throw new StoreDataError('map row count is not a count');
-        }
-        counts[kind] = count;
-    }
-    return counts;
 }
 
 /** Rows a DELETE removed, from the pg result Sequelize passes back. */
@@ -717,48 +571,27 @@ export const RESTORE_OP = 'restore';
 export class PostgresGuildSyncStore
     implements GuildSyncStore, ThreadRelayStore
 {
+    private readonly leaderLock: PostgresLeaderLock;
+    private readonly objectMap: PostgresObjectMap;
+    private readonly threadMessages: PostgresThreadMessages;
+    private readonly threadStore: PostgresThreadStore;
+
     constructor(private readonly db: Sequelize) {
         if (db.getDialect() !== 'postgres') {
             throw new StoreDataError('guild-sync needs Postgres');
         }
+        this.leaderLock = new PostgresLeaderLock(db);
+        this.objectMap = new PostgresObjectMap(db);
+        this.threadMessages = new PostgresThreadMessages(db);
+        this.threadStore = new PostgresThreadStore(db);
     }
 
-    async withLeaderLock<T>(
+    withLeaderLock<T>(
         holder: string,
         fn: (held: () => Promise<boolean>) => Promise<T>,
         key = LEADER_LOCK_KEY
     ): Promise<{ ran: true; value: T } | { ran: false }> {
-        // A transaction-scoped advisory lock is released on commit, on
-        // rollback and when the connection dies, so it never goes stale.
-        return this.db.transaction(async (transaction) => {
-            // The lock lives on this transaction's connection. If that
-            // connection is gone, so is the lock, and writes must stop.
-            const held = () =>
-                this.db
-                    .query('SELECT 1', { type: QueryTypes.SELECT, transaction })
-                    .then(
-                        () => true,
-                        () => false
-                    );
-            const [row] = await this.db.query<{ locked: boolean }>(
-                'SELECT pg_try_advisory_xact_lock($1) AS locked',
-                {
-                    bind: [key],
-                    type: QueryTypes.SELECT,
-                    transaction,
-                }
-            );
-            if (!row?.locked) return { ran: false as const };
-            if (key !== LEADER_LOCK_KEY) {
-                return { ran: true as const, value: await fn(held) };
-            }
-            await this.db.query(
-                `INSERT INTO ${TABLES.leaderLock} (id, holder, "acquiredAt", "heartbeatAt") VALUES (1, $1, now(), now())
-                 ON CONFLICT (id) DO UPDATE SET holder = $1, "acquiredAt" = now(), "heartbeatAt" = now()`,
-                { bind: [holder] }
-            );
-            return { ran: true as const, value: await fn(held) };
-        });
+        return this.leaderLock.withLeaderLock(holder, fn, key);
     }
 
     async loadSettings(guildLinkId: string): Promise<SyncSettings> {
@@ -776,19 +609,8 @@ export class PostgresGuildSyncStore
         return parseSettings(rows[0]);
     }
 
-    async loadObjectMap(guildLinkId: string): Promise<MapRow[]> {
-        const rows = await this.db.query<Row>(
-            `SELECT id, kind, "discordId", "fluxerId", state, "createdBySync", "missingSince", "missingCount",
-                    "destMissingSince", "destMissingCount", "appliedFields"
-             FROM ${TABLES.objectMap} WHERE "guildLinkId" = $1 ORDER BY id LIMIT $2`,
-            { bind: [guildLinkId, MAX_MAP_ROWS + 1], type: QueryTypes.SELECT }
-        );
-        if (rows.length > MAX_MAP_ROWS) {
-            throw new MapTooLargeError(
-                `object map has over ${MAX_MAP_ROWS} rows`
-            );
-        }
-        return rows.map(parseMapRow);
+    loadObjectMap(guildLinkId: string): Promise<MapRow[]> {
+        return this.objectMap.loadObjectMap(guildLinkId);
     }
 
     async lastSnapshot(
@@ -950,48 +772,16 @@ export class PostgresGuildSyncStore
         return rowCount(meta);
     }
 
-    async insertMapping(mapping: NewMapping, now: Date): Promise<MapRow> {
-        const id = randomUUID();
-        await this.db.query(
-            `INSERT INTO ${TABLES.objectMap} (id, "guildLinkId", kind, "discordId", "fluxerId", state, "createdBySync", "appliedFields", "createdAt", "updatedAt")
-             VALUES ($1, $2, $3, $4, $5, 'active', $6, $7::jsonb, $8, $8)`,
-            {
-                bind: [
-                    id,
-                    mapping.guildLinkId,
-                    mapping.kind,
-                    mapping.discordId,
-                    mapping.fluxerId,
-                    mapping.createdBySync,
-                    JSON.stringify(mapping.appliedFields),
-                    now,
-                ],
-            }
-        );
-        return {
-            id,
-            kind: mapping.kind,
-            discordId: mapping.discordId,
-            fluxerId: mapping.fluxerId,
-            state: 'active',
-            createdBySync: mapping.createdBySync,
-            missingSince: null,
-            missingCount: 0,
-            destMissingCount: 0,
-            destMissingSince: null,
-            appliedFields: mapping.appliedFields,
-        };
+    insertMapping(mapping: NewMapping, now: Date): Promise<MapRow> {
+        return this.objectMap.insertMapping(mapping, now);
     }
 
-    async saveApplied(
+    saveApplied(
         rowId: string,
         fields: AppliedFields,
         now: Date
     ): Promise<void> {
-        await this.db.query(
-            `UPDATE ${TABLES.objectMap} SET "appliedFields" = $2::jsonb, "updatedAt" = $3 WHERE id = $1`,
-            { bind: [rowId, JSON.stringify(fields), now] }
-        );
+        return this.objectMap.saveApplied(rowId, fields, now);
     }
 
     async audit(entry: AuditEntry, now: Date): Promise<void> {
@@ -1084,15 +874,8 @@ export class PostgresGuildSyncStore
         return this.setSetting(guildLinkId, 'approvedPlanId', planId, now);
     }
 
-    async setRowState(
-        rowId: string,
-        state: ObjectState,
-        now: Date
-    ): Promise<void> {
-        await this.db.query(
-            `UPDATE ${TABLES.objectMap} SET state = $2, "updatedAt" = $3 WHERE id = $1`,
-            { bind: [rowId, state, now] }
-        );
+    setRowState(rowId: string, state: ObjectState, now: Date): Promise<void> {
+        return this.objectMap.setRowState(rowId, state, now);
     }
 
     async getPlan(planId: string): Promise<Plan | null> {
@@ -1140,113 +923,38 @@ export class PostgresGuildSyncStore
         );
     }
 
-    async countMapped(guildLinkId: string): Promise<MappedCounts> {
-        const rows = await this.db.query<Row>(
-            `SELECT kind, count(*) AS count FROM ${TABLES.objectMap}
-             WHERE "guildLinkId" = $1 AND state = 'active' GROUP BY kind`,
-            { bind: [guildLinkId], type: QueryTypes.SELECT }
-        );
-        return parseMappedCounts(rows);
+    countMapped(guildLinkId: string): Promise<MappedCounts> {
+        return this.objectMap.countMapped(guildLinkId);
     }
 
-    async findThreadPair(side: SnapshotSide, threadId: string) {
-        const column = side === 'discord' ? 'discordId' : 'fluxerId';
-        const rows = await this.db.query<Row>(
-            `SELECT "guildLinkId", "discordId", "fluxerId" FROM ${TABLES.objectMap}
-             WHERE kind = 'thread' AND state = 'active' AND "${column}" = $1 LIMIT 1`,
-            { bind: [threadId], type: QueryTypes.SELECT }
-        );
-        const row = rows[0];
-        if (
-            typeof row?.guildLinkId !== 'string' ||
-            typeof row.discordId !== 'string' ||
-            typeof row.fluxerId !== 'string'
-        ) {
-            return null;
-        }
-        return {
-            guildLinkId: row.guildLinkId,
-            discordId: row.discordId,
-            fluxerId: row.fluxerId,
-        };
+    findThreadPair(side: SnapshotSide, threadId: string) {
+        return this.threadMessages.findThreadPair(side, threadId);
     }
 
-    async saveThreadMessage(message: ThreadMessage, now: Date): Promise<void> {
-        await this.db.query(
-            `INSERT INTO ${TABLES.threadMessages} ("guildLinkId", "discordThreadId", "fluxerThreadId", "discordMessageId", "fluxerMessageId", "createdAt")
-             VALUES ($1, $2, $3, $4, $5, $6)`,
-            {
-                bind: [
-                    message.guildLinkId,
-                    message.discordThreadId,
-                    message.fluxerThreadId,
-                    message.discordMessageId,
-                    message.fluxerMessageId,
-                    now,
-                ],
-            }
-        );
+    saveThreadMessage(message: ThreadMessage, now: Date): Promise<void> {
+        return this.threadStore.saveThreadMessage(message, now);
     }
 
-    async findThreadMessage(
+    findThreadMessage(
         side: SnapshotSide,
         messageId: string
     ): Promise<ThreadMessage | null> {
-        const column =
-            side === 'discord' ? 'discordMessageId' : 'fluxerMessageId';
-        const rows = await this.db.query<Row>(
-            `SELECT "guildLinkId", "discordThreadId", "fluxerThreadId", "discordMessageId", "fluxerMessageId"
-             FROM ${TABLES.threadMessages} WHERE "${column}" = $1 LIMIT 1`,
-            { bind: [messageId], type: QueryTypes.SELECT }
-        );
-        const row = rows[0];
-        if (!row) return null;
-        const text = (field: string) => {
-            const value = row[field];
-            if (typeof value !== 'string') {
-                throw new StoreDataError(`thread message ${field} is missing`);
-            }
-            return value;
-        };
-        return {
-            guildLinkId: text('guildLinkId'),
-            discordThreadId: text('discordThreadId'),
-            fluxerThreadId: text('fluxerThreadId'),
-            discordMessageId: text('discordMessageId'),
-            fluxerMessageId: text('fluxerMessageId'),
-        };
+        return this.threadMessages.findThreadMessage(side, messageId);
     }
 
-    async deleteThreadMessage(
-        side: SnapshotSide,
-        messageId: string
-    ): Promise<void> {
-        const column =
-            side === 'discord' ? 'discordMessageId' : 'fluxerMessageId';
-        await this.db.query(
-            `DELETE FROM ${TABLES.threadMessages} WHERE "${column}" = $1`,
-            { bind: [messageId] }
-        );
+    deleteThreadMessage(side: SnapshotSide, messageId: string): Promise<void> {
+        return this.threadStore.deleteThreadMessage(side, messageId);
     }
 
     /** Snowflakes compare as numbers: left-padded to 20 digits, as text. */
-    async historyCovers(
+    historyCovers(
         discordThreadId: string,
         discordMessageId: string
     ): Promise<boolean> {
-        const rows = await this.db.query<Row>(
-            `SELECT 1 FROM ${TABLES.historyMessages} WHERE "discordMessageId" = $1
-             UNION ALL
-             SELECT 1 FROM ${TABLES.historyJobs}
-             WHERE kind = 'thread' AND "discordId" = $2 AND status = 'done'
-               AND lpad("cutoffId", 20, '0') >= lpad($3, 20, '0')
-             LIMIT 1`,
-            {
-                bind: [discordMessageId, discordThreadId, discordMessageId],
-                type: QueryTypes.SELECT,
-            }
+        return this.threadStore.historyCovers(
+            discordThreadId,
+            discordMessageId
         );
-        return rows.length > 0;
     }
 
     async forgetCopiedThread(

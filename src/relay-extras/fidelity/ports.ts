@@ -3,14 +3,14 @@ import type { Sequelize } from 'sequelize';
 import { isNotFound } from '../../core/platforms/notFound';
 import type { AddonLogger } from '../../addons/isolation';
 import type { ChannelLinker } from '../../guild-sync/links';
-import type { PostgresGuildSyncStore } from '../../guild-sync/store';
+import type { PostgresObjectMap } from '../../core/mapping/objectMap';
 import { PostgresIdentityStore } from '../../identity/store';
 import type { FindPair } from '../pairs';
 import type { FidelityPorts, GuildLinkRef, Side } from './types';
 
 export interface FidelityPortDeps {
     readonly sequelize: Sequelize;
-    readonly store: Pick<PostgresGuildSyncStore, 'loadObjectMap'>;
+    readonly store: Pick<PostgresObjectMap, 'loadObjectMap'>;
     readonly listGuildLinks: () => Promise<readonly GuildLinkRef[]>;
     /** The relay's channel links (relayBridge.ts). */
     readonly links: Pick<ChannelLinker, 'byDiscordChannel' | 'byFluxerChannel'>;

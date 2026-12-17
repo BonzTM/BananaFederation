@@ -2,10 +2,11 @@ import type { AddonMode } from '../core/config/modules';
 import { withTimeout } from '../addons/host';
 import { UnrecordedWriteError, type AddonLogger } from '../addons/isolation';
 import { isNotFound } from '../core/platforms/notFound';
-import { resolveMode, type LinkedGuild } from './cycle';
+import { resolveMode } from './cycle';
+import type { LinkedGuild } from '../core/mapping/guildLink';
 import type { NoticeBoard } from './notices';
+import { HISTORY_LOCK_KEY } from '../core/db/leaderLock';
 import {
-    HISTORY_LOCK_KEY,
     THREAD_RESET_OP,
     type CopiedThread,
     type GuildSyncStore,

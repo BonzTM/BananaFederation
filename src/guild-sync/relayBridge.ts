@@ -64,18 +64,16 @@ import { isNotFound } from '../core/platforms/notFound';
 import { AuthorMembers, type GuildMembers } from './authorMembers';
 import { discordThread } from './readers/discord';
 import { fluxerThread as snapFluxerThread } from './readers/fluxer';
-import type {
-    DiscordThreadInfo,
-    FluxerThreadInfo,
-    ThreadMirrorPorts,
-} from './threadMirror';
-import type { ThreadRelayPorts } from './threadRelay';
 import {
+    type DiscordThreadInfo,
+    type FluxerThreadInfo,
+    type ThreadMirrorPorts,
+    type ThreadRelayPorts,
     discordPostWebhook,
     discordThreadWebhook,
     fluxerAllowedMentions,
     fluxerThreadWebhook,
-} from './threadWebhook';
+} from '../modules/threads';
 import type { FluxerWebhookSend } from './writers/fluxer';
 import { NO_PINGS } from '../relay-extras/fidelity/view';
 import { withoutNativeReply } from '../relay-extras/fidelity';

@@ -1,5 +1,5 @@
 import { SYNC_MODES, type SyncMode } from '../core/db/schema';
-import type { LinkedGuild } from './cycle';
+import type { LinkedGuild } from '../core/mapping/guildLink';
 import { summarizePlan, type Plan } from './plan';
 import type { GuildSyncStore, SyncSettings } from './store';
 import {

@@ -8,9 +8,9 @@ import { TABLES, type ObjectKind } from '../../src/core/db/schema';
 import { EMPTY_BODY } from '../../src/guild-sync/plan';
 import { stableJson } from '../../src/core/mapping/snapshot';
 import { latestIntent } from '../../src/guild-sync/adopt';
-import { PostgresParkedMessages } from '../../src/guild-sync/parkedMessages';
+import { PostgresParkedMessages } from '../../src/modules/threads/parkedMessages';
+import { HISTORY_LOCK_KEY } from '../../src/core/db/leaderLock';
 import {
-    HISTORY_LOCK_KEY,
     PLANS_KEPT_PER_LINK,
     PostgresGuildSyncStore,
     RESTORE_OP,

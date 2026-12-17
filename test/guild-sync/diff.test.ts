@@ -8,7 +8,7 @@ import type { ThreadSnap } from '../../src/core/mapping/snapshot';
 import {
     archivedWhileIdle,
     compareThread,
-} from '../../src/guild-sync/threadSettings';
+} from '../../src/modules/threads/threadSettings';
 import {
     D_GUILD,
     F_GUILD,

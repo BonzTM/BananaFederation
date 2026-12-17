@@ -6,7 +6,7 @@ import {
     type ThreadEditOptions,
 } from 'discord.js';
 import type { LinkedChannel } from '../../src/guild-sync/links';
-import type { FluxerThreadInfo } from '../../src/guild-sync/threadMirror';
+import type { FluxerThreadInfo } from '../../src/modules/threads/threadMirror';
 import {
     RelayBridge,
     type RelayServices,

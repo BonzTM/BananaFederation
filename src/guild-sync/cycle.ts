@@ -1,9 +1,14 @@
+import type { LinkedGuild } from '../core/mapping/guildLink';
 import type { SyncDirection } from '../core/db/schema';
 import type { AddonLogger } from '../addons/isolation';
 import type { AddonMode } from '../core/config/modules';
 import { INTENT_WINDOW_MS, markAdoptions } from './adopt';
 import { applyPlan, failureKey, type ApplyResult } from './apply';
-import { holdNewerPosts, threadParents, type CreateHistory } from './postOrder';
+import {
+    holdNewerPosts,
+    threadParents,
+    type CreateHistory,
+} from '../modules/threads';
 import type { FailureLedger } from './failures';
 import type { AssetSource } from './assets';
 import { diff, type DiffInput, type MissingCopy } from './diff';
@@ -50,16 +55,9 @@ import {
     stableJson,
     withoutActivity,
 } from '../core/mapping/snapshot';
-import { MapTooLargeError } from './store';
+import { MapTooLargeError } from '../core/mapping/objectMap';
 import type { GuildSyncStore, SyncSettings } from './store';
 import type { GuildWriter } from './writers/writer';
-
-/** The base guild link a cycle syncs. */
-export interface LinkedGuild {
-    readonly id: string;
-    readonly discordGuildId: string;
-    readonly fluxerGuildId: string;
-}
 
 export interface CycleDeps {
     readonly store: GuildSyncStore;

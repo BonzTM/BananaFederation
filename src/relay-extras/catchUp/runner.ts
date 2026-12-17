@@ -238,7 +238,7 @@ export class CatchUp<D, F> {
         r: SideReport
     ) {
         // A forum link: its posts are threads, which guild-sync's thread
-        // catch-up covers (src/guild-sync/threadCatchUp.ts).
+        // catch-up covers (src/modules/threads/threadCatchUp.ts).
         if (r.unavailable) {
             this.deps.logger.info(
                 `[catch-up] Link ${link.linkId}: ${side} channel ${channelId} has no channel messages to catch up (forum or thread-only); skipped`

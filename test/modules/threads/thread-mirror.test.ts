@@ -1,27 +1,30 @@
 import { deliveryFixture } from './thread-delivery-fixture';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { SnapshotSide } from '../../src/core/db/schema';
-import { diff } from '../../src/guild-sync/diff';
-import { mirrorMayWrite } from '../../src/guild-sync/index';
-import { MemoryParkedMessages } from '../../src/guild-sync/parkedMessages';
-import type { ThreadSnap } from '../../src/core/mapping/snapshot';
-import type {
-    NewMapping,
-    SyncSettings,
-    ThreadMessage,
-} from '../../src/guild-sync/store';
+import type { SnapshotSide } from '../../../src/core/db/schema';
+import { diff } from '../../../src/guild-sync/diff';
+import { mirrorMayWrite } from '../../../src/guild-sync/index';
+import { MemoryParkedMessages } from '../../../src/modules/threads/parkedMessages';
+import type { ThreadSnap } from '../../../src/core/mapping/snapshot';
+import type { NewMapping } from '../../../src/core/mapping/objectMap';
+import type { SyncSettings } from '../../../src/guild-sync/store';
+import type { ThreadMessage } from '../../../src/core/mapping/threadMessages';
 import {
     ThreadMirror,
     type DiscordThreadInfo,
     type FluxerThreadInfo,
     type ThreadLook,
-} from '../../src/guild-sync/threadMirror';
-import { ThreadRelay } from '../../src/guild-sync/threadRelay';
-import { UnrecordedWriteError } from '../../src/addons/isolation';
-import { createRecordingLogger } from '../support/fakes';
-import { DEFAULT_SETTINGS, FakeLinker } from './fake-store';
-import { channel, discordGuild, fluxerGuild, mapRow } from './fixtures';
+} from '../../../src/modules/threads/threadMirror';
+import { ThreadRelay } from '../../../src/modules/threads/threadRelay';
+import { UnrecordedWriteError } from '../../../src/addons/isolation';
+import { createRecordingLogger } from '../../support/fakes';
+import { DEFAULT_SETTINGS, FakeLinker } from '../../guild-sync/fake-store';
+import {
+    channel,
+    discordGuild,
+    fluxerGuild,
+    mapRow,
+} from '../../guild-sync/fixtures';
 
 class MirrorStore {
     pairs: { guildLinkId: string; discordId: string; fluxerId: string }[] = [];

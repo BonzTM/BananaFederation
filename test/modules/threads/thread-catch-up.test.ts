@@ -1,12 +1,12 @@
 import {
     discordThreadSource,
     fluxerThreadSource,
-} from '../../src/guild-sync/threadCatchUpSources';
-import { UnrecordedWriteError } from '../../src/addons/isolation';
+} from '../../../src/modules/threads/threadCatchUpSources';
+import { UnrecordedWriteError } from '../../../src/addons/isolation';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { SnapshotSide } from '../../src/core/db/schema';
-import type { ThreadMessage } from '../../src/guild-sync/store';
+import type { SnapshotSide } from '../../../src/core/db/schema';
+import type { ThreadMessage } from '../../../src/core/mapping/threadMessages';
 import {
     oldestFirst,
     ThreadCatchUp,
@@ -14,9 +14,9 @@ import {
     type FoundMessage,
     type ThreadCatchUpDeps,
     type ThreadCatchUpSource,
-} from '../../src/guild-sync/threadCatchUp';
-import { snowflakeBefore } from '../../src/relay-extras/catchUp/select';
-import { createRecordingLogger } from '../support/fakes';
+} from '../../../src/modules/threads/threadCatchUp';
+import { snowflakeBefore } from '../../../src/relay-extras/catchUp/select';
+import { createRecordingLogger } from '../../support/fakes';
 
 const HOUR = 60 * 60_000;
 const NOW = Date.UTC(2026, 10, 27, 12, 0, 0);

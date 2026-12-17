@@ -10,7 +10,8 @@ import {
 } from '../../src/guild-sync/command';
 import type { MapRow } from '../../src/core/mapping/ops';
 import type { CopiedThread, SyncSettings } from '../../src/guild-sync/store';
-import { HISTORY_LOCK_KEY, THREAD_RESET_OP } from '../../src/guild-sync/store';
+import { HISTORY_LOCK_KEY } from '../../src/core/db/leaderLock';
+import { THREAD_RESET_OP } from '../../src/guild-sync/store';
 import {
     MAX_RESET_THREADS,
     PendingResets,

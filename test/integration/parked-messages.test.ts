@@ -5,7 +5,7 @@ import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
 import {
     PostgresParkedMessages,
     type ParkedMessage,
-} from '../../src/guild-sync/parkedMessages';
+} from '../../src/modules/threads/parkedMessages';
 import { createRecordingLogger } from '../support/fakes';
 
 /**

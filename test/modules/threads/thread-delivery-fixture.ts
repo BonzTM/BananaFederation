@@ -1,5 +1,5 @@
-import type { ThreadReply } from '../../src/guild-sync/threadRecovery';
-import type { ThreadRelayStore } from '../../src/guild-sync/store';
+import type { ThreadReply } from '../../../src/modules/threads/threadRecovery';
+import type { ThreadRelayStore } from '../../../src/modules/threads/store';
 
 export function deliveryFixture(
     store: Pick<ThreadRelayStore, 'saveThreadMessage'>

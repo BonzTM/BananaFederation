@@ -12,7 +12,7 @@ import {
 import { withTimeout } from '../../addons/host';
 import type { RelayPayload } from '../links';
 import { THREAD_ONLY_TYPES } from '../../core/mapping/snapshot';
-import { fluxerThreadWebhook } from '../threadWebhook';
+import { fluxerThreadWebhook } from '../../modules/threads';
 import {
     UPLOAD_WRITE_TIMEOUT_MS,
     timedWrite,

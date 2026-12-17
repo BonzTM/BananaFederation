@@ -1,5 +1,5 @@
 import { TABLES } from '../../src/core/db/schema';
-import { ThreadRelay } from '../../src/guild-sync/threadRelay';
+import { ThreadRelay } from '../../src/modules/threads/threadRelay';
 import { FakeLinker } from '../guild-sync/fake-store';
 import { createRecordingLogger } from '../support/fakes';
 import { reviewThreads } from '../../src/relay-extras/queueReview';
@@ -8,7 +8,7 @@ import { it } from 'node:test';
 import type { Sequelize } from 'sequelize';
 import { down } from '../../src/core/db/moduleMigrations/00018-thread-recovery';
 import type { PostgresGuildSyncStore } from '../../src/guild-sync/store';
-import { PostgresThreadRecovery } from '../../src/guild-sync/threadRecovery';
+import { PostgresThreadRecovery } from '../../src/modules/threads/threadRecovery';
 
 interface Fixture {
     db: Sequelize;

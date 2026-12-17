@@ -15,12 +15,8 @@ import {
     type RestoreItem,
 } from './restore';
 import type { GuildSnapshot } from '../core/mapping/snapshot';
-import {
-    HISTORY_LOCK_KEY,
-    type GuildSyncStore,
-    type RestoreTarget,
-    type SyncSettings,
-} from './store';
+import { HISTORY_LOCK_KEY } from '../core/db/leaderLock';
+import type { GuildSyncStore, RestoreTarget, SyncSettings } from './store';
 
 /**
  * The I/O half of restoring copies deleted on Fluxer (restore.ts has the

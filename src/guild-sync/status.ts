@@ -3,7 +3,8 @@ import type { PlanStatus } from '../core/db/schema';
 import type { JobTotals } from '../history/types';
 import { EmbedColors } from '../core/commands/embeds';
 import type { resolveMode } from './cycle';
-import type { MappedCounts, SyncSettings } from './store';
+import type { MappedCounts } from '../core/mapping/objectMap';
+import type { SyncSettings } from './store';
 
 /**
  * What the live status message says. Pure, so tests need no Discord client;

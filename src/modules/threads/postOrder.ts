@@ -1,5 +1,8 @@
-import type { Finding, PlanOp } from '../core/mapping/ops';
-import { compareSnowflakes, type ThreadSnap } from '../core/mapping/snapshot';
+import type { Finding, PlanOp } from '../../core/mapping/ops';
+import {
+    compareSnowflakes,
+    type ThreadSnap,
+} from '../../core/mapping/snapshot';
 
 /**
  * Fluxer cannot backdate a post: a copy's creation time is when the bot

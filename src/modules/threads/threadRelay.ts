@@ -1,7 +1,7 @@
-import type { SnapshotSide } from '../core/db/schema';
-import { UnrecordedWriteError, type AddonLogger } from '../addons/isolation';
-import { KeyedQueue } from '../core/util/keyedQueue';
-import type { ChannelLinker, LinkedChannel } from './links';
+import type { SnapshotSide } from '../../core/db/schema';
+import { UnrecordedWriteError, type AddonLogger } from '../../addons/isolation';
+import { KeyedQueue } from '../../core/util/keyedQueue';
+import type { ChannelLinker, LinkedChannel } from '../../guild-sync/links';
 import {
     MemoryParkedMessages,
     type ParkedMessage,

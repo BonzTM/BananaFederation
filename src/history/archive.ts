@@ -1,5 +1,5 @@
 import type { AddonLogger } from '../addons/isolation';
-import type { LinkedGuild } from '../guild-sync/cycle';
+import type { LinkedGuild } from '../core/mapping/guildLink';
 import type { GuildWriter } from '../guild-sync/writers/writer';
 import { describeError } from './errors';
 import { PAGE_SIZE } from '../core/platforms/limits';

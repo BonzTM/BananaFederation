@@ -8,8 +8,8 @@ import {
     isFluxerApiBlockError,
     isFluxerApiBlocked,
     markFluxerApiBlocked,
-} from '../core/platforms/fluxerApiGuard';
-import type { LinkedGuild } from './cycle';
+} from '../../core/platforms/fluxerApiGuard';
+import type { LinkedGuild } from '../../core/mapping/guildLink';
 import type {
     CatchUpThread,
     FoundMessage,

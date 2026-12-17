@@ -17,6 +17,26 @@ const coreExceptions = new Set([
     'src/core/db/moduleMigrator.ts -> src/addons/isolation',
 ]);
 
+// Each value identifies the migration that removes the import.
+const moduleExceptions = new Map([
+    ['src/modules/threads/threadCatchUp.ts -> src/addons/host', 7],
+    ['src/modules/threads/threadCatchUp.ts -> src/services/relayAttempt', 4],
+    ['src/modules/threads/threadCatchUp.ts -> src/addons/isolation', 7],
+    [
+        'src/modules/threads/threadCatchUp.ts -> src/relay-extras/catchUp/select',
+        4,
+    ],
+    ['src/modules/threads/threadCatchUpStart.ts -> src/addons/isolation', 7],
+    ['src/modules/threads/threadEvents.ts -> src/relay-extras/edits', 4],
+    ['src/modules/threads/threadMirror.ts -> src/addons/isolation', 7],
+    ['src/modules/threads/threadMirror.ts -> src/guild-sync/links', 4],
+    ['src/modules/threads/threadRecovery.ts -> src/services/relayAttempt', 4],
+    ['src/modules/threads/threadRecovery.ts -> src/addons/isolation', 7],
+    ['src/modules/threads/threadRelay.ts -> src/addons/isolation', 7],
+    ['src/modules/threads/threadRelay.ts -> src/guild-sync/links', 4],
+    ['src/modules/threads/threadWebhook.ts -> src/guild-sync/links', 4],
+]);
+
 // Use emitted requires so inline type specifiers and type re-exports cannot form cycles.
 function runtimeImports(from: string, source: string) {
     if (from.endsWith('.d.ts')) return new Set<string>();
@@ -124,7 +144,14 @@ const lowerModules: Record<string, string[]> = {
     web: ['links', 'relay'],
 };
 
-function checkModule(from: string, target: string) {
+function checkModule(from: string, target: string, to: string) {
+    const label = from + ' -> ' + to;
+    if (
+        from.startsWith('src/guild-sync/') &&
+        target.startsWith('src/modules/threads/')
+    )
+        assert.equal(target, 'src/modules/threads/index.ts', label);
+    if (moduleExceptions.has(label)) return;
     if (!from.startsWith('src/modules/') || target.startsWith('src/core/'))
         return;
     const owner = from.split('/')[2];
@@ -150,7 +177,7 @@ function valueGraph(files: string[], edges: Edge[]) {
             stem + '.d.ts',
         ].find((f) => graph.has(f));
         assert.ok(target, from + ' -> ' + to);
-        checkModule(from, target);
+        checkModule(from, target, to);
         if (!typeOnly) imports.add(target);
     }
     return graph;
@@ -186,7 +213,7 @@ it('checks import boundaries, runtime cycles and database ownership', (t) => {
     const { edges, files } = scan();
     edges.forEach(enforce);
     const labels = new Set(edges.map((e) => e.from + ' -> ' + e.to));
-    for (const label of coreExceptions)
+    for (const label of [...coreExceptions, ...moduleExceptions.keys()])
         assert.ok(labels.has(label), 'Stale exception: ' + label);
     checkReachability(valueGraph(files, edges));
     const pools = files

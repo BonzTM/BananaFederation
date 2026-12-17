@@ -1,5 +1,5 @@
 import { Webhook, type Client } from '@fluxerjs/core';
-import { fluxerThreadWebhook } from '../guild-sync/threadWebhook';
+import { fluxerThreadWebhook } from '../modules/threads';
 import type { SendTarget } from './types';
 
 /**

@@ -1,33 +1,34 @@
-import { UnrecordedWriteError } from '../../src/addons/isolation';
+import { UnrecordedWriteError } from '../../../src/addons/isolation';
 import { deliveryFixture } from './thread-delivery-fixture';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Client } from '@fluxerjs/core';
 import type { WebhookClient } from 'discord.js';
-import type { SnapshotSide } from '../../src/core/db/schema';
-import type {
-    ThreadMessage,
-    ThreadRelayStore,
-} from '../../src/guild-sync/store';
+import type { SnapshotSide } from '../../../src/core/db/schema';
+import type { ThreadMessage } from '../../../src/core/mapping/threadMessages';
+import type { ThreadRelayStore } from '../../../src/modules/threads/store';
 import {
     MemoryParkedMessages,
     type ParkedMessageStore,
-} from '../../src/guild-sync/parkedMessages';
+} from '../../../src/modules/threads/parkedMessages';
 import {
     MAX_PARKED_FAILURES,
     PARKED_POLL_MS,
     PARKED_TTL_MS,
     ThreadRelay,
     type ThreadMessageEvent,
-} from '../../src/guild-sync/threadRelay';
+} from '../../../src/modules/threads/threadRelay';
 import {
     discordThreadWebhook,
     fluxerAllowedMentions,
     fluxerThreadWebhook,
-} from '../../src/guild-sync/threadWebhook';
-import { excludedLinks, type LinkedChannel } from '../../src/guild-sync/links';
-import { createRecordingLogger } from '../support/fakes';
-import { FakeLinker } from './fake-store';
+} from '../../../src/modules/threads/threadWebhook';
+import {
+    excludedLinks,
+    type LinkedChannel,
+} from '../../../src/guild-sync/links';
+import { createRecordingLogger } from '../../support/fakes';
+import { FakeLinker } from '../../guild-sync/fake-store';
 
 class FakeThreadStore implements ThreadRelayStore {
     pairs: { guildLinkId: string; discordId: string; fluxerId: string }[] = [];

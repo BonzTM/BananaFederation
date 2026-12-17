@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { MAX_MAP_ROWS, MapTooLargeError } from '../../src/guild-sync/store';
+import {
+    MAX_MAP_ROWS,
+    MapTooLargeError,
+} from '../../src/core/mapping/objectMap';
 import { discordGuild } from './fixtures';
 import { setup } from './harness';
 

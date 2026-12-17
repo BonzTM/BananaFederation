@@ -1,4 +1,4 @@
-import type { ThreadMessage } from '../guild-sync/store';
+import type { ThreadMessage } from '../core/mapping/threadMessages';
 import type { MessagePair, Side } from './types';
 
 /**

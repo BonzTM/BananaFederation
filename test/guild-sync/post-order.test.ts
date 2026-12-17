@@ -11,7 +11,7 @@ import {
     MAX_BLOCKING_FAILURES,
     holdNewerPosts,
     oldestFirstPerParent,
-} from '../../src/guild-sync/postOrder';
+} from '../../src/modules/threads/postOrder';
 import type {
     GuildSnapshot,
     ThreadSnap,

@@ -6,7 +6,7 @@ import {
     runRestores,
     type RestoreRunDeps,
 } from '../../src/guild-sync/restoreCycle';
-import { HISTORY_LOCK_KEY } from '../../src/guild-sync/store';
+import { HISTORY_LOCK_KEY } from '../../src/core/db/leaderLock';
 import { createRecordingLogger } from '../support/fakes';
 import { FakeLinker, FakeReader, FakeStore } from './fake-store';
 import { channel, discordGuild, mapRow } from './fixtures';

@@ -1,17 +1,17 @@
-import type { SnapshotSide } from '../core/db/schema';
-import { withTimeout } from '../addons/host';
+import type { SnapshotSide } from '../../core/db/schema';
+import { withTimeout } from '../../addons/host';
 import {
     FreshThreadReservationError,
     type ThreadRecovery,
 } from './threadRecovery';
-import { validMessageId } from '../services/relayAttempt';
-import { UnrecordedWriteError, type AddonLogger } from '../addons/isolation';
-import type { CatchUpConfig } from '../core/config/catchUp';
+import { validMessageId } from '../../services/relayAttempt';
+import { UnrecordedWriteError, type AddonLogger } from '../../addons/isolation';
+import type { CatchUpConfig } from '../../core/config/catchUp';
 import {
     laterId,
     newestId,
     snowflakeBefore,
-} from '../relay-extras/catchUp/select';
+} from '../../relay-extras/catchUp/select';
 import type { ThreadRelayStore } from './store';
 import type { ThreadMessageEvent } from './threadRelay';
 

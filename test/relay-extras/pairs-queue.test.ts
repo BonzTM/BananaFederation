@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { ThreadMessage } from '../../src/guild-sync/store';
+import type { ThreadMessage } from '../../src/core/mapping/threadMessages';
 import { historyPair } from '../../src/relay-extras/historyPairs';
 import { excludingChannels, pairFinder } from '../../src/relay-extras/pairs';
 import { KeyedQueue } from '../../src/core/util/keyedQueue';

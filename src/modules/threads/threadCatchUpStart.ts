@@ -1,9 +1,9 @@
 import type { Client as FluxerClient } from '@fluxerjs/core';
 import type { Client as DiscordClient } from 'discord.js';
-import type { AddonLogger } from '../addons/isolation';
-import { SEND_INTERVAL_MS } from '../core/platforms/limits';
-import type { CatchUpConfig } from '../core/config/catchUp';
-import type { LinkedGuild } from './cycle';
+import type { AddonLogger } from '../../addons/isolation';
+import { SEND_INTERVAL_MS } from '../../core/platforms/limits';
+import type { CatchUpConfig } from '../../core/config/catchUp';
+import type { LinkedGuild } from '../../core/mapping/guildLink';
 import {
     ThreadCatchUp,
     type ThreadCatchUpLimits,

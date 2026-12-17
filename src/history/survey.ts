@@ -1,5 +1,5 @@
 import type { AddonLogger } from '../addons/isolation';
-import type { LinkedGuild } from '../guild-sync/cycle';
+import type { LinkedGuild } from '../core/mapping/guildLink';
 import {
     MAX_PARALLEL,
     PAGE_SIZE,

@@ -11,7 +11,7 @@ import {
     type SyncCommand,
     type SyncCommandContext,
 } from './command';
-import type { LinkedGuild } from './cycle';
+import type { LinkedGuild } from '../core/mapping/guildLink';
 import type { GuildSyncStore } from './store';
 
 /**

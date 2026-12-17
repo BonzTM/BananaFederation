@@ -4,7 +4,7 @@ import DiscordCommandHandler, {
     type DiscordCommandHandlerMessage,
 } from '../core/commands/DiscordCommandHandler';
 import { SyncDiscordCommandHandler } from '../guild-sync/commandHandler';
-import type { LinkedGuild } from '../guild-sync/cycle';
+import type { LinkedGuild } from '../core/mapping/guildLink';
 import { PostgresHistoryStore } from '../history/store';
 import { PostgresGuildSyncStore } from '../guild-sync/store';
 import type { StatusSignal } from '../guild-sync/statusSignal';

@@ -2,7 +2,8 @@ import type { Client as FluxerClient } from '@fluxerjs/core';
 import type { Client as DiscordClient } from 'discord.js';
 import type { Sequelize } from 'sequelize';
 import type { Addon, AddonContext } from '../addons/host';
-import { PostgresGuildSyncStore } from '../guild-sync/store';
+import { PostgresThreadMessages } from '../core/mapping/threadMessages';
+import { PostgresObjectMap } from '../core/mapping/objectMap';
 import { followFluxerClient } from '../core/platforms/followFluxerClient';
 import { EmojiTranslator } from './emojiMap';
 import { listenToDiscord, listenToFluxer, type Wrap } from './events';
@@ -60,13 +61,14 @@ export interface RelayExtras {
 }
 
 function buildRelays(deps: RelayExtrasDeps, context: AddonContext) {
-    const store = new PostgresGuildSyncStore(deps.sequelize);
+    const messages = new PostgresThreadMessages(deps.sequelize);
+    const store = new PostgresObjectMap(deps.sequelize);
     const { lookups, discordClient, fluxerClientRef } = deps;
     const platform = new ClientPlatform(discordClient, fluxerClientRef);
     const history = new PostgresHistoryPairs(deps.sequelize);
     const anyPair = pairFinder({
         bridgedMessage: (side, id) => lookups.bridgedMessage(side, id),
-        threadMessage: (side, id) => store.findThreadMessage(side, id),
+        threadMessage: (side, id) => messages.findThreadMessage(side, id),
         historyMessage: (side, id) => history.historyMessage(side, id),
     });
     const findPair = excludingChannels(
