@@ -8,11 +8,33 @@ import { LinkService } from '../../LinkService';
 import FluxerCommandHandler from '../../../../core/commands/FluxerCommandHandler';
 import DiscordEntityResolver from '../../../../core/platforms/entityResolver/DiscordEntityResolver';
 import logger from '../../../../core/logger/logger';
-import {
-    chunkDescriptionLines,
-    EmbedColors,
-} from '../../../../core/commands/embeds';
+import { EmbedColors } from '../../../../core/commands/embeds';
 import { FLUXER_OWNER_ID } from '../../../../core/config/env';
+import type { GuildLink } from '../../db/entities/GuildLink';
+import { channelLine, listReport } from '../listReport';
+
+type Footer = ReturnType<ListFluxerCommandHandler['footer']>;
+
+function notice(description: string, color: number, footer: Footer) {
+    return {
+        embeds: [
+            new EmbedBuilder()
+                .setDescription(description)
+                .setColor(color)
+                .setFooter(footer)
+                .setTimestamp(),
+        ],
+    };
+}
+
+function buildEmbeds(title: string, lines: string[]) {
+    return listReport(title, lines).map((page) =>
+        new EmbedBuilder()
+            .setTitle(page.title)
+            .setDescription(page.description)
+            .setColor(EmbedColors.Info)
+    );
+}
 
 export default class ListFluxerCommandHandler extends FluxerCommandHandler {
     constructor(
@@ -41,8 +63,14 @@ export default class ListFluxerCommandHandler extends FluxerCommandHandler {
                     (discordChannel as { name?: string } | null)?.name ??
                     link.discordChannelId;
                 const discordUrl = `https://discord.com/channels/${discordGuildId}/${link.discordChannelId}`;
-                const suffix = showLinkId ? ` | \`${link.linkId}\`` : '';
-                return `<#${link.fluxerChannelId}> ←→ [#${discordName}](${discordUrl})${suffix}\n  └ \`${link.fluxerChannelId}\` · \`${link.discordChannelId}\``;
+                return channelLine(
+                    link.fluxerChannelId,
+                    link.discordChannelId,
+                    discordName,
+                    discordUrl,
+                    link.linkId,
+                    showLinkId
+                );
             })
         );
     }
@@ -59,135 +87,18 @@ export default class ListFluxerCommandHandler extends FluxerCommandHandler {
                 logger.warn(
                     `[list all] Non-owner attempted list all: user=${message.author.username} (${message.author.id}), guildId=${message.guildId ?? 'DM'}, channelId=${message.channelId}, content="${message.content}"`
                 );
-                await message.reply({
-                    embeds: [
-                        new EmbedBuilder()
-                            .setDescription(
-                                'You do not have permission to use this command.'
-                            )
-                            .setColor(EmbedColors.Error)
-                            .setFooter(footer)
-                            .setTimestamp(),
-                    ],
-                });
+                await message.reply(
+                    notice(
+                        'You do not have permission to use this command.',
+                        EmbedColors.Error,
+                        footer
+                    )
+                );
                 return;
             }
-
-            try {
-                const guildLinks = await this.linkService.getAllGuildLinks();
-
-                if (guildLinks.length === 0) {
-                    await message.reply({
-                        embeds: [
-                            new EmbedBuilder()
-                                .setDescription('No guild bridges configured.')
-                                .setColor(EmbedColors.Warning)
-                                .setFooter(footer)
-                                .setTimestamp(),
-                        ],
-                    });
-                    return;
-                }
-
-                const embeds: EmbedBuilder[] = [];
-
-                for (const guildLink of guildLinks) {
-                    const [channelLinks, discordGuild, fluxerGuild] =
-                        await Promise.all([
-                            this.linkService.getChannelLinksForFluxerGuild(
-                                guildLink.fluxerGuildId
-                            ),
-                            this.discordEntityResolver
-                                .fetchGuild(guildLink.discordGuildId)
-                                .catch(() => null),
-                            this.getClient()
-                                .guilds.fetch(guildLink.fluxerGuildId)
-                                .catch(() => null),
-                        ]);
-
-                    const discordGuildName =
-                        (discordGuild as { name?: string } | null)?.name ??
-                        guildLink.discordGuildId;
-                    const fluxerGuildName =
-                        (fluxerGuild as { name?: string } | null)?.name ??
-                        guildLink.fluxerGuildId;
-                    const title = `Fluxer: ${fluxerGuildName} (${guildLink.fluxerGuildId}) | Discord: ${discordGuildName} (${guildLink.discordGuildId})`;
-
-                    if (channelLinks.length === 0) {
-                        embeds.push(
-                            new EmbedBuilder()
-                                .setTitle(title)
-                                .setDescription('*(no channel links)*')
-                                .setColor(EmbedColors.Info)
-                        );
-                    } else {
-                        const lines = await this.buildChannelLines(
-                            channelLinks,
-                            guildLink.discordGuildId,
-                            true
-                        );
-                        const chunks = chunkDescriptionLines(lines);
-                        chunks.forEach((chunk, i) => {
-                            embeds.push(
-                                new EmbedBuilder()
-                                    .setTitle(i === 0 ? title : null)
-                                    .setDescription(chunk.join('\n\n'))
-                                    .setColor(EmbedColors.Info)
-                            );
-                        });
-                    }
-                }
-
-                embeds[embeds.length - 1].setFooter(footer).setTimestamp();
-
-                if (!message.guildId) {
-                    await message.reply({ embeds });
-                } else {
-                    try {
-                        const dm = await (
-                            message.author as {
-                                createDM?: () => Promise<{
-                                    send: (data: unknown) => Promise<unknown>;
-                                }>;
-                            }
-                        ).createDM?.();
-                        if (!dm) throw new Error('DM not supported');
-                        await dm.send({ embeds });
-                    } catch {
-                        await message.reply({
-                            embeds: [
-                                new EmbedBuilder()
-                                    .setDescription(
-                                        'Could not send DM — ensure your DMs are open.'
-                                    )
-                                    .setColor(EmbedColors.Error)
-                                    .setFooter(footer)
-                                    .setTimestamp(),
-                            ],
-                        });
-                        logger.error(
-                            'Failed to DM %list all output to Fluxer user:',
-                            message.author.id
-                        );
-                    }
-                }
-            } catch (err: unknown) {
-                await message.reply({
-                    embeds: [
-                        new EmbedBuilder()
-                            .setDescription(
-                                `Failed to list all links: ${(err as Error).message}`
-                            )
-                            .setColor(EmbedColors.Error)
-                            .setFooter(footer)
-                            .setTimestamp(),
-                    ],
-                });
-                logger.error('Error listing all links:', err);
-            }
+            await this.listAll(message, footer);
             return;
         }
-
         if (args[0] && /^\d{17,20}$/.test(args[0])) {
             const serverId = args[0];
             if (!FLUXER_OWNER_ID || message.author.id !== FLUXER_OWNER_ID) {
@@ -196,141 +107,171 @@ export default class ListFluxerCommandHandler extends FluxerCommandHandler {
                 );
                 // Fall through to normal list behaviour
             } else {
-                try {
-                    let guildLink =
-                        await this.linkService.getGuildLinkForFluxerGuild(
-                            serverId
-                        );
-                    if (!guildLink) {
-                        guildLink =
-                            await this.linkService.getGuildLinkForDiscordGuild(
-                                serverId
-                            );
-                    }
-
-                    if (!guildLink) {
-                        await message.reply({
-                            embeds: [
-                                new EmbedBuilder()
-                                    .setDescription(
-                                        `No guild bridge found for server ID \`${serverId}\`.`
-                                    )
-                                    .setColor(EmbedColors.Warning)
-                                    .setFooter(footer)
-                                    .setTimestamp(),
-                            ],
-                        });
-                        return;
-                    }
-
-                    const [channelLinks, discordGuild, fluxerGuild] =
-                        await Promise.all([
-                            this.linkService.getChannelLinksForFluxerGuild(
-                                guildLink.fluxerGuildId
-                            ),
-                            this.discordEntityResolver
-                                .fetchGuild(guildLink.discordGuildId)
-                                .catch(() => null),
-                            this.getClient()
-                                .guilds.fetch(guildLink.fluxerGuildId)
-                                .catch(() => null),
-                        ]);
-
-                    const discordGuildName =
-                        (discordGuild as { name?: string } | null)?.name ??
-                        guildLink.discordGuildId;
-                    const fluxerGuildName =
-                        (fluxerGuild as { name?: string } | null)?.name ??
-                        guildLink.fluxerGuildId;
-                    const title = `Fluxer: ${fluxerGuildName} (${guildLink.fluxerGuildId}) | Discord: ${discordGuildName} (${guildLink.discordGuildId})`;
-
-                    if (channelLinks.length === 0) {
-                        await message.reply({
-                            embeds: [
-                                new EmbedBuilder()
-                                    .setTitle(title)
-                                    .setDescription('*(no channel links)*')
-                                    .setColor(EmbedColors.Info)
-                                    .setFooter(footer)
-                                    .setTimestamp(),
-                            ],
-                        });
-                        return;
-                    }
-
-                    const lines = await this.buildChannelLines(
-                        channelLinks,
-                        guildLink.discordGuildId,
-                        true
-                    );
-                    const chunks = chunkDescriptionLines(lines);
-                    const embeds = chunks.map((chunk, i) =>
-                        new EmbedBuilder()
-                            .setTitle(i === 0 ? title : null)
-                            .setDescription(chunk.join('\n\n'))
-                            .setColor(EmbedColors.Info)
-                    );
-                    embeds[embeds.length - 1].setFooter(footer).setTimestamp();
-
-                    if (!message.guildId) {
-                        await message.reply({ embeds });
-                    } else {
-                        try {
-                            const dm = await (
-                                message.author as {
-                                    createDM?: () => Promise<{
-                                        send: (
-                                            data: unknown
-                                        ) => Promise<unknown>;
-                                    }>;
-                                }
-                            ).createDM?.();
-                            if (!dm) throw new Error('DM not supported');
-                            await dm.send({ embeds });
-                        } catch {
-                            await message.reply({
-                                embeds: [
-                                    new EmbedBuilder()
-                                        .setDescription(
-                                            'Could not send DM — ensure your DMs are open.'
-                                        )
-                                        .setColor(EmbedColors.Error)
-                                        .setFooter(footer)
-                                        .setTimestamp(),
-                                ],
-                            });
-                        }
-                    }
-                } catch (err: unknown) {
-                    await message.reply({
-                        embeds: [
-                            new EmbedBuilder()
-                                .setDescription(
-                                    `Failed to list links for server \`${serverId}\`: ${(err as Error).message}`
-                                )
-                                .setColor(EmbedColors.Error)
-                                .setFooter(footer)
-                                .setTimestamp(),
-                        ],
-                    });
-                    logger.error('Error listing links by server ID:', err);
-                }
+                await this.listServer(message, footer, serverId);
                 return;
             }
         }
+        await this.listCurrent(message, footer);
+    }
 
+    private async guildReport(guildLink: GuildLink) {
+        const [channelLinks, discordGuild, fluxerGuild] = await Promise.all([
+            this.linkService.getChannelLinksForFluxerGuild(
+                guildLink.fluxerGuildId
+            ),
+            this.discordEntityResolver
+                .fetchGuild(guildLink.discordGuildId)
+                .catch(() => null),
+            this.getClient()
+                .guilds.fetch(guildLink.fluxerGuildId)
+                .catch(() => null),
+        ]);
+
+        const discordGuildName =
+            (discordGuild as { name?: string } | null)?.name ??
+            guildLink.discordGuildId;
+        const fluxerGuildName =
+            (fluxerGuild as { name?: string } | null)?.name ??
+            guildLink.fluxerGuildId;
+        const title = `Fluxer: ${fluxerGuildName} (${guildLink.fluxerGuildId}) | Discord: ${discordGuildName} (${guildLink.discordGuildId})`;
+
+        const empty = channelLinks.length === 0;
+        const lines = empty
+            ? []
+            : await this.buildChannelLines(
+                  channelLinks,
+                  guildLink.discordGuildId,
+                  true
+              );
+        return { empty, embeds: buildEmbeds(title, lines) };
+    }
+
+    private async sendReport(
+        message: Message,
+        footer: Footer,
+        embeds: EmbedBuilder[],
+        all: boolean
+    ) {
+        embeds[embeds.length - 1].setFooter(footer).setTimestamp();
         if (!message.guildId) {
-            await message.reply({
-                embeds: [
-                    new EmbedBuilder()
-                        .setDescription(
-                            'This command must be used in a server.'
-                        )
-                        .setColor(EmbedColors.Error)
-                        .setFooter(footer)
-                        .setTimestamp(),
-                ],
-            });
+            await message.reply({ embeds });
+            return;
+        }
+        try {
+            const dm = await (
+                message.author as {
+                    createDM?: () => Promise<{
+                        send: (data: unknown) => Promise<unknown>;
+                    }>;
+                }
+            ).createDM?.();
+            if (!dm) throw new Error('DM not supported');
+            await dm.send({ embeds });
+        } catch {
+            await message.reply(
+                notice(
+                    'Could not send DM — ensure your DMs are open.',
+                    EmbedColors.Error,
+                    footer
+                )
+            );
+
+            if (all) {
+                logger.error(
+                    'Failed to DM %list all output to Fluxer user:',
+                    message.author.id
+                );
+            }
+        }
+    }
+
+    private async listAll(message: Message, footer: Footer) {
+        try {
+            const guildLinks = await this.linkService.getAllGuildLinks();
+
+            if (guildLinks.length === 0) {
+                await message.reply(
+                    notice(
+                        'No guild bridges configured.',
+                        EmbedColors.Warning,
+                        footer
+                    )
+                );
+                return;
+            }
+
+            const embeds: EmbedBuilder[] = [];
+
+            for (const guildLink of guildLinks) {
+                const report = await this.guildReport(guildLink);
+                for (const embed of report.embeds) embeds.push(embed);
+            }
+            await this.sendReport(message, footer, embeds, true);
+        } catch (err: unknown) {
+            await message.reply(
+                notice(
+                    `Failed to list all links: ${(err as Error).message}`,
+                    EmbedColors.Error,
+                    footer
+                )
+            );
+            logger.error('Error listing all links:', err);
+        }
+    }
+
+    private async listServer(
+        message: Message,
+        footer: Footer,
+        serverId: string
+    ) {
+        try {
+            let guildLink =
+                await this.linkService.getGuildLinkForFluxerGuild(serverId);
+            if (!guildLink) {
+                guildLink =
+                    await this.linkService.getGuildLinkForDiscordGuild(
+                        serverId
+                    );
+            }
+
+            if (!guildLink) {
+                await message.reply(
+                    notice(
+                        `No guild bridge found for server ID \`${serverId}\`.`,
+                        EmbedColors.Warning,
+                        footer
+                    )
+                );
+                return;
+            }
+            const { empty, embeds } = await this.guildReport(guildLink);
+            if (empty) {
+                embeds[0].setFooter(footer).setTimestamp();
+                await message.reply({ embeds });
+                return;
+            }
+            await this.sendReport(message, footer, embeds, false);
+        } catch (err: unknown) {
+            await message.reply(
+                notice(
+                    `Failed to list links for server \`${serverId}\`: ${(err as Error).message}`,
+                    EmbedColors.Error,
+                    footer
+                )
+            );
+            logger.error('Error listing links by server ID:', err);
+        }
+    }
+
+    private async listCurrent(message: Message, footer: Footer) {
+        if (!message.guildId) {
+            await message.reply(
+                notice(
+                    'This command must be used in a server.',
+                    EmbedColors.Error,
+                    footer
+                )
+            );
             return;
         }
 
@@ -344,74 +285,54 @@ export default class ListFluxerCommandHandler extends FluxerCommandHandler {
             return;
 
         try {
-            const guildLink = await this.linkService.getGuildLinkForFluxerGuild(
+            const report = await this.currentReport(message, footer);
+            await message.reply(report);
+        } catch (err: unknown) {
+            await message.reply(
+                notice(
+                    `Failed to list channel links: ${(err as Error).message}`,
+                    EmbedColors.Error,
+                    footer
+                )
+            );
+            logger.error('Error listing channel links:', err);
+        }
+    }
+
+    private async currentReport(message: Message, footer: Footer) {
+        const guildLink = await this.linkService.getGuildLinkForFluxerGuild(
+            message.guildId!
+        );
+
+        if (!guildLink) {
+            return notice(
+                'No guild bridge found for this server.',
+                EmbedColors.Warning,
+                footer
+            );
+        }
+
+        const channelLinks =
+            await this.linkService.getChannelLinksForFluxerGuild(
                 message.guildId!
             );
 
-            if (!guildLink) {
-                await message.reply({
-                    embeds: [
-                        new EmbedBuilder()
-                            .setDescription(
-                                'No guild bridge found for this server.'
-                            )
-                            .setColor(EmbedColors.Warning)
-                            .setFooter(footer)
-                            .setTimestamp(),
-                    ],
-                });
-                return;
-            }
-
-            const channelLinks =
-                await this.linkService.getChannelLinksForFluxerGuild(
-                    message.guildId!
-                );
-
-            if (channelLinks.length === 0) {
-                await message.reply({
-                    embeds: [
-                        new EmbedBuilder()
-                            .setDescription(
-                                'No channel links found for this server.'
-                            )
-                            .setColor(EmbedColors.Warning)
-                            .setFooter(footer)
-                            .setTimestamp(),
-                    ],
-                });
-                return;
-            }
-
-            const lines = await this.buildChannelLines(
-                channelLinks,
-                guildLink.discordGuildId
+        if (channelLinks.length === 0) {
+            return notice(
+                'No channel links found for this server.',
+                EmbedColors.Warning,
+                footer
             );
-            const chunks = chunkDescriptionLines(lines);
-            const embeds = chunks.map((chunk, i) =>
-                new EmbedBuilder()
-                    .setTitle(
-                        i === 0 ? 'Fluxer ↔ Discord | Linked Channels' : null
-                    )
-                    .setDescription(chunk.join('\n\n'))
-                    .setColor(EmbedColors.Info)
-            );
-            embeds[embeds.length - 1].setFooter(footer).setTimestamp();
-
-            await message.reply({ embeds });
-        } catch (err: unknown) {
-            await message.reply({
-                embeds: [
-                    new EmbedBuilder()
-                        .setDescription(
-                            `Failed to list channel links: ${(err as Error).message}`
-                        )
-                        .setColor(EmbedColors.Error)
-                        .setFooter(footer)
-                        .setTimestamp(),
-                ],
-            });
-            logger.error('Error listing channel links:', err);
         }
+
+        const lines = await this.buildChannelLines(
+            channelLinks,
+            guildLink.discordGuildId
+        );
+
+        const embeds = buildEmbeds('Fluxer ↔ Discord | Linked Channels', lines);
+        embeds[embeds.length - 1].setFooter(footer).setTimestamp();
+
+        return { embeds };
     }
 }

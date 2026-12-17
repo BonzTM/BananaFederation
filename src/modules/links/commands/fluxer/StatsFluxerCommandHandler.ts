@@ -1,8 +1,7 @@
 import { Client, EmbedBuilder, Message, PermissionFlags } from '@fluxerjs/core';
 import FluxerCommandHandler from '../../../../core/commands/FluxerCommandHandler';
-import { formatDuration } from '../duration';
+import { collectStats, reportLinks, statsFields } from '../statsReport';
 import StatsService from '../../stats/StatsService';
-import { getHeapUsageMB } from '../../../../core/util/memory';
 import { EmbedColors } from '../../../../core/commands/embeds';
 import {
     DISCORD_APP_ID,
@@ -35,75 +34,27 @@ export default class StatsFluxerCommandHandler extends FluxerCommandHandler {
             'Manage Webhooks'
         );
         if (!hasPerms) return;
-        const fluxerGuildCount = this.fluxerStatsService.getGuildCount();
-        const discordGuildCount = this.discordStatsService.getGuildCount();
-        const fluxerUserCount = this.fluxerStatsService.getUserCount();
-        const discordUserCount = this.discordStatsService.getUserCount();
-        const discordPing = await this.discordStatsService.getPing();
-        const fluxerPing = await this.fluxerStatsService.getPing();
-        const readableUptime = formatDuration(process.uptime());
-        const usedHeap = getHeapUsageMB();
 
-        const perms = '536947712';
-        const inviteValue = `[Fluxer](${generateFluxerBotInviteLink(FLUXER_APP_ID, perms)}) | [Discord](${generateDiscordBotInviteLink(DISCORD_APP_ID, perms)})`;
+        const stats = await collectStats(
+            this.discordStatsService,
+            this.fluxerStatsService
+        );
 
-        const buildValue = GIT_COMMIT
-            ? REPO_URL
-                ? `[\`${GIT_COMMIT.slice(0, 7)}\`](${REPO_URL}/commit/${GIT_COMMIT})`
-                : `\`${GIT_COMMIT.slice(0, 7)}\``
-            : 'N/A';
-
+        const links = reportLinks(
+            FLUXER_APP_ID,
+            DISCORD_APP_ID,
+            GIT_COMMIT,
+            REPO_URL,
+            generateFluxerBotInviteLink,
+            generateDiscordBotInviteLink
+        );
         const dbStats = await this.dbStatsService.getStats();
 
         await message.reply({
             embeds: [
                 new EmbedBuilder()
                     .setTitle('BananaFederation Stats')
-                    .addFields(
-                        {
-                            name: 'Fluxer Guilds',
-                            value: `${isNaN(fluxerGuildCount) ? 'N/A' : fluxerGuildCount}`,
-                            inline: true,
-                        },
-                        {
-                            name: 'Discord Guilds',
-                            value: `${isNaN(discordGuildCount) ? 'N/A' : discordGuildCount}`,
-                            inline: true,
-                        },
-                        {
-                            name: 'Fluxer Users',
-                            value: `${isNaN(fluxerUserCount) ? 'N/A' : fluxerUserCount}`,
-                            inline: true,
-                        },
-                        {
-                            name: 'Discord Users',
-                            value: `${isNaN(discordUserCount) ? 'N/A' : discordUserCount}`,
-                            inline: true,
-                        },
-                        {
-                            name: 'Channel Links',
-                            value: `${dbStats.channelLinksCount}`,
-                            inline: true,
-                        },
-                        {
-                            name: 'Message Links',
-                            value: `${dbStats.messageLinksCount}`,
-                            inline: true,
-                        },
-                        {
-                            name: 'Latency',
-                            value: `Discord: ${isNaN(discordPing) ? 'N/A' : `${discordPing}ms`} | Fluxer: ${isNaN(fluxerPing) ? 'Not Yet Supported' : `${fluxerPing}ms`}`,
-                            inline: false,
-                        },
-                        { name: 'Uptime', value: readableUptime, inline: true },
-                        {
-                            name: 'Memory Usage',
-                            value: `${usedHeap} MB`,
-                            inline: true,
-                        },
-                        { name: 'Build', value: buildValue, inline: true },
-                        { name: 'Invite', value: inviteValue, inline: false }
-                    )
+                    .addFields(...statsFields(stats, dbStats, links))
                     .setColor(EmbedColors.Info)
                     .setFooter(this.footer(message))
                     .setTimestamp(),
