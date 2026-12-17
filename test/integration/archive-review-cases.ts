@@ -3,12 +3,12 @@ import { it } from 'node:test';
 import type { Sequelize } from 'sequelize';
 import { createAddonUmzug } from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
-import { ArchiveReview } from '../../src/archive/review';
-import { ArchiveReviewStore } from '../../src/archive/reviewStore';
-import { completeMessage } from '../../src/archive/parse';
-import type { PostgresArchiveStore } from '../../src/archive/store';
+import { ArchiveReview } from '../../src/modules/archive/review';
+import { ArchiveReviewStore } from '../../src/modules/archive/reviewStore';
+import { completeMessage } from '../../src/modules/archive/parse';
+import type { PostgresArchiveStore } from '../../src/modules/archive/store';
 import { KeyedQueue } from '../../src/core/util/keyedQueue';
-import { attachment, progress, rawMessage } from '../archive/fakes';
+import { attachment, progress, rawMessage } from '../modules/archive/fakes';
 import { createRecordingLogger } from '../support/fakes';
 
 const now = new Date('2026-12-15T12:00:00Z');

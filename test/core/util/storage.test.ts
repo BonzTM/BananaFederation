@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { it } from 'node:test';
-import { checkArchiveStorage } from '../../../src/archive/paths';
+import { checkArchiveStorage } from '../../../src/modules/archive/paths';
 import {
     checkConfigStorage,
     StorageError,

@@ -1,4 +1,4 @@
-import { openReviewDatabase } from '../../src/db/review';
+import { openReviewDatabase } from '../../src/tools/reviewDatabase';
 import {
     migrationPreflight,
     reviewPage,

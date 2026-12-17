@@ -26,7 +26,7 @@ export interface AddonConfig {
     readonly identity: boolean;
     /**
      * BF_ADDON_ARCHIVE: keeps a local copy of Discord messages, member
-     * names and files (src/archive). Absent while add-ons are off.
+     * names and files (src/modules/archive). Absent while add-ons are off.
      */
     readonly archive?: boolean;
     /** BF_ARCHIVE_DIR: the volume for archived files. Set when archive is on. */
@@ -40,7 +40,7 @@ export interface AddonConfig {
     readonly archiveMinFreeGb?: number;
     /**
      * BF_ADDON_NAME_SYNC: puts each Discord member's current name on every
-     * Fluxer copy of their messages (src/name-sync). Absent while add-ons
+     * Fluxer copy of their messages (src/modules/name-sync). Absent while add-ons
      * are off.
      */
     readonly nameSync?: boolean;

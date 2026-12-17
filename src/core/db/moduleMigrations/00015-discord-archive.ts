@@ -2,7 +2,7 @@ import { DataTypes, type QueryInterface, type Transaction } from 'sequelize';
 import { TABLES } from '../schema';
 
 /**
- * The Discord archive (src/archive): a local copy of every archived
+ * The Discord archive (src/modules/archive): a local copy of every archived
  * channel's messages as Discord's API returned them, a snapshot of each
  * author, and the files those messages carry. It lets history be reworked
  * later without reading Discord again, and keeps it if Discord goes away.

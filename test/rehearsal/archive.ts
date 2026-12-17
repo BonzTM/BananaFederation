@@ -3,12 +3,12 @@ import { join } from 'node:path';
 import { Sequelize } from 'sequelize';
 import { SequelizeStorage, Umzug } from 'umzug';
 import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
-import { PostgresArchiveStore } from '../../src/archive/store';
-import { DiskFileStore } from '../../src/archive/files';
-import { parseRawMessage } from '../../src/archive/parse';
+import { PostgresArchiveStore } from '../../src/modules/archive/store';
+import { DiskFileStore } from '../../src/modules/archive/files';
+import { parseRawMessage } from '../../src/modules/archive/parse';
 import { PostgresHistoryStore } from '../../src/modules/history/store';
 import { createRecordingLogger } from '../support/fakes';
-import { attachment, rawMessage } from '../archive/fakes';
+import { attachment, rawMessage } from '../modules/archive/fakes';
 
 const now = new Date('2026-12-15T00:00:00Z');
 

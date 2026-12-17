@@ -1,6 +1,6 @@
 # Design: native history copies and name sync
 
-**Warning.** The [offline CLI](../../src/history-rewrite/cli.ts) and [name maintenance](../../src/name-sync) are separate operations for a compatible self-hosted Fluxer instance. Neither grants [authorship](native-authors.md). Do not attempt a live repair from this design. Read the [operator runbook](../operations.md#enhanced-fluxer-access) first.
+**Warning.** The [offline CLI](../../src/tools/historyRewrite.ts) and [name maintenance](../../src/modules/name-sync) are separate operations for a compatible self-hosted Fluxer instance. Neither grants [authorship](native-authors.md). Do not attempt a live repair from this design. Read the [operator runbook](../operations.md#enhanced-fluxer-access) first.
 
 ## Goals
 
@@ -120,7 +120,7 @@ list. Fluxer's own types list the candidates
 
 **Warning.** Stop on unsupported layouts, uncertain references or missing independent recovery evidence. Keep writers fenced. Never restore an old snapshot over newer user activity.
 
-Run `node dist/history-rewrite/cli.js` with no flags to preview the channel plan on an isolated copy. Compare expected and observed counts, links, permissions, webhooks, attachment hashes, replies and search results. Review a separate thread plan where needed. Preserve the original object inventory, file manifest and receipts. The [CLI](../../src/history-rewrite/cli.ts) lists the modes. An operation requires separate approval of its pause, capture and rollback plan.
+Run `node dist/tools/historyRewrite.js` with no flags to preview the channel plan on an isolated copy. Compare expected and observed counts, links, permissions, webhooks, attachment hashes, replies and search results. Review a separate thread plan where needed. Preserve the original object inventory, file manifest and receipts. The [CLI](../../src/tools/historyRewrite.ts) lists the modes. An operation requires separate approval of its pause, capture and rollback plan.
 
 ### Safety
 

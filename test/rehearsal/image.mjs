@@ -42,7 +42,7 @@ async function request(port, path, status = 200) {
 }
 
 async function dashboard() {
-    const { createWebApp } = load('./dist/web/app');
+    const { createWebApp } = load('./dist/modules/web/app');
     const app = await createWebApp({ fluxerClientRef: { current: null } });
     const server = app.listen(0, '127.0.0.1');
     try {

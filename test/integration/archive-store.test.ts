@@ -5,15 +5,15 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import { DataTypes, Sequelize } from 'sequelize';
 import { runAddonMigrations } from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
-import { parseRawMessage } from '../../src/archive/parse';
+import { parseRawMessage } from '../../src/modules/archive/parse';
 import {
     FILE_RETRY_MS,
     MAX_CHANNEL_FAILURES,
     PostgresArchiveStore,
-} from '../../src/archive/store';
-import type { FileRef, RawMessage } from '../../src/archive/types';
+} from '../../src/modules/archive/store';
+import type { FileRef, RawMessage } from '../../src/modules/archive/types';
 import { createRecordingLogger } from '../support/fakes';
-import { attachment, rawMessage } from '../archive/fakes';
+import { attachment, rawMessage } from '../modules/archive/fakes';
 
 /** The archive tables (migration 00015) and their queries, on Postgres. */
 const url = process.env.BF_TEST_POSTGRES_URL;

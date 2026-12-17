@@ -331,7 +331,8 @@ it('does not resurrect a payload when expiry overtakes an edit', async () => {
 });
 
 it('paginates a read-only inspection without loading user content or arbitrary errors', async () => {
-    const { openReviewDatabase } = await import('../../../src/db/review');
+    const { openReviewDatabase } =
+        await import('../../../src/tools/reviewDatabase');
     const { reviewPage, reviewCursor } =
         await import('../../../src/modules/relay/queueReview');
     assert.throws(() => reviewCursor(['--apply']));

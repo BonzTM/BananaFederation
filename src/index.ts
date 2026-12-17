@@ -1,5 +1,5 @@
 import { StorageError } from './core/util/storage';
-import { checkArchiveStorage } from './archive/paths';
+import { checkArchiveStorage } from './modules/archive';
 import { CachedChannelLinkRepository } from './modules/links';
 import { CachedGuildLinkRepository } from './modules/links';
 import { CachedMessageLinkRepository } from './modules/links';
@@ -31,7 +31,7 @@ import {
     REPO_URL,
     WEB_PORT,
 } from './core/config/env';
-import { createWebApp } from './web/app';
+import { createWebApp } from './modules/web';
 import {
     generateDiscordBotInviteLink,
     generateFluxerBotInviteLink,

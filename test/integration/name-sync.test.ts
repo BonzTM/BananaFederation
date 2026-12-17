@@ -10,10 +10,13 @@ import {
     bigintValue,
     messagePartitionKey,
     messageRowKey,
-} from '../../src/fluxer-db/keys';
-import { keyFrom, PRIMARY_KEYS } from '../../src/history-rewrite/kvRows';
-import { PostgresNameStore } from '../../src/name-sync/store';
-import { FluxerNameWriter } from '../../src/name-sync/writer';
+} from '../../src/modules/fluxer-db/keys';
+import {
+    keyFrom,
+    PRIMARY_KEYS,
+} from '../../src/modules/fluxer-db/rewrite/kvRows';
+import { PostgresNameStore } from '../../src/modules/name-sync/store';
+import { FluxerNameWriter } from '../../src/modules/fluxer-db/nameWriter';
 import { createRecordingLogger } from '../support/fakes';
 
 /** Name sync's SQL on Postgres: its store, and the Fluxer-side function. */

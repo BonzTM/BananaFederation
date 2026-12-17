@@ -11,7 +11,7 @@ import { AddonHost, selectAddons, type AddonFactories } from './host';
 import { IsolationBoundary, type AddonLogger } from './isolation';
 import { AddonModeController } from './mode';
 import { addonDatabaseState, recordAddonDatabaseState } from './state';
-import { createArchiveAddon } from '../archive';
+import { createArchiveAddon } from '../modules/archive';
 import {
     createGuildSyncAddon,
     type GuildSyncDeps,
@@ -25,7 +25,7 @@ import {
 } from '../modules/history';
 import type { HistoryPorts } from '../modules/history';
 import { createIdentityAddon, type IdentityPorts } from '../modules/identity';
-import { createNameSyncAddon } from '../name-sync';
+import { createNameSyncAddon } from '../modules/name-sync';
 import { fidelityPorts } from '../wiring/fidelityPorts';
 import { createRelayExtras, withRelayExtras } from '../modules/relay';
 import type { RelayLookupPorts } from '../modules/relay';

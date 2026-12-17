@@ -1,0 +1,1 @@
+export { createNameSyncAddon } from './module';

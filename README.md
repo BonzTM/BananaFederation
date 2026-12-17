@@ -54,7 +54,7 @@ Already running Bifröst? Start with the [migration guide](docs/migrating-from-b
 ## Development
 
 The TypeScript bridge lives in [src/](src/). The [dashboard/](dashboard/) directory contains the React app.
-The bridge serves its API from [src/web/](src/web/). Find tests in [test/](test/) and deployment SQL in [deploy/](deploy/).
+The bridge serves its API from [src/modules/web/](src/modules/web/). Find tests in [test/](test/) and deployment SQL in [deploy/](deploy/).
 
 ### Verification
 

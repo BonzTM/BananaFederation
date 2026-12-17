@@ -58,6 +58,19 @@ const moduleExceptions = new Set([
     'src/modules/links/commands/fluxer/LinkFluxerCommandHandler.ts -> src/modules/relay',
     'src/modules/links/commands/fluxer/UnlinkFluxerCommandHandler.ts -> src/modules/relay',
     // Feature modules use the add-on host until it moves into core.
+    'src/modules/archive/fileFetch.ts -> src/addons/isolation',
+    'src/modules/archive/members.ts -> src/addons/isolation',
+    'src/modules/archive/module.ts -> src/addons/host',
+    'src/modules/archive/module.ts -> src/addons/isolation',
+    'src/modules/archive/module.ts -> src/addons/loop',
+    'src/modules/archive/review.ts -> src/addons/isolation',
+    'src/modules/archive/upkeep.ts -> src/addons/isolation',
+    'src/modules/archive/walker.ts -> src/addons/isolation',
+    'src/modules/fluxer-db/nameWriter.ts -> src/addons/isolation',
+    'src/modules/name-sync/module.ts -> src/addons/host',
+    'src/modules/name-sync/module.ts -> src/addons/isolation',
+    'src/modules/name-sync/module.ts -> src/addons/loop',
+    'src/modules/name-sync/sync.ts -> src/addons/isolation',
     'src/modules/guild-sync/apply.ts -> src/addons/isolation',
     'src/modules/guild-sync/assets.ts -> src/addons/host',
     'src/modules/guild-sync/cycle.ts -> src/addons/isolation',
@@ -157,15 +170,15 @@ function scan() {
     assert.ok(
         edges.some(
             (e) =>
-                e.from === 'src/name-sync/index.ts' &&
-                e.to === 'src/fluxer-db/pool'
+                e.from === 'src/modules/name-sync/module.ts' &&
+                e.to === 'src/modules/fluxer-db'
         )
     );
     assert.ok(
         edges.some(
             (e) =>
                 e.from === 'dashboard/src/api/client.ts' &&
-                e.to === 'src/web/types'
+                e.to === 'src/modules/web/types'
         )
     );
     return { edges, files };
@@ -175,7 +188,7 @@ function enforce({ from, to, typeOnly, local }: Edge) {
     const label = from + ' -> ' + to;
     if (from.startsWith('dashboard/')) {
         if (to.startsWith('src/'))
-            assert.ok(to === 'src/web/types' && typeOnly, label);
+            assert.ok(to === 'src/modules/web/types' && typeOnly, label);
         assert.ok(
             ![
                 'pg',
@@ -191,13 +204,22 @@ function enforce({ from, to, typeOnly, local }: Edge) {
     assert.ok(!to.startsWith('dashboard/'), label);
     if (from.startsWith('src/core/') && local && !to.startsWith('src/core/'))
         assert.ok(typeOnly && coreExceptions.has(label), label);
-    if (to.startsWith('src/history-rewrite'))
-        assert.ok(from.startsWith('src/history-rewrite/'), label);
-    if (to.startsWith('src/fluxer-db/')) {
+    const database = 'src/modules/fluxer-db';
+    const internal = from.startsWith(database + '/');
+    const tool = from.startsWith('src/tools/');
+    if (to === database || to.startsWith(database + '/')) {
         assert.ok(
-            /^src\/(fluxer-db|name-sync|history-rewrite)\//.test(from),
+            internal ||
+                tool ||
+                from.startsWith('src/modules/name-sync/') ||
+                from.startsWith('src/wiring/'),
             label
         );
+        if (
+            to === database + '/rewrite' ||
+            to.startsWith(database + '/rewrite/')
+        )
+            assert.ok(internal || tool, label);
     }
     if (to === 'pg' || to.startsWith('pg/')) assert.fail(label);
 }
@@ -309,9 +331,9 @@ it('checks import boundaries, runtime cycles and database ownership', (t) => {
         .sort();
     assert.deepEqual(pools, [
         'src/core/db/sequelize.ts',
-        'src/db/review.ts',
-        'src/fluxer-db/pool.ts',
-        'src/history-rewrite/cli.ts',
+        'src/modules/fluxer-db/pool.ts',
+        'src/tools/historyRewrite.ts',
+        'src/tools/reviewDatabase.ts',
     ]);
     const server = files.filter((f) => f.startsWith('src/')).length;
     t.diagnostic(

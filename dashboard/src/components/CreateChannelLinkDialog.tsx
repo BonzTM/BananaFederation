@@ -10,7 +10,7 @@ import {
     ComboboxPopup,
     ComboboxSeparator,
 } from '@/components/ui/combobox';
-import type { UnlinkedChannelSummary } from '../../../src/web/types';
+import type { UnlinkedChannelSummary } from '../../../src/modules/web/types';
 import { Fragment, useState } from 'react';
 import { useCreateChannelLink } from '../api/client';
 import {

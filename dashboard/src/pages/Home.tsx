@@ -42,7 +42,7 @@ import type {
     GuildSummary,
     GuildPair,
     GuildsResponse,
-} from '../../../src/web/types';
+} from '../../../src/modules/web/types';
 import GuildIcon from '../components/GuildIcon';
 import { Layout } from '../components/Layout';
 import {

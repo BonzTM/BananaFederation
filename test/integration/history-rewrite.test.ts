@@ -9,9 +9,12 @@ import {
     bucketOf,
     messagePartitionKey,
     messageRowKey,
-} from '../../src/fluxer-db/keys';
-import { RewriteJob, type FluxerSide } from '../../src/history-rewrite/job';
-import { BridgeSource } from '../../src/history-rewrite/sources';
+} from '../../src/modules/fluxer-db/keys';
+import {
+    RewriteJob,
+    type FluxerSide,
+} from '../../src/modules/fluxer-db/rewrite/job';
+import { BridgeSource } from '../../src/modules/fluxer-db/rewrite/sources';
 import { createRecordingLogger } from '../support/fakes';
 
 /**

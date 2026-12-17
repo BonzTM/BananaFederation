@@ -51,7 +51,7 @@ Set the old value explicitly wherever you relied on a default. Keep every existi
 5. Run the read-only check through Compose using the service’s networks, environment and mounted secrets.
 
    ```sh
-   docker compose run --rm --no-deps <bridge-service> node dist/relay-extras/queueReviewCli.js --preflight
+   docker compose run --rm --no-deps <bridge-service> node dist/tools/queueReview.js --preflight
    ```
 
 | Exit | Action |

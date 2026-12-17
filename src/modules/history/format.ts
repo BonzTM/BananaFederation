@@ -121,7 +121,7 @@ export interface FormatterDeps {
 
 /**
  * How a copy was made. A native copy (the rewrite job,
- * src/history-rewrite) carries its Discord time in its ID and real
+ * src/modules/fluxer-db/rewrite) carries its Discord time in its ID and real
  * reactions, so it has no date or reactions line; a native reply is a
  * Fluxer reply, so it needs no quote.
  */
