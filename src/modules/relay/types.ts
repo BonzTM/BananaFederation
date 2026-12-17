@@ -33,8 +33,7 @@ export interface ReactionEmoji {
 }
 
 /**
- * Lookups in the relay's data, implemented by the ReactionPorts section of
- * src/guild-sync/relayBridge.ts.
+ * Lookups in the relay's data, implemented by src/wiring/relayLookups.ts.
  */
 export interface RelayLookupPorts {
     /** The message_links pair of a message relayed in a bridged channel. */

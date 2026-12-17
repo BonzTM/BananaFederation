@@ -31,7 +31,7 @@ import type { HistoryPorts, ImportedMessage } from './types';
  * text without extracting mentions or running mention tasks (fluxer_api
  * MessageSendService editWebhookMessage, MessagePersistenceService
  * updateMessage), and the edit sends allowed_mentions `{ parse: [] }`
- * anyway (relayBridge editCopy).
+ * anyway (historyPorts editCopy).
  */
 
 /**

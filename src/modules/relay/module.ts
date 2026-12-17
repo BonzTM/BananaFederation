@@ -44,7 +44,7 @@ export interface RelayExtrasDeps {
     readonly discordClient: DiscordClient;
     readonly fluxerClientRef: { readonly current: FluxerClient | null };
     readonly sequelize: Sequelize;
-    /** Relay lookups (ReactionPorts section of src/guild-sync/relayBridge.ts). */
+    /** Relay lookups (src/wiring/relayLookups.ts). */
     readonly lookups: RelayLookupPorts;
     /** BF_ADDONS_EXCLUDE_CHANNELS: Discord channels and categories left out. */
     readonly excludedChannels?: ReadonlySet<string>;

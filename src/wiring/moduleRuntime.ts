@@ -7,7 +7,12 @@ import { recoveryCounts } from '../core/health/recoveryCounts';
 import { moduleDatabaseState } from '../core/modules/state';
 import type { ModulesHandle } from '../core/modules/start';
 import sequelize from '../core/db/sequelize';
-import { RelayBridge } from '../guild-sync/relayBridge';
+import { RelayPayloads } from './relayPayloads';
+import { RelayChannelLinker } from './channelLinker';
+import { RelayThreadPorts } from './threadPorts';
+import { RelayHistoryPorts } from './historyPorts';
+import { RelayIdentityPorts } from './identityPorts';
+import { RelayLookups } from './relayLookups';
 import { COMMAND_PREFIX, DISCORD_OWNER_ID } from '../core/config/env';
 import logger from '../core/logger/logger';
 import { createModuleBootstrap, type ModuleBootstrap } from './bootstrap';
@@ -32,11 +37,19 @@ export function configureModules(): ModuleBootstrap {
         runtime: {
             initModuleDatabase,
             moduleDiscordCommands,
-            createBridge: (services) =>
-                new RelayBridge({
+            createBridge: (services) => {
+                const shared = new RelayPayloads({
                     ...services,
                     warn: (detail) => logger.warn(detail),
-                }),
+                });
+                return {
+                    links: new RelayChannelLinker(shared.up),
+                    threadPorts: new RelayThreadPorts(shared),
+                    historyPorts: new RelayHistoryPorts(shared),
+                    identityPorts: new RelayIdentityPorts(shared),
+                    relayLookups: new RelayLookups(shared.up),
+                };
+            },
             moduleFactories,
             startModules,
         },

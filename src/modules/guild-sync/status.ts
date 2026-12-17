@@ -1,6 +1,5 @@
 import { OBJECT_KINDS, type ObjectKind } from '../../core/db/schema';
 import type { PlanStatus } from '../../core/db/schema';
-import type { JobTotals } from '../history/types';
 import { EmbedColors } from '../../core/commands/embeds';
 import type { resolveMode } from './cycle';
 import type { MappedCounts } from '../../core/mapping/objectMap';
@@ -10,6 +9,16 @@ import type { SyncSettings } from './store';
  * What the live status message says. Pure, so tests need no Discord client;
  * statusBoard.ts gathers the view and posts or edits the message.
  */
+
+/** A link's jobs in sum, for the end-of-import report. */
+export interface JobTotals {
+    readonly jobs: number;
+    /** Jobs neither done nor failed. */
+    readonly open: number;
+    readonly imported: number;
+    readonly skipped: number;
+    readonly failed: number;
+}
 
 /** The link's latest plan, and when this process saved it, if it did. */
 export interface PlanInfo {

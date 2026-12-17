@@ -1,6 +1,6 @@
 import { Client, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import { LinkService } from '../../LinkService';
-import type { WebhookService } from '../../../relay';
+import type { LinkWebhooks } from '../../linkWebhooks';
 import DiscordCommandHandler, {
     DiscordCommandHandlerMessage,
 } from '../../../../core/commands/DiscordCommandHandler';
@@ -30,7 +30,7 @@ export default class UnlinkDiscordCommandHandler extends DiscordCommandHandler {
     constructor(
         client: Client,
         private readonly linkService: LinkService,
-        private readonly webhookService: WebhookService
+        private readonly webhookService: LinkWebhooks
     ) {
         super(client);
     }

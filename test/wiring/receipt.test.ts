@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import {
-    RelayBridge,
+    RelayPayloads,
     type RelayServices,
-} from '../../src/guild-sync/relayBridge';
+} from '../../src/wiring/relayPayloads';
+import { RelayHistoryPorts } from '../../src/wiring/historyPorts';
 import WebhookEmbed from '../../src/modules/relay/WebhookEmbed';
 import { contentHash } from '../../src/modules/history/format';
 import { FLUXER_MAX_FILE_BYTES } from '../../src/modules/relay/fluxerFiles';
@@ -34,10 +35,12 @@ async function sender(
         isReady: () => true,
         getOrCreateUser: () => ({}),
     };
-    return new RelayBridge({
-        webhookService: new Service(),
-        fluxerClientRef: { current: client },
-    } as unknown as RelayServices);
+    return new RelayHistoryPorts(
+        new RelayPayloads({
+            webhookService: new Service(),
+            fluxerClientRef: { current: client },
+        } as unknown as RelayServices)
+    );
 }
 
 it('hashes the exact quiet webhook body after file preparation', async () => {
@@ -110,22 +113,24 @@ it('rejects an inconsistent route before sending and bounds 503 retries for embe
 
 it('scans the destination newest first and rejects an unrelated page', async () => {
     let page = [response, { ...response, id: '811' }];
-    const bridge = new RelayBridge({
-        fluxerClientRef: {
-            current: {
-                isReady: () => true,
-                rest: {
-                    get: async (route: string) => {
-                        assert.match(
-                            route,
-                            /channels\/400\/messages\?limit=100$/
-                        );
-                        return page;
+    const bridge = new RelayHistoryPorts(
+        new RelayPayloads({
+            fluxerClientRef: {
+                current: {
+                    isReady: () => true,
+                    rest: {
+                        get: async (route: string) => {
+                            assert.match(
+                                route,
+                                /channels\/400\/messages\?limit=100$/
+                            );
+                            return page;
+                        },
                     },
                 },
             },
-        },
-    } as unknown as RelayServices);
+        } as unknown as RelayServices)
+    );
     const recent = await bridge.recentFluxerMessages('400', 100);
     assert.deepEqual(
         recent.map((m) => m.id),

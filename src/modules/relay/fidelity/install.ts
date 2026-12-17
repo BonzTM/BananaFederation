@@ -10,7 +10,7 @@ import { NO_FIDELITY, NO_PINGS, plainView } from './view';
 
 /**
  * The hooks the relay's message transformers call. The relay builds its
- * transformers in src/discord.ts, src/fluxer.ts and src/guild-sync/relayBridge.ts
+ * transformers in src/discord.ts, src/fluxer.ts and src/wiring/relayPayloads.ts
  * without a way to pass dependencies, so the service is installed here
  * when the relay extras start and removed when they stop. Without it, or
  * when a lookup fails, every hook returns the relay's formatting with
@@ -62,7 +62,7 @@ async function viewFor<M extends object>(
  * Fidelity for a Discord message copied to Fluxer. Without it, the copy
  * may still ping everyone when the Discord message did: Discord sets
  * `mention_everyone` only when the author may mention everyone. Like the
- * thread relay (relayBridge.toFluxerPayload), nothing else pings.
+ * thread relay (RelayPayloads.toFluxerPayload), nothing else pings.
  */
 export async function discordFidelity(
     message: DiscordSource

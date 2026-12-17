@@ -12,7 +12,7 @@ export interface FidelityPortDeps {
     readonly sequelize: Sequelize;
     readonly store: Pick<PostgresObjectMap, 'loadObjectMap'>;
     readonly listGuildLinks: () => Promise<readonly GuildLinkRef[]>;
-    /** The relay's channel links (src/guild-sync/relayBridge.ts). */
+    /** The relay's channel links (src/wiring/channelLinker.ts). */
     readonly links: Pick<ChannelLinker, 'byDiscordChannel' | 'byFluxerChannel'>;
     readonly findPair: FindPair;
     readonly fluxerClientRef: { readonly current: FluxerClient | null };

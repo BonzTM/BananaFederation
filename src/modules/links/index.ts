@@ -10,3 +10,4 @@ export type { MessageLink } from './db/entities/MessageLink';
 export { CachedChannelLinkRepository } from './db/cachedrepos/CachedChannelLinkRepository';
 export { CachedGuildLinkRepository } from './db/cachedrepos/CachedGuildLinkRepository';
 export { CachedMessageLinkRepository } from './db/cachedrepos/CachedMessageLinkRepository';
+export type { LinkWebhooks } from './linkWebhooks';

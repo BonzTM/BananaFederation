@@ -14,3 +14,4 @@ export { discordThread } from './readers/discord';
 export { fluxerThread } from './readers/fluxer';
 export { PendingResets } from './threadReset';
 export { ThreadResetPort, type ThreadResetLauncher } from './threadResetJob';
+export type { JobTotals } from './status';

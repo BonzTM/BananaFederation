@@ -3,9 +3,10 @@ import { afterEach, describe, it } from 'node:test';
 import type { Webhook as FluxerWebhook } from '@fluxerjs/core';
 import type { WebhookClient } from 'discord.js';
 import {
-    RelayBridge,
+    RelayPayloads,
     type RelayServices,
-} from '../../../src/guild-sync/relayBridge';
+} from '../../../src/wiring/relayPayloads';
+import { RelayThreadPorts } from '../../../src/wiring/threadPorts';
 import type { LinkedChannel } from '../../../src/modules/relay/channelLinks';
 import { installFidelity } from '../../../src/modules/relay/fidelity/install';
 import { FidelityService } from '../../../src/modules/relay/fidelity/service';
@@ -264,7 +265,7 @@ function bridgeRecording(sent: WebhookMessageData[], starter?: unknown) {
         },
         commandPrefix: '!',
     } as unknown as RelayServices;
-    return new RelayBridge(services);
+    return new RelayThreadPorts(new RelayPayloads(services));
 }
 
 describe('thread relay pings', () => {

@@ -3,7 +3,7 @@ import type { WebhookMessageData } from './WebhookService';
 /**
  * The seams between guild-sync and BananaFederation's relay: channel links with
  * their webhooks, and the first message of a thread or forum post. The
- * implementations (src/guild-sync/relayBridge.ts) call the relay's services.
+ * implementations (src/wiring/channelLinker.ts) call the relay's services.
  */
 
 /** What the relay sends through a webhook: text, author name and avatar. */

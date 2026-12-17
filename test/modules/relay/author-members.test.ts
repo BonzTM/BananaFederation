@@ -6,9 +6,10 @@ import {
     MAX_ABSENT_AUTHORS,
 } from '../../../src/modules/relay/authorMembers';
 import {
-    RelayBridge,
+    RelayPayloads,
     type RelayServices,
-} from '../../../src/guild-sync/relayBridge';
+} from '../../../src/wiring/relayPayloads';
+import { RelayHistoryPorts } from '../../../src/wiring/historyPorts';
 import { installFidelity } from '../../../src/modules/relay/fidelity/install';
 import { FidelityService } from '../../../src/modules/relay/fidelity/service';
 import { discordMessage, FakePorts, LINK } from './fidelity-fakes';
@@ -143,10 +144,9 @@ describe('history payload author', () => {
     it('uses the server nickname of an author who was not cached', async () => {
         installFidelity(new FidelityService(new FakePorts()));
         const { message, fetched } = uncachedAuthor();
-        const payload = await new RelayBridge(services).payload(
-            message,
-            LINK.id
-        );
+        const payload = await new RelayHistoryPorts(
+            new RelayPayloads(services)
+        ).payload(message, LINK.id);
         assert.deepEqual(fetched, ['101']);
         assert.equal(payload.username, 'Jake');
     });

@@ -8,9 +8,10 @@ import {
 import type { LinkedChannel } from '../../src/modules/relay/channelLinks';
 import type { FluxerThreadInfo } from '../../src/modules/threads/threadMirror';
 import {
-    RelayBridge,
+    RelayPayloads,
     type RelayServices,
-} from '../../src/guild-sync/relayBridge';
+} from '../../src/wiring/relayPayloads';
+import { RelayThreadPorts } from '../../src/wiring/threadPorts';
 
 const LINK: LinkedChannel = {
     id: 'cl',
@@ -87,7 +88,7 @@ function bridgeWith(refuse: (changes: ThreadEditOptions) => boolean) {
             },
         },
     } as unknown as RelayServices;
-    return { bridge: new RelayBridge(services), edits };
+    return { bridge: new RelayThreadPorts(new RelayPayloads(services)), edits };
 }
 
 describe('a new Discord thread given the Fluxer thread’s settings', () => {

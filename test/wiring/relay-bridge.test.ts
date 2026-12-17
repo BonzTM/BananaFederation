@@ -3,9 +3,11 @@ import { Collection } from 'discord.js';
 import { relayWebhookName } from '../../src/core/platforms/relayWebhookName';
 import { describe, it } from 'node:test';
 import {
-    RelayBridge,
+    RelayPayloads,
     type RelayServices,
-} from '../../src/guild-sync/relayBridge';
+} from '../../src/wiring/relayPayloads';
+import { RelayHistoryPorts } from '../../src/wiring/historyPorts';
+import { RelayLookups } from '../../src/wiring/relayLookups';
 import type { RelayLookupPorts } from '../../src/modules/relay/types';
 
 const MESSAGE_LINK = {
@@ -41,11 +43,11 @@ function bridge(
         fluxerEntityResolver: { fetchEmojis: async (g: string) => emojis(g) },
     } as unknown as RelayServices;
     // Typed as the port, so the bridge is checked to fit it.
-    const ports: RelayLookupPorts = new RelayBridge(services);
+    const ports: RelayLookupPorts = new RelayLookups(services);
     return ports;
 }
 
-describe('RelayBridge ReactionPorts', () => {
+describe('Relay lookups', () => {
     it('finds a bridged message pair by either message ID', async () => {
         const expected = {
             guildLinkId: 'gl',
@@ -103,13 +105,13 @@ function discordMessage(content: string) {
     };
 }
 
-describe('RelayBridge Fluxer copies', () => {
+describe('History Fluxer copies', () => {
     function withPrefix(commandPrefix: string) {
         const services = {
             linkService: { getGuildLinkById: async () => null },
             commandPrefix,
         } as unknown as RelayServices;
-        return new RelayBridge(services);
+        return new RelayHistoryPorts(new RelayPayloads(services));
     }
 
     it('defuses a leading command prefix so Fluxer never runs it', async () => {
@@ -143,9 +145,11 @@ it('keeps unrelated webhook posts in history when display names match the bridge
         application: { id: 'app' },
         channels: { fetch: async () => channel },
     };
-    const instance = new RelayBridge({
-        discordClient,
-    } as unknown as RelayServices);
+    const instance = new RelayHistoryPorts(
+        new RelayPayloads({
+            discordClient,
+        } as unknown as RelayServices)
+    );
     assert.deepEqual(
         await instance.bridgeWebhookIds('123'),
         new Set(['renamed', 'prior'])

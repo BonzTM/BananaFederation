@@ -2,7 +2,7 @@ import type { Sequelize } from 'sequelize';
 import type { GatewayIntentBits, Partials } from 'discord.js';
 import { StatusSignal } from '../modules/guild-sync';
 import { ThreadResetPort } from '../modules/guild-sync';
-import type { RelayServices } from '../guild-sync/relayBridge';
+import type { RelayServices } from './relayPayloads';
 import type { LinkService } from '../modules/links';
 import type { AddonCommandDeps, DiscordCommandFactory } from './commands';
 import { parseCatchUpConfig, type CatchUpConfig } from '../core/config/catchUp';
@@ -11,7 +11,7 @@ import {
     type ModulesConfig,
 } from '../core/config/modules';
 import type { ModuleFactories } from '../core/modules/host';
-import type { ModuleDeps } from './modules';
+import type { BridgePorts, ModuleDeps } from './modules';
 import type { ModulesHandle } from '../core/modules/start';
 import {
     moduleDiscordIntents,
@@ -59,7 +59,7 @@ export interface ModuleRuntime {
         config: ModulesConfig,
         deps: AddonCommandDeps
     ): Readonly<Record<string, DiscordCommandFactory>>;
-    createBridge(services: RelayServices): ModuleDeps['bridge'];
+    createBridge(services: RelayServices): BridgePorts;
     moduleFactories(deps: ModuleDeps, config: ModulesConfig): ModuleFactories;
     startModules(
         config: ModulesConfig,
@@ -144,7 +144,7 @@ async function startConfiguredAddons(
                 isChannelLinked: channelLinkCheck(services.linkService),
                 commandPrefix: deps.commandPrefix,
                 sequelize: deps.sequelize,
-                bridge: runtime.createBridge(services),
+                ...runtime.createBridge(services),
                 statusSignal: shared.statusSignal,
                 threadReset: shared.threadReset,
                 catchUp: threadCatchUpConfig(deps.env),

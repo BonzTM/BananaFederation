@@ -10,8 +10,8 @@ import {
     type ProcessHooks,
 } from '../../src/wiring/bootstrap';
 import type { DiscordCommandFactory } from '../../src/wiring/commands';
-import type { ModuleDeps } from '../../src/wiring/modules';
-import type { RelayServices } from '../../src/guild-sync/relayBridge';
+import type { BridgePorts, ModuleDeps } from '../../src/wiring/modules';
+import type { RelayServices } from '../../src/wiring/relayPayloads';
 import { createRecordingLogger } from '../support/fakes';
 
 const GUILD_SYNC_ON = {
@@ -73,7 +73,7 @@ function fakeRuntime(
         createBridge: (provided) => {
             assert.equal(provided, services);
             calls.push('bridge');
-            return { bridge: true } as unknown as ModuleDeps['bridge'];
+            return {} as BridgePorts;
         },
         moduleFactories: (deps) => {
             calls.push('factories');

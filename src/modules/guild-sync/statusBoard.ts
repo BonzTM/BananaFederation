@@ -1,6 +1,6 @@
 import type { ModuleMode } from '../../core/config/modules';
 import type { ModuleLogger } from '../../core/modules/isolation';
-import type { JobTotals } from '../history/types';
+import type { JobTotals } from './status';
 import { resolveMode, type CycleOutcome } from './cycle';
 import { restoreLines, type Plan } from './plan';
 import {

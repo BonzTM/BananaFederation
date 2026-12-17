@@ -6,7 +6,7 @@ import {
     PermissionFlagsBits,
 } from 'discord.js';
 import { LinkService } from '../../LinkService';
-import type { WebhookService } from '../../../relay';
+import type { LinkWebhooks } from '../../linkWebhooks';
 import FluxerEntityResolver from '../../../../core/platforms/entityResolver/FluxerEntityResolver';
 import { matchChannels, ChannelInfo } from '../../channelMatcher';
 import DiscordCommandHandler, {
@@ -23,7 +23,7 @@ export default class AutolinkDiscordCommandHandler extends DiscordCommandHandler
     constructor(
         client: Client,
         private readonly linkService: LinkService,
-        private readonly webhookService: WebhookService,
+        private readonly webhookService: LinkWebhooks,
         private readonly fluxerEntityResolver: FluxerEntityResolver
     ) {
         super(client);

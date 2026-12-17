@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-    RelayBridge,
+    RelayPayloads,
     type RelayServices,
-} from '../../src/guild-sync/relayBridge';
+} from '../../src/wiring/relayPayloads';
+import { RelayThreadPorts } from '../../src/wiring/threadPorts';
+import { RelayHistoryPorts } from '../../src/wiring/historyPorts';
 
 const CREATED = new Date('2024-03-01T18:22:00Z');
 
@@ -26,7 +28,13 @@ function bridge(authorId: string) {
             },
         },
     } as unknown as RelayServices;
-    return new RelayBridge(services);
+    const shared = new RelayPayloads(services);
+    const history = new RelayHistoryPorts(shared);
+    const threads = new RelayThreadPorts(shared);
+    return {
+        useOptOuts: history.useOptOuts,
+        starter: threads.starter.bind(threads),
+    };
 }
 
 describe('forum post starters', () => {

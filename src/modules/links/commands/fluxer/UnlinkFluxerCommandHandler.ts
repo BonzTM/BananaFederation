@@ -5,7 +5,7 @@ import {
     PermissionsBitField,
 } from '@fluxerjs/core';
 import { LinkService } from '../../LinkService';
-import type { WebhookService } from '../../../relay';
+import type { LinkWebhooks } from '../../linkWebhooks';
 import FluxerCommandHandler from '../../../../core/commands/FluxerCommandHandler';
 import { COMMAND_PREFIX } from '../../../../core/config/env';
 import logger from '../../../../core/logger/logger';
@@ -33,7 +33,7 @@ export default class UnlinkFluxerCommandHandler extends FluxerCommandHandler {
     constructor(
         client: Client,
         private readonly linkService: LinkService,
-        private readonly webhookService: WebhookService
+        private readonly webhookService: LinkWebhooks
     ) {
         super(client);
     }

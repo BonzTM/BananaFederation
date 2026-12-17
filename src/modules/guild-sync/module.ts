@@ -36,8 +36,7 @@ import { discordNoticeSender, discordStatusMessenger } from './notifier';
 import { DiscordGuildReader } from './readers/discord';
 import { FluxerGuildReader } from './readers/fluxer';
 import { DEFAULT_SCHEDULE, SyncScheduler } from './scheduler';
-import { PostgresHistoryStore } from '../history/store';
-import { PostgresIdentityStore } from '../identity/store';
+import type { JobTotals } from './status';
 import { PostgresGuildSyncStore, type GuildSyncStore } from './store';
 import { StatusBoard } from './statusBoard';
 import type { StatusSignal } from './statusSignal';
@@ -82,8 +81,20 @@ export interface GuildSyncDeps {
     readonly isChannelLinked: (discordChannelId: string) => Promise<boolean>;
     readonly commandPrefix: string;
     readonly sequelize: Sequelize;
-    /** The relay's links, webhooks and message formatting (relayBridge.ts). */
-    readonly bridge: GuildSyncBridge;
+    readonly links: ChannelLinker & {
+        readonly sendViaFluxerWebhook: FluxerWebhookSend;
+    };
+    readonly threadPorts: ThreadSource & ThreadRelayPorts & ThreadMirrorPorts;
+    readonly linkedMembers: () => () => Promise<ReadonlyMap<string, string>>;
+    readonly historyReady: () => (
+        linkId: string
+    ) => Promise<ReadonlySet<string>>;
+    readonly historyThreads: () => (
+        linkId: string
+    ) => Promise<ReadonlySet<string>>;
+    readonly historyTotals: () => (id: string) => Promise<JobTotals>;
+    readonly threadImporting: (id: string) => Promise<boolean>;
+    readonly isArchiveThread: (id: string) => Promise<boolean>;
     /** History import is on: text channels wait for it, replies are held. */
     readonly historyEnabled: boolean;
     /** Discord channel or category IDs never synced. */
@@ -97,23 +108,6 @@ export interface GuildSyncDeps {
     /** BF_RELAY_CATCH_UP*: threads catch up after a restart too. */
     readonly catchUp?: CatchUpConfig;
 }
-
-/** Linked accounts, Discord user ID to Fluxer user ID. */
-function linkedMembers(sequelize: Sequelize) {
-    const store = new PostgresIdentityStore(sequelize);
-    return async () =>
-        new Map(
-            (await store.listPairs()).map((pair) => [
-                pair.discordUserId,
-                pair.fluxerUserId,
-            ])
-        );
-}
-
-export type GuildSyncBridge = ChannelLinker &
-    ThreadSource &
-    ThreadRelayPorts &
-    ThreadMirrorPorts & { readonly sendViaFluxerWebhook: FluxerWebhookSend };
 
 /** The links one run walks through, bounded by MAX_LINKS_PER_RUN. */
 async function linksToSync(
@@ -178,19 +172,6 @@ export async function runAll(
 const pause = (ms: number) =>
     new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Text channels whose history is copied, or that gave up, may be bridged. */
-function historyReady(store: PostgresHistoryStore) {
-    // Completed imports only: a failed one waits for `history retry`
-    // rather than being bridged with part of its history. Channels in
-    // archive-thread mode are ready at once (history/store.ts).
-    return (linkId: string) => store.channelsReadyToBridge(linkId);
-}
-
-/** Discord threads whose history import is not finished. */
-function historyThreads(store: PostgresHistoryStore) {
-    return (linkId: string) => store.threadsImporting(linkId);
-}
-
 /** What a cycle needs: the store, both platforms and the clock. */
 function buildCycleDeps(
     deps: GuildSyncDeps,
@@ -207,7 +188,7 @@ function buildCycleDeps(
         writers: {
             fluxer: new FluxerGuildWriter(
                 deps.fluxerClientRef,
-                deps.bridge.sendViaFluxerWebhook,
+                deps.links.sendViaFluxerWebhook,
                 (message) => context.logger.warn(message)
             ),
         },
@@ -220,15 +201,11 @@ function buildCycleDeps(
         assets: {
             discord: new DiscordAssetSource(deps.discordClient),
         },
-        links: deps.bridge,
+        links: deps.links,
         excludedChannels: deps.excludedChannels,
-        historyReady: deps.historyEnabled
-            ? historyReady(new PostgresHistoryStore(deps.sequelize))
-            : undefined,
-        historyThreads: deps.historyEnabled
-            ? historyThreads(new PostgresHistoryStore(deps.sequelize))
-            : undefined,
-        threadSources: { discord: deps.bridge },
+        historyReady: deps.historyEnabled ? deps.historyReady() : undefined,
+        historyThreads: deps.historyEnabled ? deps.historyThreads() : undefined,
+        threadSources: { discord: deps.threadPorts },
         notices: new NoticeBoard(
             discordNoticeSender(deps.discordClient, deps.isChannelLinked),
             context.logger
@@ -242,9 +219,7 @@ function buildCycleDeps(
         newId: randomUUID,
         failures,
         lookups: new Map(),
-        linkedMembers: deps.identityEnabled
-            ? linkedMembers(deps.sequelize)
-            : undefined,
+        linkedMembers: deps.identityEnabled ? deps.linkedMembers() : undefined,
     };
 }
 
@@ -254,16 +229,14 @@ function createStatusBoard(
     context: ModuleContext,
     store: GuildSyncStore
 ): StatusBoard {
-    const history = deps.historyEnabled
-        ? new PostgresHistoryStore(deps.sequelize)
-        : null;
+    const history = deps.historyEnabled ? deps.historyTotals() : undefined;
     return new StatusBoard({
         store,
         messenger: discordStatusMessenger(
             deps.discordClient,
             deps.isChannelLinked
         ),
-        historyTotals: history ? (id) => history.jobTotals(id) : undefined,
+        historyTotals: history,
         processMode: () => context.mode.mode,
         allowApply: context.allowApply,
         commandPrefix: deps.commandPrefix,
@@ -355,29 +328,21 @@ function createThreadRelay(
 ) {
     const mirror = new ThreadMirror({
         store,
-        ports: deps.bridge,
+        ports: deps.threadPorts,
         mayWrite: mirrorMayWrite(store, context),
         // A private thread's copy gets its members' linked accounts.
-        linkedAccounts: deps.identityEnabled
-            ? linkedMembers(deps.sequelize)
-            : undefined,
+        linkedAccounts: deps.identityEnabled ? deps.linkedMembers() : undefined,
         now: () => new Date(),
         logger: context.logger,
     });
     return new ThreadRelay({
         delivery: recovery,
         store,
-        links: deps.bridge,
-        ports: deps.bridge,
+        links: deps.links,
+        ports: deps.threadPorts,
         active: () => context.mode.mode !== 'read-only',
-        importing: deps.historyEnabled
-            ? (id) =>
-                  new PostgresHistoryStore(deps.sequelize).threadImporting(id)
-            : undefined,
-        isArchiveThread: deps.historyEnabled
-            ? (id) =>
-                  new PostgresHistoryStore(deps.sequelize).isArchiveThread(id)
-            : undefined,
+        importing: deps.historyEnabled ? deps.threadImporting : undefined,
+        isArchiveThread: deps.historyEnabled ? deps.isArchiveThread : undefined,
         mirror: (link, event, raw) => mirror.mirror(link, event, raw),
         // Held replies survive a restart (addon_parked_messages).
         parked: new PostgresParkedMessages(deps.sequelize),

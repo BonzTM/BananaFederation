@@ -99,15 +99,7 @@ export type JobPatch = Partial<
 /** The columns of a job that planning and target mapping need. */
 export type JobKey = Pick<HistoryJob, 'id' | 'kind' | 'discordId' | 'fluxerId'>;
 
-/** A link's jobs in sum, for the end-of-import report. */
-export interface JobTotals {
-    readonly jobs: number;
-    /** Jobs neither done nor failed. */
-    readonly open: number;
-    readonly imported: number;
-    readonly skipped: number;
-    readonly failed: number;
-}
+export type { JobTotals } from '../guild-sync';
 
 /** A thread's state on either platform. */
 export interface ThreadFlags {

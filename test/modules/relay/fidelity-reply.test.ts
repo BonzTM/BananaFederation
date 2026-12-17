@@ -3,9 +3,10 @@ import { afterEach, describe, it } from 'node:test';
 import type { Webhook as FluxerWebhook } from '@fluxerjs/core';
 import { MessageType } from 'discord.js';
 import {
-    RelayBridge,
+    RelayPayloads,
     type RelayServices,
-} from '../../../src/guild-sync/relayBridge';
+} from '../../../src/wiring/relayPayloads';
+import { RelayHistoryPorts } from '../../../src/wiring/historyPorts';
 import { installFidelity } from '../../../src/modules/relay/fidelity/install';
 import { replyTarget } from '../../../src/modules/relay/fidelity/reply';
 import { FidelityService } from '../../../src/modules/relay/fidelity/service';
@@ -148,10 +149,9 @@ describe('history copies keep the quote', () => {
             fluxerEntityResolver: { fetchEmojis: async () => [] },
             commandPrefix: '!',
         } as unknown as RelayServices;
-        const payload = await new RelayBridge(services).payload(
-            reply(true),
-            LINK.id
-        );
+        const payload = await new RelayHistoryPorts(
+            new RelayPayloads(services)
+        ).payload(reply(true), LINK.id);
         assert.equal(payload.fidelity?.replyTo, undefined);
         assert.equal(payload.embeds?.length, 1);
     });

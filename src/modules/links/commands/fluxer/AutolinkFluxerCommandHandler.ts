@@ -7,7 +7,7 @@ import {
     PermissionsBitField,
 } from '@fluxerjs/core';
 import { LinkService } from '../../LinkService';
-import type { WebhookService } from '../../../relay';
+import type { LinkWebhooks } from '../../linkWebhooks';
 import DiscordEntityResolver from '../../../../core/platforms/entityResolver/DiscordEntityResolver';
 import { matchChannels, ChannelInfo } from '../../channelMatcher';
 import FluxerCommandHandler from '../../../../core/commands/FluxerCommandHandler';
@@ -22,7 +22,7 @@ export default class AutolinkFluxerCommandHandler extends FluxerCommandHandler {
     constructor(
         client: Client,
         private readonly linkService: LinkService,
-        private readonly webhookService: WebhookService,
+        private readonly webhookService: LinkWebhooks,
         private readonly discordEntityResolver: DiscordEntityResolver
     ) {
         super(client);

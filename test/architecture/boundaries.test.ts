@@ -12,39 +12,6 @@ interface Edge {
 }
 const base = process.cwd();
 const roots = ['src', 'dashboard/src'];
-const moduleExceptions = new Set([
-    // Platform clients register commands and relays until event registration moves to wiring.
-    'src/discord.ts -> src/modules/links/commands/discord/AutolinkDiscordCommandHandler',
-    'src/discord.ts -> src/modules/links/commands/discord/HelpDiscordCommandHandler',
-    'src/discord.ts -> src/modules/links/commands/discord/LinkDiscordCommandHandler',
-    'src/discord.ts -> src/modules/links/commands/discord/ListDiscordCommandHandler',
-    'src/discord.ts -> src/modules/links/commands/discord/StatsDiscordCommandHandler',
-    'src/discord.ts -> src/modules/links/commands/discord/UnlinkDiscordCommandHandler',
-    'src/discord.ts -> src/modules/relay/messageRelay/DiscordToFluxerMessageRelay',
-    'src/discord.ts -> src/modules/relay/messageTransformer/DiscordMessageTransformer',
-    'src/fluxer.ts -> src/modules/links/commands/fluxer/AutolinkFluxerCommandHandler',
-    'src/fluxer.ts -> src/modules/links/commands/fluxer/HelpFluxerCommandHandler',
-    'src/fluxer.ts -> src/modules/links/commands/fluxer/LinkFluxerCommandHandler',
-    'src/fluxer.ts -> src/modules/links/commands/fluxer/ListFluxerCommandHandler',
-    'src/fluxer.ts -> src/modules/links/commands/fluxer/StatsFluxerCommandHandler',
-    'src/fluxer.ts -> src/modules/links/commands/fluxer/UnlinkFluxerCommandHandler',
-    'src/fluxer.ts -> src/modules/relay/messageRelay/FluxerToDiscordMessageRelay',
-    'src/fluxer.ts -> src/modules/relay/messageTransformer/FluxerMessageTransformer',
-    // Read stores directly until wiring supplies callbacks. Both barrels load guild sync.
-    'src/modules/guild-sync/module.ts -> src/modules/history/store',
-    'src/modules/guild-sync/module.ts -> src/modules/identity/store',
-    // Status reads only the totals type until guild sync owns it.
-    'src/modules/guild-sync/status.ts -> src/modules/history/types',
-    'src/modules/guild-sync/statusBoard.ts -> src/modules/history/types',
-    // Link commands need the webhook type until links owns its webhook port.
-    'src/modules/links/commands/discord/AutolinkDiscordCommandHandler.ts -> src/modules/relay',
-    'src/modules/links/commands/discord/LinkDiscordCommandHandler.ts -> src/modules/relay',
-    'src/modules/links/commands/discord/UnlinkDiscordCommandHandler.ts -> src/modules/relay',
-    'src/modules/links/commands/fluxer/AutolinkFluxerCommandHandler.ts -> src/modules/relay',
-    'src/modules/links/commands/fluxer/LinkFluxerCommandHandler.ts -> src/modules/relay',
-    'src/modules/links/commands/fluxer/UnlinkFluxerCommandHandler.ts -> src/modules/relay',
-]);
-
 // Use emitted requires so inline type specifiers and type re-exports cannot form cycles.
 function runtimeImports(from: string, source: string) {
     if (from.endsWith('.d.ts')) return new Set<string>();
@@ -161,24 +128,13 @@ const lowerModules: Record<string, string[]> = {
     web: ['links', 'relay'],
 };
 
-function checkModule(
-    from: string,
-    target: string,
-    to: string,
-    typeOnly: boolean
-) {
+function checkModule(from: string, target: string, to: string) {
     const label = from + ' -> ' + to;
-    if (moduleExceptions.has(label)) {
-        if (
-            from.startsWith('src/modules/links/') ||
-            to === 'src/modules/history/types'
-        )
-            assert.ok(typeOnly, label);
-        return;
-    }
     const composition =
         from === 'src/main.ts' ||
-        from === 'src/guild-sync/relayBridge.ts' ||
+        // Both files build the relays and register platform event handlers, which is composition work.
+        from === 'src/discord.ts' ||
+        from === 'src/fluxer.ts' ||
         from.startsWith('src/wiring/') ||
         from.startsWith('src/tools/');
     if (!composition && target.startsWith('src/modules/')) {
@@ -211,7 +167,7 @@ function valueGraph(files: string[], edges: Edge[]) {
             stem + '.d.ts',
         ].find((f) => graph.has(f));
         assert.ok(target, from + ' -> ' + to);
-        checkModule(from, target, to, typeOnly);
+        checkModule(from, target, to);
         if (!typeOnly) imports.add(target);
     }
     return graph;
@@ -246,9 +202,6 @@ function checkReachability(graph: Map<string, Set<string>>) {
 it('checks import boundaries, runtime cycles and database ownership', (t) => {
     const { edges, files } = scan();
     edges.forEach(enforce);
-    const labels = new Set(edges.map((e) => e.from + ' -> ' + e.to));
-    for (const label of moduleExceptions)
-        assert.ok(labels.has(label), 'Stale exception: ' + label);
     checkReachability(valueGraph(files, edges));
     const pools = files
         .filter((f) => /new\s+Sequelize\s*\(/.test(readFileSync(f, 'utf8')))
