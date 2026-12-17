@@ -160,7 +160,7 @@ export interface RestoreResult {
 export interface RestoreRunDeps {
     readonly store: Pick<
         GuildSyncStore,
-        'withLeaderLock' | 'loadObjectMap' | 'hasHistoryHold' | 'restoreCopy'
+        'withLeaderLock' | 'loadObjectMap' | 'restoreCopy'
     >;
     /** The Fluxer reader, for the lookup right before each restore. */
     readonly reader: GuildReader;
@@ -319,13 +319,6 @@ async function restoreOne(
     );
     if (gone !== true) return 'notConfirmed';
     try {
-        if (
-            (item.kind === 'channel' || item.kind === 'thread') &&
-            (await deps.store.hasHistoryHold(input.guildLinkId, item.discordId))
-        )
-            throw new Error(
-                'Unconfirmed history delivery prevents restoration'
-            );
         if (item.kind === 'channel') await deps.links?.unlink(item.discordId);
         const cleared = await deps.store.restoreCopy(
             input.guildLinkId,

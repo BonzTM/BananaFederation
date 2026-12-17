@@ -54,14 +54,8 @@ The database and remote webhook cannot commit atomically. The queue prefers deli
 
 The scan cannot infer a delete from absence. It does not compare existing message bodies, attachments, pins or reactions. It does not guarantee a gap-free destination or replay downtime edits. Never delete a link or advance a cursor manually to force a retry.
 
-## Independent copy review
+## History delivery
 
-The [operator command](../operations.md#read-only-copy-review) has no writer or scheduling path. It reads a BananaFederation PostgreSQL snapshot and can request individual Fluxer messages or a [destination page](../operations.md#destination-scan). Keep origin freshness, mapping state, provider visibility and content comparison separate. A receipt without a link can identify a destination for inspection. It cannot authorize a retry. A confirmed missing Fluxer ID gives no evidence about who removed it. An archived Discord ID without a mapping can reflect policy, direction, import routing or an earlier link generation. Preserve these distinctions during review.
+The [history sender](../../src/guild-sync/relayBridge.ts) requires a message ID. It checks channel and webhook IDs when present. The [store](../../src/history/store.ts) saves the final submitted text hash with the receipt. It checks the attempt ID before changing a reservation.
 
-## History delivery evidence
-
-The [history sender](../../src/guild-sync/relayBridge.ts) disables server-error fallbacks for import POSTs. It checks the returned message ID, target channel or thread and webhook. The [store](../../src/history/store.ts) accepts a receipt only for an unfinished source and saves its final submitted text hash in the same update. Removing a completed record requires its expected ID. Releasing a rejected send requires an unfinished record.
-
-The [history importer](../../src/history/importer.ts) checks for unfinished sends before each job step and after failure. It holds the affected job for [operator review](../operations.md#unconfirmed-history-delivery). The previous recent-message lookup could confuse identical texts or miss an older post. A destination scan provides candidates only. It never supplies a receipt to a writer.
-
-[History resolution](../operations.md#resolving-a-held-history-import) is a separate, opt-in owner command. Each new reservation has an attempt ID. A failed local settlement can retain the validated response against that attempt. Preview and confirmation check the current source and any returned destination. The final transaction checks local authorization, route and delivery claims again before it changes the reservation and writes the audit entry. Remote state can change after the reads. A crash or timeout without saved evidence leaves the job blocked.
+The [importer](../../src/history/importer.ts) reconciles unfinished sends before processing the next page. It checks recent messages against the recorded webhook, text hash when available, and existing history and relay claims. See [retry behavior and duplicate risks](../operations.md#unconfirmed-history-delivery).

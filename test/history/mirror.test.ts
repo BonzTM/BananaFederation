@@ -47,6 +47,22 @@ async function setup() {
 }
 
 describe('HistoryMirror', () => {
+    it('skips unfinished rows and edits the next delivered copy', async () => {
+        const s = await setup();
+        const editor = new HistoryEditor(s.store, new FakeLinker(), s.ports);
+        const pending = {
+            ...s.store.messages[0],
+            discordMessageId: '12',
+            fluxerMessageId: null,
+        };
+        await s.store.startMessage(pending);
+        await editor.replace(pending, 'pending');
+        await editor.remove(pending);
+        await editor.replace(s.store.messages[0], 'updated');
+        assert.deepEqual(s.ports.edits, ['edit import-f10 copy-11 updated']);
+        assert.ok(await s.store.unfinishedMessage(pending.jobId));
+    });
+
     it('edits the copy with the new text and the original date', async () => {
         const s = await setup();
         await s.mirror.edited('11', s.load('!b fixed typo'));

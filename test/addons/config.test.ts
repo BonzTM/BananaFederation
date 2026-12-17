@@ -10,32 +10,6 @@ import { SEND_INTERVAL_MS } from '../../src/history/limits';
 const ON = { BF_ADDONS_ENABLED: 'true', BF_DB_DIALECT: 'postgres' };
 
 describe('parseAddonConfig', () => {
-    it('enables recovery only with an exact operator, guild, channel and destination', () => {
-        const grant = (value: string) =>
-            requireAddonConfig({ ...ON, BF_HISTORY_RECOVERY_SCOPE: value });
-        assert.deepEqual(grant('777:100:200:400').historyRecovery, {
-            operator: '777',
-            guild: '100',
-            channel: '200',
-            target: '400',
-        });
-        for (const bad of [
-            '777:100:200',
-            '777:100:200:*',
-            '777:100:200:0',
-            '777:100:200:400:500',
-            '1:2:3:18446744073709551616',
-        ]) {
-            const parsed = grant(bad);
-            assert.equal(parsed.historyRecovery, undefined);
-            assert.match(
-                parsed.warnings.join(' '),
-                /BF_HISTORY_RECOVERY_SCOPE/
-            );
-            assert.equal(parsed.warnings.join(' ').includes(bad), false);
-        }
-    });
-
     it('defaults to everything off in dry-run', () => {
         assert.deepEqual(parseAddonConfig({}), {
             ok: true,

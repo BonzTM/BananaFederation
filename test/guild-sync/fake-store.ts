@@ -61,6 +61,7 @@ export interface FakeParked {
 
 /** An imported history message, by its job. */
 export interface FakeHistoryMessage {
+    readonly fluxerMessageId?: string | null;
     readonly discordMessageId: string;
     readonly jobId: string;
 }
@@ -357,11 +358,6 @@ export class FakeStore implements GuildSyncStore {
 
     async saveStatusMessage(_link: string, ref: StatusMessageRef | null) {
         this.statusMessage = ref;
-    }
-
-    readonly historyHolds = new Set<string>();
-    async hasHistoryHold(_link: string, id: string) {
-        return this.historyHolds.has(id);
     }
 
     async forgetCopiedThread(

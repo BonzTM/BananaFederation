@@ -1,5 +1,3 @@
-import type { Resolution, HistoryRecovery } from '../history/recovery/service';
-import { validMessageId } from '../services/relayAttempt';
 import { SYNC_MODES, type SyncMode } from '../addons/db/schema';
 import type { LinkedGuild } from './cycle';
 import { summarizePlan, type Plan } from './plan';
@@ -25,7 +23,6 @@ export type SyncCommand =
     | { readonly type: 'kill'; readonly on: boolean }
     | { readonly type: 'enforce'; readonly on: boolean }
     | { readonly type: 'history-retry' }
-    | Resolution
     | { readonly type: 'channel'; readonly here: boolean }
     | { readonly type: 'approve'; readonly planId: string }
     | { readonly type: 'reject'; readonly planId: string }
@@ -40,7 +37,6 @@ export const SYNC_USAGE = [
     '`sync kill <on|off>`',
     '`sync enforce <on|off>`',
     '`sync history retry`',
-    '`sync history resolve <discord-message-id>` (preview first)',
     '`sync channel <here|off>`',
     '`sync approve <plan-id>`',
     '`sync reject <plan-id>`',
@@ -68,12 +64,6 @@ export function parseSyncCommand(args: readonly string[]): SyncCommand {
     }
     if (verb === 'history' && value === 'retry' && args.length === 2) {
         return { type: 'history-retry' };
-    }
-    if (verb === 'history' && value === 'resolve' && validMessageId(args[2])) {
-        const message = args[2];
-        if (args.length === 3) return { type: 'history-resolve', message };
-        if (args.length === 5 && args[3] === 'confirm' && PLAN_ID.test(args[4]))
-            return { type: 'history-resolve', message, confirm: args[4] };
     }
     if (verb === 'channel' && args.length === 2) {
         if (value === 'here') return { type: 'channel', here: true };
@@ -142,7 +132,6 @@ export interface SyncCommandContext {
     >;
     /** `sync reset-threads`. Absent where guild-sync cannot run it. */
     readonly threadReset?: ThreadResetCommandDeps;
-    readonly recovery?: Pick<HistoryRecovery, 'run'>;
     /**
      * Puts the link's failed history imports back to work, returning how
      * many. Absent when history import is off.
@@ -216,7 +205,7 @@ async function retryHistory(
     return {
         note:
             count === 0
-                ? 'No failed import is eligible for retry. Unconfirmed deliveries require review.'
+                ? 'No failed history imports.'
                 : `Restarted ${count} failed history import${count === 1 ? '' : 's'}.`,
     };
 }
@@ -250,7 +239,6 @@ export async function runSyncCommand(
 /** False for a command that only shows something. */
 function changesState(command: RunnableCommand): boolean {
     if (command.type === 'status') return false;
-    if (command.type === 'history-resolve') return !!command.confirm;
     return command.type !== 'reset-threads' || command.confirm;
 }
 
@@ -343,18 +331,6 @@ async function runReset(
         : previewReset({ ...call, reset });
 }
 
-async function resolveHistory(
-    command: Resolution,
-    link: LinkedGuild,
-    ctx: SyncCommandContext,
-    admin: string | null,
-    authorId: string
-) {
-    if (!ctx.recovery || !admin || (await ctx.isChannelLinked(admin)))
-        return 'History recovery requires an enabled scope and an unbridged admin channel.';
-    return ctx.recovery.run(command, link, admin, authorId);
-}
-
 async function carryOut(
     command: RunnableCommand,
     link: LinkedGuild,
@@ -383,8 +359,6 @@ async function carryOut(
         case 'enforce':
             await store.setEnforceDrift(link.id, command.on, now());
             return null;
-        case 'history-resolve':
-            return resolveHistory(command, link, ctx, admin, authorId);
         case 'history-retry':
             return retryHistory(link, ctx);
         case 'reset-threads':

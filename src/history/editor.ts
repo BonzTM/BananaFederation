@@ -94,8 +94,6 @@ export class HistoryEditor {
     }
 
     private async jobOf(copy: ImportedMessage): Promise<HistoryJob> {
-        if (!copy.fluxerMessageId)
-            throw new Error('Unconfirmed history delivery');
         const job = await this.store.getJob(copy.jobId);
         if (!job) throw new Error('the import job is gone');
         return job;
@@ -134,12 +132,14 @@ export class HistoryEditor {
      * which fix-ups compare a fresh rendering with.
      */
     async replace(copy: ImportedMessage, content: string): Promise<void> {
+        const id = copy.fluxerMessageId;
+        if (!id) return;
         const job = await this.jobOf(copy);
         const target = await this.target(copy, job);
         const text = copyText(content);
         await this.whileEditable(copy, job, async () => {
             await this.guard(job);
-            await this.ports.editCopy(target, copy.fluxerMessageId ?? '', text);
+            await this.ports.editCopy(target, id, text);
         });
         await this.store.setContentHash(
             copy.discordMessageId,
@@ -148,10 +148,12 @@ export class HistoryEditor {
     }
 
     async remove(copy: ImportedMessage): Promise<void> {
+        const id = copy.fluxerMessageId;
+        if (!id) return;
         const job = await this.jobOf(copy);
         const target = await this.target(copy, job);
         await this.guard(job);
-        await this.ports.deleteCopy(target, copy.fluxerMessageId ?? '');
+        await this.ports.deleteCopy(target, id);
         await this.store.dropMessage(
             copy.discordMessageId,
             copy.fluxerMessageId

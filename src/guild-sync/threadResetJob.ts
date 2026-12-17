@@ -80,7 +80,6 @@ export interface ThreadResetDeps {
         | 'withLeaderLock'
         | 'loadSettings'
         | 'loadObjectMap'
-        | 'hasHistoryHold'
         | 'forgetCopiedThread'
         | 'audit'
     >;
@@ -284,12 +283,6 @@ export class ThreadResetRunner implements ThreadResetLauncher {
             const reason = await this.whyStop(link.id, held);
             if (reason) {
                 tally.stopped = reason;
-                return;
-            }
-            if (
-                await this.deps.store.hasHistoryHold(link.id, target.discordId)
-            ) {
-                tally.stopped = 'unconfirmed history delivery';
                 return;
             }
             tally.left = targets.length - i - 1;

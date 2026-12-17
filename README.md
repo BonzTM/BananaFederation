@@ -15,7 +15,7 @@ BananaFederation lets a community talk across Discord and Fluxer while members m
 | Capability | Boundary |
 | --- | --- |
 | [Relay](src/services/messageRelay) | Messages, edits, deletions, replies and media depend on platform access. [Rendering](src/relay-extras/fidelity) handles platform-specific fallbacks. |
-| [Recovery](docs/design/relay-catch-up.md) | Bounded scans look for missed creates. Some changes require [manual review](docs/operations.md#read-only-copy-review). A clean queue cannot prove zero data loss. |
+| [Recovery](docs/design/relay-catch-up.md) | Bounded scans look for missed creates. A clean queue cannot prove zero data loss. |
 | [Dashboard](dashboard) | Sign in with either platform. Connect both accounts to create a link. Administrative statistics require the configured owner. |
 | [Server synchronization](src/guild-sync) | Optional structure and thread synchronization. Check [authority and visibility](docs/operations.md#write-boundaries) before enabling writes. |
 | [History](src/history) and [archive](src/archive) | Optional imports and a local Discord archive. Review [unconfirmed sends](docs/operations.md#unconfirmed-history-delivery) and [archive integrity](docs/operations.md#archive-integrity-check). |

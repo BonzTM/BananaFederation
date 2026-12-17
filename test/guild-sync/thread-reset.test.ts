@@ -410,15 +410,6 @@ const threadIds = (rows: readonly MapRow[]) =>
     rows.filter((r) => r.kind === 'thread').map((r) => r.discordId);
 
 describe('ThreadResetRunner', () => {
-    it('stops before deleting a thread with an unresolved history send', async () => {
-        const r = runnerSetup();
-        r.store.historyHolds.add('t1');
-        await r.reset();
-        assert.deepEqual(r.writer.deleted, []);
-        assert.deepEqual(r.store.forgotten, []);
-        assert.match(r.posted[0].text, /unconfirmed history/);
-    });
-
     it('deletes only the copies made by sync, paced, and forgets them', async () => {
         const r = runnerSetup();
         await r.reset();
@@ -611,7 +602,7 @@ describe('what a reset clears', () => {
             }),
         ];
         store.historyMessages = [
-            { discordMessageId: 'h1', jobId: 'job-1' },
+            { discordMessageId: 'h1', fluxerMessageId: null, jobId: 'job-1' },
             { discordMessageId: 'h2', jobId: 'job-2' },
         ];
         return store;

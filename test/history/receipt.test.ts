@@ -62,12 +62,18 @@ it('hashes the exact quiet webhook body after file preparation', async () => {
     assert.deepEqual(receipt, { messageId: '810', hash: contentHash(text) });
 });
 
+it('records the message ID without optional route metadata', async () => {
+    for (const data of [{ id: '810' }, { ...response, webhook_id: null }]) {
+        const bridge = await sender(async () => data);
+        assert.equal((await bridge.sendCopy(target, payload)).messageId, '810');
+    }
+});
+
 it('rejects invalid, cross-channel and foreign webhook receipts without another POST', async () => {
     for (const change of [
         { id: '0' },
         { channel_id: '401' },
         { webhook_id: '701' },
-        { webhook_id: null },
     ]) {
         let calls = 0;
         const bridge = await sender(async () => {
@@ -100,4 +106,34 @@ it('rejects an inconsistent route before sending and bounds 503 retries for embe
         })
     );
     assert.equal(calls, 3);
+});
+
+it('scans the destination newest first and rejects an unrelated page', async () => {
+    let page = [response, { ...response, id: '811' }];
+    const bridge = new RelayBridge({
+        fluxerClientRef: {
+            current: {
+                isReady: () => true,
+                rest: {
+                    get: async (route: string) => {
+                        assert.match(
+                            route,
+                            /channels\/400\/messages\?limit=100$/
+                        );
+                        return page;
+                    },
+                },
+            },
+        },
+    } as unknown as RelayServices);
+    const recent = await bridge.recentFluxerMessages('400', 100);
+    assert.deepEqual(
+        recent.map((m) => m.id),
+        ['811', '810']
+    );
+    page = [{ ...response, channel_id: '401' }];
+    await assert.rejects(
+        bridge.recentFluxerMessages('400', 100),
+        /Invalid history message/
+    );
 });

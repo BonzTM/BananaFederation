@@ -7,8 +7,6 @@
  */
 
 import type { FluxerDbSettings } from '../fluxer-db/pool';
-import { validMessageId } from '../services/relayAttempt';
-import type { RecoveryScope } from '../history/recovery/store';
 import { SEND_INTERVAL_MS } from '../history/limits';
 
 export type AddonMode = 'read-only' | 'dry-run' | 'apply';
@@ -66,7 +64,6 @@ export interface AddonConfig {
      * command off; a bad value is only a warning.
      */
     readonly resetUserId?: string;
-    readonly historyRecovery?: RecoveryScope;
     /**
      * Problems found in add-on settings while add-ons are off. They do not
      * stop startup; the host logs them as warnings.
@@ -364,14 +361,6 @@ function databaseError(env: Env) {
         : `BF_ADDONS_ENABLED needs BF_DB_DIALECT=postgres, got ${dialect}`;
 }
 
-function recoveryGrant(value: string | undefined): RecoveryScope | undefined {
-    if (!value || value.length > 83) return;
-    const ids = value.split(':');
-    if (ids.length !== 4 || !ids.every(validMessageId)) return;
-    const [operator, guild, channel, target] = ids;
-    return { operator, guild, channel, target };
-}
-
 /**
  * Parses add-on settings from an environment map without side effects.
  * A bad BF_ADDONS_ENABLED is always an error. While add-ons are off, any
@@ -388,11 +377,6 @@ export function parseAddonConfig(env: Env): AddonConfigResult {
         const errors = [...settings.errors, ...resetWarnings];
         return { ok: true, config: disabledConfig(errors) };
     }
-    const recovery = recoveryGrant(env.BF_HISTORY_RECOVERY_SCOPE);
-    if (env.BF_HISTORY_RECOVERY_SCOPE && !recovery)
-        resetWarnings.push(
-            'Invalid BF_HISTORY_RECOVERY_SCOPE. History resolution stays off.'
-        );
     const review = parseIdList(
         'BF_ARCHIVE_RECONCILE_CHANNELS',
         env.BF_ARCHIVE_RECONCILE_CHANNELS
@@ -426,7 +410,6 @@ export function parseAddonConfig(env: Env): AddonConfigResult {
                 ? { archiveReviewChannels: review.value }
                 : {}),
             ...(fluxerDb.value ? { fluxerDb: fluxerDb.value } : {}),
-            ...(recovery ? { historyRecovery: recovery } : {}),
             ...(resetUser.id ? { resetUserId: resetUser.id } : {}),
             warnings: resetWarnings,
         },

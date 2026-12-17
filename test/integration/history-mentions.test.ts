@@ -95,22 +95,6 @@ describe('history mention tables on Postgres', { skip: !url }, () => {
         assert.equal(row?.contentHash, hash);
     });
 
-    it('does not restart an import with a pending receipt', async () => {
-        await copy('11', false);
-        await history.updateJob(
-            jobId,
-            { status: 'failed', lastError: 'review required' },
-            NOW
-        );
-        assert.equal(await history.retryFailed(linkId, NOW), 0);
-        assert.equal(
-            (await history.getJob(jobId))?.lastError,
-            'review required'
-        );
-        await history.dropMessage('11', null);
-        assert.equal(await history.retryFailed(linkId, NOW), 1);
-    });
-
     const link = (user: string, at = LINKED_AT) =>
         db.query(
             `INSERT INTO ${TABLES.identityLinks} ("discordUserId", "fluxerUserId", "linkedAt") VALUES ($1, $2, $3)

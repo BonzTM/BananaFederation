@@ -3,7 +3,6 @@ import type { Client as DiscordClient } from 'discord.js';
 import type { Sequelize } from 'sequelize';
 import type { Addon, AddonContext } from '../addons/host';
 import type { AddonLogger } from '../addons/isolation';
-import type { HistoryRecovery } from './recovery/service';
 import { RepeatingTask } from '../addons/loop';
 import { resolveMode, type LinkedGuild } from '../guild-sync/cycle';
 import type { ChannelLinker } from '../guild-sync/links';
@@ -36,7 +35,6 @@ export const WAIT_POLL_MS = 10_000;
 const FIRST_DELAY_MS = 60_000;
 
 export interface HistoryDeps {
-    readonly recovery?: HistoryRecovery;
     readonly discordClient: DiscordClient;
     readonly sequelize: Sequelize;
     readonly listGuildLinks: () => Promise<readonly LinkedGuild[]>;
@@ -383,7 +381,6 @@ function lockedPass(
  */
 export function createHistoryAddon(deps: HistoryDeps): Addon {
     let task: RepeatingTask | null = null;
-    let detachRecovery: (() => void) | undefined;
     let stopMirror: (() => void) | null = null;
     return {
         name: ADDON_NAME,
@@ -398,15 +395,8 @@ export function createHistoryAddon(deps: HistoryDeps): Addon {
             const pass = lockedPass(deps, context, sync, importer, work);
             task = new RepeatingTask(pass, BUSY_DELAY_MS, IDLE_DELAY_MS);
             task.start(FIRST_DELAY_MS);
-            detachRecovery = deps.recovery?.attach({
-                client: deps.discordClient,
-                excluded: deps.excludedChannels,
-                writable: () =>
-                    context.allowApply && context.mode.mode !== 'read-only',
-            });
         },
         async stop() {
-            detachRecovery?.();
             deps.ports.useOptOuts?.(null);
             stopMirror?.();
             stopMirror = null;

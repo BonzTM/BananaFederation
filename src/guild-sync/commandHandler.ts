@@ -16,7 +16,7 @@ import type { GuildSyncStore } from './store';
 
 /**
  * The sync command applies guild settings and routes explicit maintenance
- * requests to the enabled add-on. History recovery also requires its grant.
+ * requests to the enabled add-on.
  */
 
 const OWNER_ONLY = 'Only the server owner can use this command.';

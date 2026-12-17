@@ -5,7 +5,6 @@ import DiscordCommandHandler, {
 } from '../commands/discord/DiscordCommandHandler';
 import { SyncDiscordCommandHandler } from '../guild-sync/commandHandler';
 import type { LinkedGuild } from '../guild-sync/cycle';
-import type { HistoryRecovery } from '../history/recovery/service';
 import { PostgresHistoryStore } from '../history/store';
 import { PostgresGuildSyncStore } from '../guild-sync/store';
 import type { StatusSignal } from '../guild-sync/statusSignal';
@@ -30,7 +29,6 @@ export interface AddonCommandDeps {
     readonly statusSignal?: StatusSignal;
     /** Starts `sync reset-threads` in guild-sync, once it runs. */
     readonly threadReset?: ThreadResetLauncher;
-    readonly recovery?: HistoryRecovery;
 }
 
 export const ADDONS_OFF_REPLY =
@@ -85,7 +83,6 @@ export function addonDiscordCommands(
                 ownerId: deps.discordOwnerId,
                 isChannelLinked: deps.isChannelLinked,
                 changed: (id) => deps.statusSignal?.notify(id),
-                recovery: deps.recovery,
                 retryHistory: config.history
                     ? (linkId, now) => history.retryFailed(linkId, now)
                     : undefined,

@@ -27,7 +27,7 @@ This runbook describes the pre-release code. Use fresh storage and dedicated bot
 4. Confirm sufficient storage, PostgreSQL reachability, statement duration and concurrent connection capacity. The application database uses 10-second connect and lock timeouts and a 60-second statement timeout. Time large migrations in rehearsal. Stop on a timeout.
 5. Run the [queue preflight](#queue-inspection) on the restored copy. Resolve duplicate groups before migration. Review any remaining legacy entries for possible prior delivery. Check [unfinished history imports](#unconfirmed-history-delivery) before starting or reverting a writer. Fence the old writer. Keep the prior image, SQL definitions, grants, database and files. Check that no second replica or scheduled maintenance writer can start.
 6. If using name maintenance, stage its matching [SQL and scope](#enhanced-fluxer-access) first. The previous unscoped signatures are removed. Leave this add-on disabled until grants and negative tests are complete.
-7. Test one candidate with disposable inputs. [Base migration 00003](../src/db/migrations/00003-relay-recovery.ts) adds delivery reservations, receipts, retry timing, a unique source index and directional checkpoints. [Add-on migration 00017](../src/addons/db/migrations/00017-identity-cleanup.ts) adds durable unlink cleanup on PostgreSQL. [Add-on migration 00018](../src/addons/db/migrations/00018-thread-recovery.ts) adds thread checkpoints and reservations. Add-on migration [00019](../src/addons/db/migrations/00019-archive-review.ts) adds archive review checkpoints. [00020](#resolving-a-held-history-import) adds history delivery evidence. Review the [first scan](design/relay-catch-up.md#thread-and-forum-recovery) before allowing a candidate to send. Both runners execute on startup when applicable.
+7. Test one candidate with disposable inputs. [Base migration 00003](../src/db/migrations/00003-relay-recovery.ts) adds delivery reservations, receipts, retry timing, a unique source index and directional checkpoints. [Add-on migration 00017](../src/addons/db/migrations/00017-identity-cleanup.ts) adds durable unlink cleanup on PostgreSQL. [Add-on migration 00018](../src/addons/db/migrations/00018-thread-recovery.ts) adds thread checkpoints and reservations. Add-on migration [00019](../src/addons/db/migrations/00019-archive-review.ts) adds archive review checkpoints. [00020](#unconfirmed-history-delivery) adds history attempt and outcome columns. Review the [first scan](design/relay-catch-up.md#thread-and-forum-recovery) before allowing a candidate to send. Both runners execute on startup when applicable.
 8. Verify a second startup, no pending migrations, dashboard authentication, privately scoped metrics, both gateways and a private channel canary. Check create, reply, attachment, edit, delete, reconnect and a real permission denial. Review the configured catch-up window before allowing any historical send.
 9. Re-enable approved capabilities one at a time. Stop on unexplained access changes, missing receipts, repeated reconnects, duplicate copies, migration failures or missing archive bytes. Reconcile before resuming.
 
@@ -53,113 +53,13 @@ For PostgreSQL after add-on migration 00018, run `node dist/relay-extras/queueRe
 
 The CLI cannot authorize or apply repairs. See [channel delivery](design/relay-catch-up.md#channel-delivery) for scope and retention.
 
-## Read-only copy review
+## Unconfirmed history delivery
 
-**Warning.** Reports contain private channel and message IDs. The optional `--fetch` flag sends a bot credential to the configured Fluxer API. Verify the exact trusted HTTPS origin and path before enabling remote reads. Use a separate, narrowly authorized credential. Keep reports and snapshots private. This tool cannot post, edit, delete, resend, clear a hold or advance a relay cursor.
+The [importer](../src/history/importer.ts) retries automatically after a timeout or server error. Before resending, it checks up to 100 recent messages in the destination channel or thread. It adopts an unclaimed copy from the same webhook with matching text. When the reservation time is available, the importer ignores posts more than three minutes older than the reservation. This check also applies to records without a text hash. A failed lookup leaves the reservation for another pass.
 
-1. Use an isolated, immutable BananaFederation PostgreSQL snapshot with base migration 00003 and add-on migrations through 00018 or later. Use a read-only account. Set `BF_DB_DIALECT=postgres`, `BF_DB_HOST`, `BF_DB_NAME`, `BF_DB_USER` and `BF_DB_PASS_FILE`. Set `BF_DB_PORT` for a non-default port. The command reads process settings directly. It does not load an environment file or start either gateway.
-2. Choose a scope and the exact Discord and Fluxer IDs. Use `channel` for a channel link, `thread` for an active thread mapping or `history` for an import job's source and actual destination. For an import into an archive thread, use that thread as the destination. Check each applicable scope separately.
-3. Run the local inventory first. Replace the example numbers with the chosen pair. The default command needs no platform credentials. Message text, filenames, rendered hashes, webhook credentials and queue payloads stay out of the default inventory.
-4. For approved remote inspection, supply `BF_FLUXER_API_URL` and `BF_FLUXER_TOKEN_FILE` through the environment. Specify the API base before the version segment, such as `https://chat.example.com/api`. The [reader](../src/relay-extras/copyReview/client.ts) appends `/v1`. This comparison issues individual message GET requests. The separate [destination scan](#destination-scan) reads a whole page. It refuses redirects and has no automatic retries. A snapshot and the currently visible Fluxer messages can represent different points in time.
-5. Continue the same scope with `--after` and the returned `next` value. The cursor follows database text order. It carries no time or delivery guarantee. A completed page with `next: null` ends this scope. On an incomplete page, investigate the cause before resuming. A null cursor on an incomplete page means restart from the beginning.
+**Warning.** Identical posts can match the wrong copy. The importer sends the message again if the copy arrives after the check or falls outside the 100 most recent destination messages. It also resends a message with an oversized attachment when the send outcome is unknown. `!b sync history retry` restarts all failed history jobs on the link, including jobs with unfinished sends.
 
-~~~sh
-node dist/relay-extras/copyReview/cli.js channel 200 400
-node dist/relay-extras/copyReview/cli.js channel 200 400 --fetch
-node dist/relay-extras/copyReview/cli.js channel 200 400 --after 34 --fetch
-node dist/relay-extras/copyReview/cli.js thread 201 401
-node dist/relay-extras/copyReview/cli.js history 200 410
-~~~
-
-The [inventory](../src/relay-extras/copyReview/store.ts) joins channel and thread mappings with Discord-origin delivery records and available archived messages. History checks cover only recorded imports for that target. No archive row means the source is absent from the snapshot. The tool does not query Discord. A missing archive row cannot establish deletion. A thread requires the archived Discord parent and its channel link to verify a webhook. A replaced webhook or mapping needs independent provenance checks.
-
-| Report evidence | Interpretation |
-| --- | --- |
-| `unmapped`, `unknown`, `pending`, `terminal`, `conflict` | No safe delivery conclusion. No remote request for that entry. Check scope, eligibility, old routes and the [queue](#queue-inspection). |
-| `receipt` | A destination ID supports inspection. The delivery record still needs review even if the observed fields agree. |
-| `protected`, `reverse` | Skip redactions, known opt-outs and identified Discord copies originating from Fluxer. |
-| `missing` | The exact Fluxer GET returned HTTP 404 and `UNKNOWN_MESSAGE`. A generic 404, unknown channel or denial cannot establish a missing copy. |
-| `wrongWebhook`, `unverifiedWebhook` | Attribution differs or the expected webhook is unavailable. Do not trust content similarity as ownership evidence. |
-| `plainMatch`, `plainDiffers` | Compare archived plain text with Fluxer using the bridge's [line ending and outer whitespace normalization](../src/history/format.ts). Mentions, polls, custom emoji, sticker transformations and changed file metadata can make comparisons inconclusive. |
-| `renderMatch`, `renderDiffers`, `noHash` | Compare an import against its saved rendered text hash. A match does not prove the source revision is current. `editedAfterImport` keeps later edits unresolved even when the hash agrees. |
-| `metadataMatch`, `fewer`, `different`, `extra` | Compare filename and byte-size pairs including duplicates. The inspector never downloads attachments. File fallback notices, stickers and forwards can change the representation. |
-
-A [report](../src/relay-extras/copyReview/report.ts) contains at most 25 entries. Remote reads run sequentially with a 300 ms pause, a 10-second request limit, a 512 KiB decoded response cap and a 90-second page budget after database inspection. Authorization failures, throttling, unavailable targets, invalid destination responses and transport failures stop the page. Resume after the last processed ID. Reports contain no message bodies, file names, raw provider errors or hashes.
-
-Exit 0 means a completed local inventory or a nonempty comparison page with all checked fields matching. Exit 1 means an incomplete check. Exit 2 means an empty comparison page or at least one difference, unresolved entry or skipped record. In comparison mode, `findings` counts all entries outside `counts.matches`. Use `counts.differences` to isolate observed differences. In inventory mode, `findings` is null. Neither a match nor a difference authorizes a repair. The comparison excludes full rendering, binary contents, pins, reactions, ownership transfers and unrecorded destination messages.
-
-### Destination scan
-
-**Warning.** A page includes unrelated posts and can include content from users who opted out of import. Use only with permission to read the entire target. The reader discards bodies, authors and attachment data. Keep IDs and cursors private. A page cursor can identify an unrelated post.
-
-1. Use the same isolated PostgreSQL snapshot, trusted HTTPS origin and restricted Fluxer credentials as for [copy review](#read-only-copy-review).
-2. Choose the exact pair. Run one page with `scan` and `--fetch`. Channel scans use the current webhook. Thread scans need an active mapping and a known parent webhook. History scans use up to 100 distinct recorded webhooks for that source and target, including unfinished imports.
-3. Continue with the returned `next` value as `--before`. This is a **Fluxer** ID. Keep the same pair and snapshot. Continue through short pages and pages with no candidates. Stop on a completed empty page with `next: null`. Restart from the newest page to check later arrivals.
-4. On an incomplete page, keep the previous cursor. Check access, API limits and the route before retrying. If the command exits without a report, keep the same cursor.
-
-~~~sh
-node dist/relay-extras/copyReview/cli.js scan channel 200 400 --fetch
-node dist/relay-extras/copyReview/cli.js scan channel 200 400 --before 810 --fetch
-node dist/relay-extras/copyReview/cli.js scan thread 201 401 --fetch
-node dist/relay-extras/copyReview/cli.js scan history 200 410 --fetch
-~~~
-
-The [scan](../src/relay-extras/copyReview/scan.ts) makes one list GET with a limit of 25, a 10-second deadline and a 512 KiB decoded response limit. Missing access, throttling, duplicate IDs, a wrong target, an oversized page or a nondecreasing cursor stop the scan. It has no automatic retry, repair or checkpoint write.
-
-| Result | Meaning |
-| --- | --- |
-| `channel`, `thread`, `history` | A single aligned record accounts for the destination ID. A shared webhook can deliver both live and historical copies. Check the source revision separately. |
-| `receipt` | A delivery receipt still needs review. Check the appropriate queue, thread reservation or held history import. |
-| `conflict` | Several records claim the ID, a route disagrees or a hold conflicts with a mapping. Preserve all evidence. |
-| `unrecorded` | The observed webhook matches, but the snapshot has no corresponding message ID or delivery receipt. Possible causes include an interrupted send, a newer post, an intentionally untracked notice or a shared webhook. |
-| `other` | Count of posts outside the selected webhook set. Old bindings and messages without webhook attribution can fall outside coverage. |
-
-Exit 0 means no findings on this page, including an empty page. Exit 1 means incomplete inspection. Exit 2 means at least one receipt, conflict or unrecorded post. A scan can miss deleted, inaccessible or reattributed posts. A matching webhook does not establish ownership.
-
-### Unconfirmed history delivery
-
-**Warning.** Older builds can adopt an unrelated post or repeat a send when an unfinished reservation exists. Keep history writers stopped during rollback until all such records have been reviewed. Never clear the reservation, change the database or replay a post based on a text match or an empty scan.
-
-The [importer](../src/history/importer.ts) leaves an unfinished reservation and fails the affected job when the send outcome is uncertain. Examples include a timeout, HTTP 5xx, a missing or mismatched webhook receipt and a failed receipt write. A crash before the POST can leave the same record. The [retry command](../src/guild-sync/command.ts) skips failed jobs with unfinished reservations. Other eligible failures retain their retry behavior. An explicit upload rejection can still trigger one attempt without the files.
-
-1. Preserve the failure notice, route, snapshot and relevant operator logs. Keep them private.
-2. Run local `history` inventory for the source and actual target. Look for `delivery: "unknown"`. For an archive thread, select the thread ID.
-3. If authorized, run the [destination scan](#destination-scan) on that pair. Check other routes and preexisting mappings before attributing any post.
-4. Use [history resolution](#resolving-a-held-history-import) only if the inventory reports saved evidence. Leave other deliveries on hold. A scan cannot prove the outcome of the original request.
-
-New history receipts store the normalized final submitted text hash with the destination ID, including file notices. Before confirmation, an unfinished hash describes intended text. Earlier records can contain a pre-fallback hash. Later edits can replace the hash. The fork has no immutable revision history.
-
-### Resolving a held history import
-
-**Warning.** Confirmation changes BananaFederation records. Use a private, unbridged sync admin channel. Keep the confirmation code private. Do not enable apply mode on a running bridge just to inspect a hold. It permits other writes.
-
-The [history store](../src/history/store.ts) makes one separate attempt to save the outcome when the normal receipt update or rejection cleanup fails. Inventory still shows `delivery: "unknown"` until resolution. For visible holds, the optional `evidence` field describes the saved outcome.
-
-| Evidence | Permitted action |
-| --- | --- |
-| `receipt` | Record the exact returned ID and final text hash after checking the Fluxer post, target, webhook and text. |
-| `rejection` | Remove the reservation after a [supported rejection](../src/history/recovery/outcome.ts). The message becomes eligible for a later retry. |
-| Absent | Keep the hold. Examples include a lost response, a crash, failure of both database writes and older reservations. |
-
-The [command](../src/history/recovery/service.ts) is disabled by default. It requires PostgreSQL, enabled guild sync and history add-ons, `BF_ADDONS_ALLOW_APPLY=true`, a Discord-to-Fluxer link in apply mode and an inactive kill switch. Receipt checks use the bot token and a trusted HTTPS `BF_FLUXER_API_URL`. No Fluxer database access is required.
-
-1. During approved startup, set `BF_HISTORY_RECOVERY_SCOPE` to four decimal IDs in this order, separated by single colons — Discord operator, Discord guild, Discord source channel or thread, actual Fluxer target. Use the archive thread ID when applicable.
-2. As the named server owner or named `BF_DISCORD_OWNER_ID`, request a preview in the configured sync admin channel. Use the configured command prefix. The example uses the default.
-3. Check the source, target and action. Stop if any detail is unexpected.
-4. Confirm on the same process within two minutes. Use the UUID from the preview. A fresh preview replaces the previous one.
-5. Check the audit entry and fresh inventory before any retry. If the reply was lost, check both before issuing another command.
-6. Remove the grant at the end of maintenance and restart under the approved configuration.
-
-~~~text
-!b sync history resolve DISCORD_MESSAGE_ID
-!b sync history resolve DISCORD_MESSAGE_ID confirm UUID
-~~~
-
-Both steps check the current Discord source, author, revision, route, exclusions, consent and conflicting claims. Review and recovery share the [route check](../src/history/route.ts). If more than one guild link claims the pair, stop and preserve the records. The operator cannot select a destination post. The [transaction](../src/history/recovery/store.ts) rechecks local records after provider reads. It takes the sync and history writer locks. It requests the audit table, relay tables and held history row with `NOWAIT`. A conflicting lock prevents confirmation before the history update. Wait for the writer to finish before requesting a new preview. Other writers may pause during commit. The same transaction writes `history-confirm` or `history-release` to `addon_audit_log` with operator and delivery IDs. It excludes message text, hashes and confirmation codes.
-
-Resolution sends no post, moves no cursor and leaves the job stopped. **Warning.** `!b sync history retry` can restart **all eligible failed history jobs on the link**. Review those jobs first. An unresolved hold also blocks thread reset and restoration of the affected copy or its parent.
-
-[Add-on migration 00020](../src/addons/db/migrations/00020-history-outcomes.ts) runs at add-on startup even with recovery disabled. It adds nullable attempt and outcome fields. It uses the existing delivery ID index. The [two-stage constraint check](https://www.postgresql.org/docs/16/sql-altertable.html) releases the exclusive table lock before validating existing rows. Rehearse the lock wait and validation scan on a restored snapshot. It supplies no evidence for older sends.
+[Add-on migration 00020](../src/addons/db/migrations/00020-history-outcomes.ts) runs at add-on startup. It adds nullable attempt and outcome fields. It uses the existing delivery ID index. The [two-stage constraint check](https://www.postgresql.org/docs/16/sql-altertable.html) releases the exclusive table lock before validating existing rows. Rehearse the lock wait and validation scan on a restored snapshot. It supplies no evidence for older sends.
 
 **Warning.** A failed add-on migration [leaves the base relay running](../src/addons/db/migrator.ts). Check the add-on migration result separately. If startup stops after the columns commit, the constraint already protects new writes. Preserve the constraint comment. It identifies this migration on restart. Investigate the failure before restarting. The next migration run resumes validation. An unrelated column with the same name stops the migration. Downgrade refuses while any unfinished history record exists. Keep older writers stopped and follow the coordinated restore procedure if rollback is necessary.
 
@@ -305,6 +205,6 @@ The [history rehearsal](../test/integration/history-rehearsal.ts) runs with 100 
 BF_TEST_HISTORY_SCALE=1 timeout 120 node --import tsx --test --test-name-pattern='upgrades populated' test/integration/history-resolution.test.ts
 ~~~
 
-The larger test seeds 500,000 deliveries at migration 00019 and checks the upgrade, a second startup, delivery IDs, hashes, review and confirmation. `exclusiveUpperMs` spans the first table alteration through commit acknowledgement. It includes client overhead and any lock wait. `migrationMs` also includes validation and migration bookkeeping. Provider responses are simulated. Measure storage latency, concurrent writes and actual gateway behavior separately.
+The larger test seeds 500,000 deliveries at migration 00019 and checks the upgrade, a second startup, delivery IDs, hashes, and reservation settlement. `exclusiveUpperMs` spans the first table alteration through commit acknowledgement. It includes client overhead and any lock wait. `migrationMs` also includes validation and migration bookkeeping. Measure storage latency, concurrent writes and actual gateway behavior separately.
 
 Run the [local checks](../README.md#local-development). Run `corepack pnpm run test:integration` with `BF_TEST_POSTGRES_URL` set only for this command. Require zero skipped tests. Run `corepack pnpm audit` and `git diff --check`. Build the image from a clean source context. Load SQLite under the runtime user with networking disabled. Run initialization twice on temporary storage. A local synthetic restore checks the procedure. It cannot establish off-host availability, real platform behavior or the recovery time of a live installation.

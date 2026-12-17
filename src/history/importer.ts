@@ -1,5 +1,5 @@
 import { cutoffBefore, snowflakeMillis } from '../utils/snowflake';
-import { deliveryAttempt, type Attempt } from './recovery/outcome';
+import { randomUUID } from 'node:crypto';
 import { disposition } from '../services/relayAttempt';
 import type { AddonLogger } from '../addons/isolation';
 import type { LinkedGuild } from '../guild-sync/cycle';
@@ -18,7 +18,6 @@ import {
     isTransient,
     isUnknownWebhook,
     isUploadError,
-    statusOf,
 } from './errors';
 import { ArchiveThreads } from './archive';
 import {
@@ -40,6 +39,7 @@ import type {
     HistoryJob,
     HistoryPorts,
     HistoryReceipt,
+    ImportedMessage,
     JobKey,
     JobKind,
     JobPatch,
@@ -97,6 +97,11 @@ export function backoffMs(count: number): number {
 }
 /** Pages read per pass after a channel is bridged, to close the gap. */
 export const MAX_GAP_PAGES = 5;
+export const RECOVERY_SCAN = 100;
+/** Allow for clock differences between the bridge and Fluxer. */
+const RECOVERY_CLOCK_SKEW_MS = 3 * 60_000;
+
+type Attempt = { readonly id: string; readonly source: string };
 /** Pinned messages read per channel or thread. */
 const MAX_PINS = 250;
 
@@ -577,14 +582,13 @@ export class HistoryImporter {
     /** Runs one job for one page. Returns true when it has more to do. */
     private async step(pass: Pass, job: HistoryJob): Promise<boolean> {
         try {
-            if (await this.holdPending(pass.link, job)) return false;
+            await this.recover(job);
             if (job.status === 'ready' && !job.archiveThreadId)
                 return await this.closeGap(pass, job);
             return await this.importPage(pass, job);
         } catch (error) {
             if (error instanceof StoppedError) return false;
             const fresh = (await this.deps.store.getJob(job.id)) ?? job;
-            if (await this.holdPending(pass.link, fresh)) return false;
             await this.onError(pass.link, fresh, error);
             return false;
         }
@@ -914,17 +918,64 @@ export class HistoryImporter {
         );
     }
 
-    // A reservation can survive a crash either side of a POST. Neither
-    // matching text nor an empty destination page establishes its outcome.
-    private async holdPending(link: LinkedGuild, job: HistoryJob) {
-        const pending = await this.deps.store.unfinishedMessage(job.id);
-        if (!pending) return false;
-        await this.fail(
-            link,
-            job,
-            `Unconfirmed delivery of message ${pending.discordMessageId}. Review the destination before resuming.`
+    /** Adopt a recent copy or release the reservation for a normal send. */
+    private async recover(job: HistoryJob) {
+        const { store } = this.deps;
+        const unfinished = await store.unfinishedMessage(job.id);
+        if (!unfinished) return;
+        const sent = await this.findSentCopy(unfinished);
+        if (sent)
+            await store.finishMessage(
+                unfinished.discordMessageId,
+                sent,
+                undefined,
+                unfinished.attemptId
+            );
+        else
+            await store.dropMessage(
+                unfinished.discordMessageId,
+                null,
+                unfinished.attemptId
+            );
+    }
+
+    /**
+     * The copy's Fluxer ID: a recent message from the same webhook that no
+     * other record claims and whose text matches what was sent. The same
+     * webhook also posts live relay messages, so neither alone is enough.
+     */
+    private async findSentCopy(
+        unfinished: ImportedMessage
+    ): Promise<string | null> {
+        const recent = await this.deps.ports.recentFluxerMessages(
+            unfinished.fluxerTargetId,
+            RECOVERY_SCAN
         );
-        return true;
+        const hash = unfinished.contentHash ?? null;
+        const reservedAt = unfinished.createdAt?.getTime();
+        for (const message of recent) {
+            if (message.webhookId !== unfinished.webhookId) continue;
+            if (
+                reservedAt !== undefined &&
+                snowflakeTime(message.id) < reservedAt - RECOVERY_CLOCK_SKEW_MS
+            )
+                continue;
+            if (hash !== null && contentHash(message.content) !== hash)
+                continue;
+            if (await this.claimed(message.id)) continue;
+            return message.id;
+        }
+        return null;
+    }
+
+    /** True when an import or a relay already owns this Fluxer message. */
+    private async claimed(fluxerMessageId: string): Promise<boolean> {
+        const { store, ports } = this.deps;
+        return (
+            (await store.importedByFluxerId(fluxerMessageId)) !== null ||
+            (await store.relayedInThreadByFluxerId(fluxerMessageId)) ||
+            (await ports.relayedLiveFluxer(fluxerMessageId))
+        );
     }
 
     private async importPage(pass: Pass, start: HistoryJob): Promise<boolean> {
@@ -1047,12 +1098,13 @@ export class HistoryImporter {
         );
     }
 
-    private async alreadyCopied(messageId: string) {
-        const found = await this.deps.store.importedByDiscordId(messageId);
-        if (!found) return false;
-        if (!found.fluxerMessageId)
-            throw new Error('Unconfirmed history delivery');
-        return true;
+    private async alreadyCopied(job: HistoryJob, messageId: string) {
+        const { store } = this.deps;
+        const found = await store.importedByDiscordId(messageId);
+        if (!found || found.fluxerMessageId || found.jobId !== job.id)
+            return found !== null;
+        await this.recover(job);
+        return (await store.importedByDiscordId(messageId)) !== null;
     }
 
     /** Moves the checkpoint past a message without sending it. */
@@ -1082,7 +1134,7 @@ export class HistoryImporter {
         if (!(await pass.held())) throw new StoppedError();
         if (
             (await this.skippable(job, message, route)) ||
-            (await this.alreadyCopied(message.id))
+            (await this.alreadyCopied(job, message.id))
         ) {
             return this.advance(job, message.id);
         }
@@ -1104,7 +1156,7 @@ export class HistoryImporter {
         const { store, now } = this.deps;
         const payload = await this.formatter.build(message, link.id);
         const { target } = route;
-        const attempt = deliveryAttempt(job, message, target);
+        const attempt = { id: randomUUID(), source: message.id };
         await store.startMessage(
             {
                 discordMessageId: message.id,
@@ -1124,7 +1176,7 @@ export class HistoryImporter {
             message.id,
             receipt.messageId,
             receipt.hash,
-            attempt
+            attempt.id
         );
         await this.recordMentions(message);
         return this.checkpointCopy(link, job, message.id);
@@ -1217,12 +1269,7 @@ export class HistoryImporter {
     /** Drops the record of a send that surely failed. */
     private async forget(attempt: Attempt, error: unknown) {
         if (disposition(error) !== 'unknown')
-            await this.deps.store.dropMessage(
-                attempt.source,
-                null,
-                attempt,
-                statusOf(error)
-            );
+            await this.deps.store.dropMessage(attempt.source, null, attempt.id);
     }
 
     /**

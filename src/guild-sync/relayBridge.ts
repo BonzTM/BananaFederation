@@ -25,6 +25,7 @@ import {
 } from 'discord.js';
 import type {
     HistoryReceipt,
+    FluxerCopy,
     HistoryTarget,
     HistoryPorts,
     PayloadOptions,
@@ -114,6 +115,24 @@ function authorGuildMembers(message: DiscordMessage): GuildMembers | null {
         guildId: guild.id,
         isCached: (userId) => guild.members.cache.has(userId),
         fetch: (userId) => guild.members.fetch({ user: userId, cache: true }),
+    };
+}
+
+function historyCopy(value: unknown, target: string): FluxerCopy {
+    if (!value || typeof value !== 'object')
+        throw new Error('Invalid history message');
+    const row = value as Record<string, unknown>;
+    if (
+        row.channel_id !== target ||
+        !validMessageId(row.id) ||
+        (row.webhook_id != null && !validMessageId(row.webhook_id)) ||
+        typeof row.content !== 'string'
+    )
+        throw new Error('Invalid history message');
+    return {
+        id: row.id,
+        webhookId: row.webhook_id ?? null,
+        content: row.content,
     };
 }
 
@@ -878,7 +897,6 @@ export class RelayBridge
             id: m.id,
             authorId: m.author.id,
             createdAt: m.createdAt,
-            revisionMs: m.editedTimestamp ?? m.createdTimestamp,
             copyable: this.copyableTypes.has(m.type),
             attachments: m.attachments.size,
             webhookId: m.webhookId ?? null,
@@ -1039,8 +1057,8 @@ export class RelayBridge
         if (!sent.ok) throw sent.error;
         if (
             !validMessageId(sent.messageId) ||
-            sent.channelId !== target.destination ||
-            sent.webhookId !== target.webhook.id
+            (sent.channelId != null && sent.channelId !== target.destination) ||
+            (sent.webhookId != null && sent.webhookId !== target.webhook.id)
         )
             throw new Error('Invalid history receipt');
         return {
@@ -1073,6 +1091,35 @@ export class RelayBridge
         await this.fluxer().rest.delete(this.copyRoute(target, messageId), {
             auth: false,
         });
+    }
+
+    async recentFluxerMessages(
+        target: string,
+        limit: number
+    ): Promise<FluxerCopy[]> {
+        if (
+            !validMessageId(target) ||
+            !Number.isInteger(limit) ||
+            limit < 1 ||
+            limit > 100
+        )
+            throw new Error('Invalid history scan');
+        const page = await this.fluxer().rest.get<unknown>(
+            `${Routes.channelMessages(target)}?limit=${limit}`
+        );
+        if (!Array.isArray(page) || page.length > limit)
+            throw new Error('Invalid history page');
+        return page
+            .map((row: unknown) => historyCopy(row, target))
+            .sort((a, b) => (BigInt(a.id) > BigInt(b.id) ? -1 : 1));
+    }
+
+    async relayedLiveFluxer(fluxerMessageId: string): Promise<boolean> {
+        const link =
+            await this.up.linkService.getMessageLinkByFluxerMessageId(
+                fluxerMessageId
+            );
+        return link !== null && link !== undefined;
     }
 
     createImportWebhook(fluxerChannelId: string) {

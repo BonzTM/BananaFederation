@@ -1,7 +1,5 @@
 import type { Sequelize } from 'sequelize';
 import type { GatewayIntentBits, Partials } from 'discord.js';
-import { HistoryRecovery } from '../history/recovery/service';
-import { fluxerReader } from '../relay-extras/copyReview/client';
 import { StatusSignal } from '../guild-sync/statusSignal';
 import { ThreadResetPort } from '../guild-sync/threadResetJob';
 import type { RelayServices } from '../guild-sync/relayBridge';
@@ -99,7 +97,6 @@ function channelLinkCheck(
 interface SharedPorts {
     readonly statusSignal: StatusSignal;
     readonly threadReset: ThreadResetPort;
-    readonly recovery?: HistoryRecovery;
 }
 
 function buildDiscordExtension(
@@ -118,7 +115,6 @@ function buildDiscordExtension(
             isChannelLinked: channelLinkCheck(linkService),
             statusSignal: shared.statusSignal,
             threadReset: shared.threadReset,
-            recovery: shared.recovery,
         }),
     };
 }
@@ -144,7 +140,6 @@ async function startConfiguredAddons(
                 bridge: runtime.createBridge(services),
                 statusSignal: shared.statusSignal,
                 threadReset: shared.threadReset,
-                recovery: shared.recovery,
                 catchUp: threadCatchUpConfig(deps.env),
             },
             config
@@ -174,18 +169,6 @@ export function createAddonBootstrap(deps: AddonBootstrapDeps): AddonBootstrap {
     const shared: SharedPorts = {
         statusSignal: new StatusSignal(),
         threadReset: new ThreadResetPort(),
-        recovery:
-            config.historyRecovery &&
-            config.guildSync &&
-            config.history &&
-            config.allowApply
-                ? new HistoryRecovery(
-                      deps.sequelize,
-                      config.historyRecovery,
-                      () => fluxerReader(deps.env),
-                      Date.now
-                  )
-                : undefined,
     };
     return {
         config,

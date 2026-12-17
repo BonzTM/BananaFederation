@@ -3,15 +3,6 @@ import { type Sequelize } from 'sequelize';
 import { createAddonUmzug } from '../../src/addons/db/migrator';
 import { TABLES as T } from '../../src/addons/db/schema';
 import { PostgresHistoryStore } from '../../src/history/store';
-import { inventory } from '../../src/relay-extras/copyReview/store';
-import { scanDestination } from '../../src/relay-extras/copyReview/scan';
-
-const scope = {
-    kind: 'history' as const,
-    discord: '200',
-    fluxer: '400',
-    after: null,
-};
 const migration = '00020-history-outcomes';
 
 // Dates, IDs and content are synthetic. CI uses the small fixture by default.
@@ -25,23 +16,6 @@ async function legacyRows(db: Sequelize, job: string, rows: number) {
         { bind: [job, rows] }
     );
     await db.query(`ANALYZE ${T.historyMessages}; ANALYZE ${T.historyJobs}`);
-}
-
-async function review(db: Sequelize) {
-    const start = performance.now();
-    const page = await inventory(db, scope);
-    assert.equal(page.entries.length, 25);
-    assert.equal(page.next, '10000025');
-    const fetched = performance.now();
-    const scan = await scanDestination(db, scope, null, async () => ({
-        status: 'found',
-        message: [{ id: '20000001', channel_id: '400', webhook_id: '700' }],
-    }));
-    assert.equal(scan.entries[0].status, 'history');
-    return {
-        inventoryMs: fetched - start,
-        scanMs: performance.now() - fetched,
-    };
 }
 
 // Bound the exclusive lock interval from submission of ALTER to commit acknowledgement.
@@ -98,15 +72,13 @@ export async function rehearse(db: Sequelize, job: string) {
     const runner = createAddonUmzug(db);
     await runner.down({ to: migration });
     await legacyRows(db, job, rows);
-    await review(db);
     const timings = await upgrade(db);
     await verifyRows(db, rows);
     const store = new PostgresHistoryStore(db);
     const start = performance.now();
     assert.equal(await store.unfinishedMessage(job), null);
-    const noHoldMs = performance.now() - start;
-    const metrics = await review(db);
-    return { rows, ...timings, noHoldMs, ...metrics };
+    const lookupMs = performance.now() - start;
+    return { rows, ...timings, lookupMs };
 }
 
 // Fail after the DDL transaction commits, before validation and before the
@@ -169,8 +141,4 @@ export async function resumeUpgrade(db: Sequelize, job: string) {
     });
     await checkValidation(db, true);
     assert.deepEqual(await runner.up(), []);
-    const page = await inventory(db, scope);
-    assert.equal(page.entries.length, 1);
-    assert.equal(page.entries[0].delivery, 'unknown');
-    assert.equal(page.entries[0].evidence, undefined);
 }

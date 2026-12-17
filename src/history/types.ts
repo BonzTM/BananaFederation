@@ -126,8 +126,6 @@ export interface SourceMessage {
     readonly id: string;
     readonly authorId: string;
     readonly createdAt: Date;
-    /** Discord's last edit timestamp, or the creation time for an unedited message. */
-    readonly revisionMs?: number;
     /** Written by a person or an app command. System messages are never copied. */
     readonly copyable: boolean;
     readonly attachments: number;
@@ -171,6 +169,9 @@ export interface HistoryTarget extends SendTarget {
 
 /** One imported message, as stored. */
 export interface ImportedMessage {
+    /** When the importer reserved the send, if known. */
+    readonly createdAt?: Date;
+    readonly attemptId?: string | null;
     readonly discordMessageId: string;
     readonly jobId: string;
     readonly discordAuthorId: string;
@@ -190,6 +191,13 @@ export interface ImportedMessage {
 export interface HistoryReceipt {
     readonly messageId: string;
     readonly hash: string;
+}
+
+/** A recent Fluxer message, for crash recovery. */
+export interface FluxerCopy {
+    readonly id: string;
+    readonly webhookId: string | null;
+    readonly content: string;
 }
 
 /** Reads Discord history and writes copies to Fluxer. */
@@ -230,6 +238,13 @@ export interface HistoryPorts {
         content: string
     ): Promise<void>;
     deleteCopy(target: SendTarget, messageId: string): Promise<void>;
+    /** Up to `limit` newest messages in a Fluxer channel or thread. */
+    recentFluxerMessages(
+        fluxerId: string,
+        limit: number
+    ): Promise<FluxerCopy[]>;
+    /** True when the live relay sent this Fluxer message (message_links). */
+    relayedLiveFluxer(fluxerMessageId: string): Promise<boolean>;
     createImportWebhook(fluxerChannelId: string): Promise<WebhookRef>;
     /** Whether a Discord thread is archived and locked right now. */
     threadState(

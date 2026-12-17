@@ -259,8 +259,6 @@ export interface GuildSyncStore {
     ): Promise<void>;
     /** Active object map rows by kind, for the status message. */
     countMapped(guildLinkId: string): Promise<MappedCounts>;
-    /** Check a channel and its child jobs before unlinking or deleting. */
-    hasHistoryHold(linkId: string, discordId: string): Promise<boolean>;
     /**
      * Forgets a thread copy after a thread reset deleted its Fluxer thread,
      * in one transaction: deletes its map row (only an active thread row
@@ -1251,23 +1249,6 @@ export class PostgresGuildSyncStore
         return rows.length > 0;
     }
 
-    async hasHistoryHold(
-        linkId: string,
-        discordId: string,
-        transaction?: Transaction
-    ) {
-        if (!linkId || !discordId)
-            throw new StoreDataError('Missing history scope');
-        const rows = await this.db.query(
-            `SELECT 1 FROM ${TABLES.historyJobs} j
-             JOIN ${TABLES.historyMessages} h ON j.id=h."jobId"
-             WHERE j."guildLinkId"=$1 AND (j."discordId"=$2 OR j."parentDiscordId"=$2)
-             AND h."fluxerMessageId" IS NULL LIMIT 1`,
-            { type: QueryTypes.SELECT, bind: [linkId, discordId], transaction }
-        );
-        return rows.length > 0;
-    }
-
     async forgetCopiedThread(
         guildLinkId: string,
         thread: CopiedThread,
@@ -1292,17 +1273,6 @@ export class PostgresGuildSyncStore
         steps: readonly ForgetKey[],
         transaction: Transaction
     ): Promise<Record<ForgetKey, number>> {
-        if (
-            steps.includes('historyMessages') &&
-            (await this.hasHistoryHold(
-                input.linkId,
-                input.discordId,
-                transaction
-            ))
-        )
-            throw new StoreDataError(
-                'Unconfirmed history delivery prevents reset'
-            );
         const counts = noneCleared();
         for (const key of steps) {
             const statement = FORGET[key];

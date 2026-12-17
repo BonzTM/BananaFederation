@@ -11,6 +11,7 @@ import type { HistoryStore } from '../../src/history/store';
 import type {
     HistoryJob,
     HistoryTarget,
+    FluxerCopy,
     HistoryPorts,
     ImportedMessage,
     JobKey,
@@ -146,7 +147,7 @@ export class FakeHistoryStore implements HistoryStore {
         return job;
     }
 
-    async startMessage(message: ImportedMessage) {
+    async startMessage(message: ImportedMessage, now?: Date) {
         if (
             this.messages.some(
                 (m) => m.discordMessageId === message.discordMessageId
@@ -154,7 +155,7 @@ export class FakeHistoryStore implements HistoryStore {
         ) {
             throw new Error('duplicate key');
         }
-        this.messages.push(message);
+        this.messages.push(now ? { ...message, createdAt: now } : message);
     }
 
     async finishMessage(discordId: string, fluxerId: string, hash?: string) {
@@ -199,6 +200,13 @@ export class FakeHistoryStore implements HistoryStore {
         this.messages = this.messages.map((m) =>
             m.discordMessageId === discordId ? { ...m, contentHash: hash } : m
         );
+    }
+
+    /** Fluxer message IDs the thread relay sent. */
+    relayedThreadFluxer = new Set<string>();
+
+    async relayedInThreadByFluxerId(id: string) {
+        return this.relayedThreadFluxer.has(id);
     }
 
     async unfinishedMessage(jobId: string) {
@@ -247,13 +255,7 @@ export class FakeHistoryStore implements HistoryStore {
     async retryFailed(guildLinkId: string) {
         let count = 0;
         this.jobs = this.jobs.map((j) => {
-            if (
-                j.guildLinkId !== guildLinkId ||
-                j.status !== 'failed' ||
-                this.messages.some(
-                    (m) => m.jobId === j.id && !m.fluxerMessageId
-                )
-            )
+            if (j.guildLinkId !== guildLinkId || j.status !== 'failed')
                 return j;
             count += 1;
             return {
@@ -421,6 +423,19 @@ export class FakeHistoryPorts implements HistoryPorts {
 
     async deleteCopy(target: SendTarget, messageId: string) {
         this.edits.push(`delete ${target.webhook.id} ${messageId}`);
+    }
+
+    /** Recent Fluxer messages, newest first, for crash recovery. */
+    recentCopies: FluxerCopy[] = [];
+    /** Fluxer message IDs the live relay sent (message_links). */
+    readonly relayedFluxer = new Set<string>();
+
+    async recentFluxerMessages(_id: string, limit: number) {
+        return this.recentCopies.slice(0, limit);
+    }
+
+    async relayedLiveFluxer(id: string) {
+        return this.relayedFluxer.has(id);
     }
 
     async createImportWebhook(fluxerChannelId: string): Promise<WebhookRef> {

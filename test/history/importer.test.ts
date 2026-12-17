@@ -8,6 +8,7 @@ import {
     MAX_GAP_PAGES,
     MAX_RETRIES,
     MAX_SKIP_STREAK,
+    RECOVERY_SCAN,
     MAX_PARALLEL,
     PAGE_SIZE,
     PASS_BUDGET_MS,
@@ -656,7 +657,7 @@ describe('failures and recovery', () => {
         { name: 'TimeoutError' },
         new Error('private transport failure'),
     ]) {
-        it(`holds an ambiguous POST for review (${JSON.stringify(failure)})`, async () => {
+        it(`retries with files after an ambiguous send (${JSON.stringify(failure)})`, async () => {
             const s = setup();
             s.ports.add('10', '11', {
                 raw: { id: '11', text: 'pic', files: 1 },
@@ -664,21 +665,48 @@ describe('failures and recovery', () => {
             s.map('channel', '10', 'f10');
             s.ports.failure = failure;
             s.ports.failNext = 1;
-            await s.drain();
-            assert.equal(s.store.job('10').status, 'failed');
-            assert.match(
-                s.store.job('10').lastError ?? '',
-                /Unconfirmed delivery of message 11/
-            );
+            await s.importer.run(LINK);
+            assert.equal(s.store.messages.length, 1);
             assert.equal(s.store.messages[0].fluxerMessageId, null);
             assert.ok(s.store.messages[0].contentHash);
             assert.doesNotMatch(s.reports.join(' '), /private transport/);
-            assert.equal(await s.store.retryFailed(LINK.id), 0);
+            assert.equal(s.ports.sent.length, 0);
+            s.state.clock += RETRY_MAX_MS;
             await s.drain();
-            assert.equal(s.store.job('10').status, 'failed');
-            assert.deepEqual(s.ports.sent, []);
+            assert.deepEqual(
+                s.ports.sent.map((m) => m.files),
+                [1]
+            );
         });
     }
+
+    it('adopts a copy created after the reservation when the send times out', async () => {
+        const s = setup();
+        s.ports.add('10', '11');
+        s.map('channel', '10', 'f10');
+        const original = s.ports.sendCopy.bind(s.ports);
+        let calls = 0;
+        s.ports.sendCopy = async (target, payload) => {
+            calls += 1;
+            if (calls > 1) return original(target, payload);
+            s.ports.recentCopies = [
+                {
+                    id: snowflakeOf(s.state.clock + 1000),
+                    webhookId: target.webhook.id,
+                    content: payload.content,
+                },
+            ];
+            throw Object.assign(new Error('timeout'), { name: 'TimeoutError' });
+        };
+        await s.importer.run(LINK);
+        s.state.clock += RETRY_MAX_MS;
+        await s.drain();
+        assert.equal(calls, 1);
+        assert.equal(
+            s.store.messages[0].fluxerMessageId,
+            s.ports.recentCopies[0].id
+        );
+    });
 
     it('keeps the reservation after the receipt write fails', async () => {
         const s = setup();
@@ -687,8 +715,8 @@ describe('failures and recovery', () => {
         s.store.finishMessage = async () => {
             throw new Error('private query');
         };
-        await s.drain();
-        assert.equal(s.store.job('10').status, 'failed');
+        await s.importer.run(LINK);
+        assert.equal(s.store.job('10').status, 'importing');
         assert.equal(s.store.messages[0].fluxerMessageId, null);
         assert.equal(s.ports.sent.length, 1);
         assert.doesNotMatch(s.reports.join(' '), /private query/);
@@ -710,29 +738,31 @@ describe('failures and recovery', () => {
         );
     });
 
-    it('waits out a temporary error with backoff and never fails the job for it', async () => {
-        const s = setup();
-        s.ports.add('10', '11');
-        s.map('channel', '10', 'f10');
-        s.ports.failure = { statusCode: 429 };
-        s.ports.failNext = MAX_FAILURES * 2;
-        for (let i = 0; i < MAX_FAILURES * 2; i++) {
-            await s.importer.run(LINK);
-            const job = s.store.job('10');
-            assert.equal(job.status, 'importing');
-            assert.equal(job.failures, 0);
-            assert.equal(job.retries, i + 1);
-            // Before the backoff ends, a pass leaves the job alone.
-            assert.equal(await s.importer.waiting(LINK.id), true);
-            await s.importer.run(LINK);
-            assert.equal(s.store.job('10').retries, i + 1);
-            s.state.clock += backoffMs(i + 1);
-        }
-        await s.drain();
-        assert.equal(s.ports.sent.length, 1);
-        assert.equal(s.store.job('10').retries, 0);
-        assert.equal(s.store.job('10').retryAt, null);
-    });
+    for (const statusCode of [429, 503]) {
+        it(`waits out a temporary error with backoff and never fails the job for it (HTTP ${statusCode})`, async () => {
+            const s = setup();
+            s.ports.add('10', '11');
+            s.map('channel', '10', 'f10');
+            s.ports.failure = { statusCode };
+            s.ports.failNext = MAX_FAILURES * 2;
+            for (let i = 0; i < MAX_FAILURES * 2; i++) {
+                await s.importer.run(LINK);
+                const job = s.store.job('10');
+                assert.equal(job.status, 'importing');
+                assert.equal(job.failures, 0);
+                assert.equal(job.retries, i + 1);
+                // Before the backoff ends, a pass leaves the job alone.
+                assert.equal(await s.importer.waiting(LINK.id), true);
+                await s.importer.run(LINK);
+                assert.equal(s.store.job('10').retries, i + 1);
+                s.state.clock += backoffMs(i + 1);
+            }
+            await s.drain();
+            assert.equal(s.ports.sent.length, 1);
+            assert.equal(s.store.job('10').retries, 0);
+            assert.equal(s.store.job('10').retryAt, null);
+        });
+    }
 
     it('doubles the wait per error in a row, up to a cap', () => {
         assert.equal(backoffMs(1), RETRY_BASE_MS);
@@ -740,35 +770,39 @@ describe('failures and recovery', () => {
         assert.equal(backoffMs(1000), RETRY_MAX_MS);
     });
 
-    it('skips a message that keeps getting temporary errors after MAX_RETRIES, then copies on', async () => {
-        const s = setup('apply', ['20', '30']);
-        s.ports.add('10', '11');
-        s.ports.add('10', '12');
-        s.map('channel', '10', 'f10');
-        const original = s.ports.sendCopy.bind(s.ports);
-        let attempts = 0;
-        s.ports.sendCopy = async (target, payload) => {
-            if (!payload.content.startsWith('message 11\n'))
-                return original(target, payload);
-            attempts += 1;
-            throw Object.assign(new Error('Rate limited'), { statusCode: 429 });
-        };
-        for (let i = 0; i < 2 * (MAX_RETRIES + MAX_FAILURES); i++) {
-            await s.importer.run(LINK);
-            s.state.clock += RETRY_MAX_MS;
-            if (s.store.job('10').status !== 'importing') break;
-        }
-        assert.equal(attempts, MAX_RETRIES + MAX_FAILURES);
-        const job = s.store.job('10');
-        assert.equal(job.status, 'ready');
-        assert.equal(job.skipped, 1);
-        assert.deepEqual(
-            s.ports.sent.map((m) => m.content.split('\n')[0]),
-            ['message 12']
-        );
-    });
+    for (const statusCode of [429, 502]) {
+        it(`skips a message that keeps getting temporary errors after MAX_RETRIES, then copies on (HTTP ${statusCode})`, async () => {
+            const s = setup('apply', ['20', '30']);
+            s.ports.add('10', '11');
+            s.ports.add('10', '12');
+            s.map('channel', '10', 'f10');
+            const original = s.ports.sendCopy.bind(s.ports);
+            let attempts = 0;
+            s.ports.sendCopy = async (target, payload) => {
+                if (!payload.content.startsWith('message 11\n'))
+                    return original(target, payload);
+                attempts += 1;
+                throw Object.assign(new Error('Temporary failure'), {
+                    statusCode,
+                });
+            };
+            for (let i = 0; i < 2 * (MAX_RETRIES + MAX_FAILURES); i++) {
+                await s.importer.run(LINK);
+                s.state.clock += RETRY_MAX_MS;
+                if (s.store.job('10').status !== 'importing') break;
+            }
+            assert.equal(attempts, MAX_RETRIES + MAX_FAILURES);
+            const job = s.store.job('10');
+            assert.equal(job.status, 'ready');
+            assert.equal(job.skipped, 1);
+            assert.deepEqual(
+                s.ports.sent.map((m) => m.content.split('\n')[0]),
+                ['message 12']
+            );
+        });
+    }
 
-    it('counts temporary errors per message, not across messages', async () => {
+    it('counts rate limits separately for each message', async () => {
         const s = setup('apply', ['20', '30']);
         s.ports.add('10', '11');
         s.ports.add('10', '12');
@@ -793,6 +827,48 @@ describe('failures and recovery', () => {
         await s.drain();
         assert.equal(s.store.job('10').skipped, 0);
         assert.equal(s.ports.sent.length, 2);
+    });
+
+    it('counts temporary errors per message, not across messages', async () => {
+        const s = setup('apply', ['20', '30']);
+        s.ports.add('10', '11');
+        s.ports.add('10', '12');
+        s.map('channel', '10', 'f10');
+        const original = s.ports.sendCopy.bind(s.ports);
+        let calls = 0;
+        s.ports.sendCopy = async (target, payload) => {
+            calls += 1;
+            const first = payload.content.startsWith('message 11\n');
+            // 11 times out MAX_RETRIES times; the last one went through.
+            if (first && calls === MAX_RETRIES)
+                s.ports.recentCopies = [
+                    {
+                        id: snowflakeOf(s.state.clock + 1000),
+                        webhookId: target.webhook.id,
+                        content: payload.content,
+                    },
+                ];
+            if (first || calls === MAX_RETRIES + 1)
+                throw Object.assign(new Error('timeout'), {
+                    name: 'TimeoutError',
+                });
+            return original(target, payload);
+        };
+        for (let i = 0; i <= MAX_RETRIES; i++) {
+            await s.importer.run(LINK);
+            s.state.clock += RETRY_MAX_MS;
+        }
+        assert.equal(
+            s.store.messages[0]?.fluxerMessageId,
+            s.ports.recentCopies[0].id
+        );
+        const job = s.store.job('10');
+        assert.equal(job.failingId, '12');
+        assert.equal(job.retries, 1);
+        assert.equal(job.failures, 0);
+        await s.drain();
+        assert.equal(s.store.job('10').skipped, 0);
+        assert.equal(s.ports.sent.length, 1);
     });
 
     it('keeps retrying a temporary error outside any message without a bound', async () => {
@@ -930,7 +1006,7 @@ describe('failures and recovery', () => {
         );
     });
 
-    it('holds a legacy reservation even after the checkpoint advanced', async () => {
+    it('records a copy that was sent before a crash instead of sending it twice', async () => {
         const s = setup();
         s.ports.add('10', '11');
         s.map('channel', '10', 'f10');
@@ -950,11 +1026,13 @@ describe('failures and recovery', () => {
             inThread: false,
             webhookId: 'import-f10',
         });
+        s.ports.recentCopies = [
+            { id: 'already-sent', webhookId: 'import-f10', content: '' },
+        ];
         await s.store.updateJob(job.id, { checkpointId: '11' });
         await s.drain();
         assert.deepEqual(s.ports.sent, []);
-        assert.equal(s.store.messages[0]?.fluxerMessageId, null);
-        assert.equal(s.store.job('10').status, 'failed');
+        assert.equal(s.store.messages[0]?.fluxerMessageId, 'already-sent');
     });
 
     it('stops between messages when apply is switched off', async () => {
@@ -1011,18 +1089,28 @@ describe('restarts', () => {
         assert.equal(s.store.job('10').status, 'ready');
     });
 
-    it('blocks later messages when delivery was interrupted', async () => {
+    it('resolves a copy cut off mid-send before copying on', async () => {
         const s = await crashedAfterSend(false);
+        s.ports.recentCopies = [
+            { id: 'already-sent', webhookId: 'import-f10', content: '' },
+        ];
         await s.drain();
-        assert.deepEqual(s.ports.sent, []);
-        assert.equal(s.store.messages[0]?.fluxerMessageId, null);
-        assert.equal(s.store.job('10').status, 'failed');
+        assert.equal(s.ports.sent.length, 1);
+        assert.equal(s.store.messages[0]?.fluxerMessageId, 'already-sent');
+
+        const t = await crashedAfterSend(false);
+        t.ports.recentCopies = [
+            { id: 'live', webhookId: 'someone-else', content: '' },
+        ];
+        await t.drain();
+        assert.equal(t.ports.sent.length, 2);
+        assert.equal(t.store.job('10').failures, 0);
     });
 });
 
 describe('crash recovery', () => {
-    /** A gap-pass copy of message 15 cut off mid-send, with its hash. */
-    async function cutOff(content: string) {
+    /** A gap-pass copy of message 15 cut off mid-send. */
+    async function cutOff(content?: string) {
         const s = setup();
         s.ports.add('10', '11');
         s.map('channel', '10', 'f10');
@@ -1030,28 +1118,115 @@ describe('crash recovery', () => {
         s.ports.add('10', '15');
         await s.links.link(LINK.id, '10', 'f10');
         const job = s.store.job('10');
-        await s.store.startMessage({
-            discordMessageId: '15',
-            jobId: job.id,
-            discordAuthorId: 'author',
-            fluxerMessageId: null,
-            fluxerTargetId: 'f10',
-            inThread: false,
-            webhookId: 'fw-f10',
-            contentHash: contentHash(content),
-        });
+        await s.store.startMessage(
+            {
+                discordMessageId: '15',
+                jobId: job.id,
+                discordAuthorId: 'author',
+                fluxerMessageId: null,
+                fluxerTargetId: 'f10',
+                inThread: false,
+                webhookId: 'fw-f10',
+                contentHash:
+                    content === undefined ? null : contentHash(content),
+            },
+            new Date(s.state.clock)
+        );
         return s;
     }
 
-    it('holds gap imports even when the intended hash is available', async () => {
+    for (const owner of ['history', 'thread relay']) {
+        it(`resends when ${owner} already claims the matching post`, async () => {
+            const s = await cutOff('the copy');
+            const id = snowflakeOf(s.state.clock + 1000);
+            s.ports.recentCopies = [
+                { id, webhookId: 'fw-f10', content: 'the copy' },
+            ];
+            if (owner === 'history') {
+                await s.store.startMessage({
+                    ...s.store.messages[0],
+                    discordMessageId: '13',
+                    fluxerMessageId: id,
+                });
+            } else {
+                s.store.relayedThreadFluxer.add(id);
+            }
+            await s.drain();
+            assert.equal(
+                (await s.store.importedByDiscordId('15'))?.fluxerMessageId,
+                'copy-2'
+            );
+            assert.equal(s.ports.sent.length, 2);
+        });
+    }
+
+    for (const hash of [true, false]) {
+        it(`resends when an identical post predates the reservation ${hash ? 'with' : 'without'} a hash`, async () => {
+            const s = await cutOff(hash ? 'the copy' : undefined);
+            const id = snowflakeOf(s.state.clock - 10 * 60_000);
+            s.ports.recentCopies = [
+                { id, webhookId: 'fw-f10', content: 'the copy' },
+            ];
+            await s.drain();
+            assert.equal(
+                (await s.store.importedByDiscordId('15'))?.fluxerMessageId,
+                'copy-2'
+            );
+            assert.equal(s.ports.sent.length, 2);
+        });
+    }
+
+    it('accepts a matching post exactly three minutes before the reservation', async () => {
         const s = await cutOff('the copy');
+        const id = snowflakeOf(s.state.clock - 3 * 60_000);
+        s.ports.recentCopies = [
+            { id, webhookId: 'fw-f10', content: 'the copy' },
+        ];
         await s.drain();
         assert.equal(
             (await s.store.importedByDiscordId('15'))?.fluxerMessageId,
-            null
+            id
         );
-        assert.equal(s.store.job('10').status, 'failed');
         assert.equal(s.ports.sent.length, 1);
+    });
+
+    it('skips newer live relay posts by the same webhook and finds the copy by its text', async () => {
+        const s = await cutOff('the copy');
+        const live = snowflakeOf(s.state.clock + 2000);
+        const ours = snowflakeOf(s.state.clock);
+        s.ports.relayedFluxer.add(live);
+        s.ports.recentCopies = [
+            { id: live, webhookId: 'fw-f10', content: 'the copy' },
+            {
+                id: snowflakeOf(s.state.clock + 1000),
+                webhookId: 'fw-f10',
+                content: 'chat',
+            },
+            { id: ours, webhookId: 'fw-f10', content: 'the copy\n' },
+        ];
+        await s.drain();
+        assert.equal(
+            (await s.store.importedByDiscordId('15'))?.fluxerMessageId,
+            ours
+        );
+        assert.equal(s.ports.sent.length, 1);
+    });
+
+    it('treats the copy as not sent when no recent text matches', async () => {
+        const s = await cutOff('the copy');
+        s.ports.recentCopies = [
+            {
+                id: snowflakeOf(s.state.clock + 1000),
+                webhookId: 'fw-f10',
+                content: 'chat',
+            },
+        ];
+        await s.drain();
+        assert.equal(
+            (await s.store.importedByDiscordId('15'))?.fluxerMessageId,
+            'copy-2'
+        );
+        assert.equal(s.ports.sent.length, 2);
     });
 });
 
@@ -1848,5 +2023,40 @@ describe('leader lock', () => {
         await s.importer.run(LINK, s.state.clock + PASS_BUDGET_MS, held);
         assert.equal(s.ports.sent.length, 1);
         assert.equal(s.store.job('10').failures, 0);
+    });
+
+    it('looks for a cut-off copy across a full page of recent Fluxer messages', async () => {
+        const s = setup();
+        s.ports.add('10', '11');
+        s.map('channel', '10', 'f10');
+        await s.importer.planJobs(LINK);
+        const job = s.store.job('10');
+        await s.store.updateJob(job.id, {
+            status: 'importing',
+            cutoffId: '11',
+            importWebhook: { id: 'import-f10', token: 'secret' },
+        });
+        await s.store.startMessage({
+            discordMessageId: '11',
+            jobId: job.id,
+            discordAuthorId: 'author',
+            fluxerMessageId: null,
+            fluxerTargetId: 'f10',
+            inThread: false,
+            webhookId: 'import-f10',
+        });
+        // Ours is last in a full page: Fluxer returns up to 100 messages.
+        assert.equal(RECOVERY_SCAN, 100);
+        s.ports.recentCopies = [
+            ...Array.from({ length: 99 }, (_, i) => ({
+                id: `chat-${i}`,
+                webhookId: 'someone',
+                content: '',
+            })),
+            { id: 'ours', webhookId: 'import-f10', content: '' },
+        ];
+        await s.drain();
+        assert.deepEqual(s.ports.sent, []);
+        assert.equal(s.store.messages[0]?.fluxerMessageId, 'ours');
     });
 });

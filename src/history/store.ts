@@ -2,11 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { QueryTypes, type Sequelize } from 'sequelize';
 import { TABLES } from '../addons/db/schema';
 import { MAX_MAP_ROWS } from '../guild-sync/store';
-import {
-    preserveOutcome,
-    type Attempt,
-    type Outcome,
-} from './recovery/outcome';
 import { capMentions } from './mentions';
 import type {
     HistoryJob,
@@ -42,7 +37,7 @@ export interface HistoryStore {
         now: Date
     ): Promise<void>;
     updateJob(jobId: string, patch: JobPatch, now: Date): Promise<void>;
-    /** Records a message before it is sent, so a crash cannot repeat it. */
+    /** Records a message before it is sent, so the next pass can check for a copy. */
     startMessage(
         message: ImportedMessage,
         now: Date,
@@ -52,14 +47,13 @@ export interface HistoryStore {
         discordMessageId: string,
         fluxerMessageId: string,
         finalHash?: string,
-        attempt?: Attempt
+        attemptId?: string | null
     ): Promise<void>;
     /** Match the exact receipt, or null to release an unsent reservation. */
     dropMessage(
         discordMessageId: string,
         expectedId: string | null,
-        attempt?: Attempt,
-        rejection?: number | null
+        attemptId?: string | null
     ): Promise<void>;
     /**
      * Replaces the content hash, when a copy is resent or edited with
@@ -79,7 +73,7 @@ export interface HistoryStore {
         discordMessageId: string,
         discordUserIds: readonly string[]
     ): Promise<void>;
-    /** A message that was being sent when the process stopped. */
+    /** A send without a recorded receipt. */
     unfinishedMessage(jobId: string): Promise<ImportedMessage | null>;
     importedByFluxerId(
         fluxerMessageId: string
@@ -89,6 +83,7 @@ export interface HistoryStore {
     ): Promise<ImportedMessage | null>;
     /** True when the thread relay copied this Discord message, either way. */
     relayedInThread(discordMessageId: string): Promise<boolean>;
+    relayedInThreadByFluxerId(id: string): Promise<boolean>;
     /**
      * Discord channels guild-sync may bridge: jobs whose history is
      * copied (ready or done), and archive-thread jobs, whose history goes
@@ -202,6 +197,12 @@ export function parseImported(row: Row): ImportedMessage {
         inThread: row.inThread,
         webhookId: str(row, 'webhookId'),
         contentHash: optStr(row, 'contentHash'),
+        attemptId: optStr(row, 'attemptId'),
+        createdAt:
+            row.createdAt instanceof Date &&
+            Number.isFinite(row.createdAt.getTime())
+                ? row.createdAt
+                : undefined,
         native: row.native === true,
         nativeReply: row.nativeReply === true,
     };
@@ -407,7 +408,7 @@ export class PostgresHistoryStore implements HistoryStore {
         discordMessageId: string,
         fluxerMessageId: string,
         finalHash?: string,
-        attempt?: Attempt
+        attemptId?: string | null
     ) {
         if (
             !discordMessageId ||
@@ -417,70 +418,43 @@ export class PostgresHistoryStore implements HistoryStore {
             throw new HistoryDataError('Invalid history receipt');
         return this.settle(
             `UPDATE ${TABLES.historyMessages} SET "fluxerMessageId" = $2,
-                "contentHash" = COALESCE($3, "contentHash"),"attemptId"=NULL
+                "contentHash" = COALESCE($3, "contentHash"),"attemptId"=NULL,"deliveryOutcome"=NULL
              WHERE "discordMessageId" = $1 AND "fluxerMessageId" IS NULL
-             AND "attemptId" IS NOT DISTINCT FROM $4 AND "deliveryOutcome" IS NULL
+             AND "attemptId" IS NOT DISTINCT FROM $4
              RETURNING "discordMessageId"`,
             [
                 discordMessageId,
                 fluxerMessageId,
                 finalHash ?? null,
-                attempt?.id ?? null,
-            ],
-            attempt,
-            finalHash ? { messageId: fluxerMessageId, hash: finalHash } : null
+                attemptId ?? null,
+            ]
         );
     }
 
     async dropMessage(
         discordMessageId: string,
         expectedId: string | null,
-        attempt?: Attempt,
-        rejection?: number | null
+        attemptId?: string | null
     ): Promise<void> {
         if (!discordMessageId || (expectedId !== null && !expectedId))
             throw new HistoryDataError('Invalid history identity');
         return this.settle(
             `DELETE FROM ${TABLES.historyMessages} WHERE "discordMessageId" = $1
              AND "fluxerMessageId" IS NOT DISTINCT FROM $2
-             AND "attemptId" IS NOT DISTINCT FROM $3 AND "deliveryOutcome" IS NULL RETURNING "discordMessageId"`,
-            [discordMessageId, expectedId, attempt?.id ?? null],
-            attempt,
-            rejection ? { rejection } : null
+             AND "attemptId" IS NOT DISTINCT FROM $3 RETURNING "discordMessageId"`,
+            [discordMessageId, expectedId, attemptId ?? null]
         );
     }
 
-    private async settle(
-        sql: string,
-        bind: (string | null)[],
-        attempt: Attempt | undefined,
-        outcome: Outcome | null
-    ) {
-        if (attempt && attempt.source !== bind[0])
-            throw new HistoryDataError('Wrong history attempt');
-        try {
-            const rows = await this.db.query(sql, {
-                bind,
-                type: QueryTypes.SELECT,
-            });
-            if (rows.length !== 1)
-                throw new HistoryDataError(
-                    'History reservation changed or missing'
-                );
-        } catch (error) {
-            if (!attempt || !outcome || error instanceof HistoryDataError)
-                throw error;
-            const saved = await preserveOutcome(
-                this.db,
-                attempt,
-                outcome
-            ).catch(() => false);
+    private async settle(sql: string, bind: (string | null)[]) {
+        const rows = await this.db.query(sql, {
+            bind,
+            type: QueryTypes.SELECT,
+        });
+        if (rows.length !== 1)
             throw new HistoryDataError(
-                saved
-                    ? 'History outcome held for review'
-                    : 'History outcome could not be saved'
+                'History reservation changed or missing'
             );
-        }
     }
 
     async setContentHash(
@@ -490,7 +464,7 @@ export class PostgresHistoryStore implements HistoryStore {
     ) {
         const rows = await this.db.query(
             `UPDATE ${TABLES.historyMessages} SET "contentHash" = $2 WHERE "discordMessageId" = $1
-             AND "attemptId" IS NOT DISTINCT FROM $3 AND "deliveryOutcome" IS NULL
+             AND "attemptId" IS NOT DISTINCT FROM $3
              AND ($3::uuid IS NULL OR "fluxerMessageId" IS NULL) RETURNING "discordMessageId"`,
             {
                 bind: [discordMessageId, hash, attemptId ?? null],
@@ -597,12 +571,18 @@ export class PostgresHistoryStore implements HistoryStore {
                  failures = 0, retries = 0, "failingId" = NULL, "skipStreak" = 0, "streakFromId" = NULL,
                  "retryAt" = NULL, "lastError" = NULL, "updatedAt" = $2
              WHERE "guildLinkId" = $1 AND status = 'failed'
-             AND NOT EXISTS (SELECT 1 FROM ${TABLES.historyMessages} h
-                 WHERE h."jobId"=${TABLES.historyJobs}.id AND h."fluxerMessageId" IS NULL)
              RETURNING id`,
             { bind: [guildLinkId, now], type: QueryTypes.SELECT }
         );
         return rows.length;
+    }
+
+    async relayedInThreadByFluxerId(fluxerMessageId: string) {
+        const rows = await this.db.query<Row>(
+            `SELECT 1 FROM ${TABLES.threadMessages} WHERE "fluxerMessageId" = $1 LIMIT 1`,
+            { bind: [fluxerMessageId], type: QueryTypes.SELECT }
+        );
+        return rows.length > 0;
     }
 
     async isOptedOut(discordUserId: string): Promise<boolean> {

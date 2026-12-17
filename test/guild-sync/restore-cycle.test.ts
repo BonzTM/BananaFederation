@@ -371,17 +371,6 @@ describe('restore guards', () => {
 });
 
 describe('restoring each kind', () => {
-    it('preserves the bridge when a child history delivery is unresolved', async () => {
-        const s = await synced(forum(), true);
-        const oldForum = fluxerIdOf(s, 'channel', 'forum');
-        s.store.historyHolds.add('forum');
-        s.guild.removeByHand(oldForum);
-        await untilConfirmed(s);
-        assert.deepEqual(s.linker.unlinked, []);
-        assert.deepEqual(s.store.restored, []);
-        assert.equal(fluxerIdOf(s, 'channel', 'forum'), oldForum);
-    });
-
     it('unlinks a channel, resets its history and forgets its threads', async () => {
         const s = await synced(forum(), true);
         const oldForum = fluxerIdOf(s, 'channel', 'forum');
@@ -398,7 +387,9 @@ describe('restoring each kind', () => {
                 fluxerId: oldForum,
             }),
         ];
-        s.store.historyMessages = [{ discordMessageId: 'h1', jobId: 'job-c' }];
+        s.store.historyMessages = [
+            { discordMessageId: 'h1', fluxerMessageId: null, jobId: 'job-c' },
+        ];
         s.guild.removeByHand(oldForum);
 
         const { plan } = await untilConfirmed(s);

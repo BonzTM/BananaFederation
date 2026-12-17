@@ -10,28 +10,6 @@ import { EMPTY_BODY, type Plan } from '../../src/guild-sync/plan';
 import { DEFAULT_SETTINGS, FakeStore } from './fake-store';
 
 describe('parseSyncCommand', () => {
-    it('accepts a preview or a single confirmation ID and no destination override', () => {
-        const words = ['history', 'resolve', '10'];
-        const code = '00000000-0000-4000-8000-000000000001';
-        assert.deepEqual(parseSyncCommand(words), {
-            type: 'history-resolve',
-            message: '10',
-        });
-        assert.deepEqual(parseSyncCommand([...words, 'confirm', code]), {
-            type: 'history-resolve',
-            message: '10',
-            confirm: code,
-        });
-        for (const bad of [
-            ['history', 'resolve', '0'],
-            [...words, '810'],
-            [...words, 'confirm'],
-            [...words, 'confirm', 'bad'],
-            [...words, 'confirm', code, 'extra'],
-        ])
-            assert.equal(parseSyncCommand(bad).type, 'error');
-    });
-
     it('reads history retry', () => {
         assert.deepEqual(parseSyncCommand(['history', 'retry']), {
             type: 'history-retry',
@@ -212,37 +190,6 @@ describe('runSyncCommand', () => {
         assert.match((await run(approve)) ?? '', /No plan/);
     });
 
-    it('routes recovery only through the configured unbridged admin channel', async () => {
-        const { store } = setup();
-        const command = { type: 'history-resolve' as const, message: '10' };
-        const calls: string[] = [];
-        const run = (channel: string, linked = false) =>
-            runSyncCommand(
-                command,
-                LINK,
-                channel,
-                {
-                    store,
-                    now: () => new Date(),
-                    isChannelLinked: async () => linked,
-                    recovery: {
-                        run: async (_command, _link, admin, operator) => {
-                            calls.push(admin, operator);
-                            return { alone: true, note: 'preview' };
-                        },
-                    },
-                },
-                '777'
-            );
-        assert.equal(typeof (await run('other')), 'string');
-        store.settings = { ...store.settings, adminChannelId: 'admin' };
-        assert.equal(typeof (await run('other')), 'string');
-        assert.equal(typeof (await run('admin', true)), 'string');
-        assert.deepEqual(calls, []);
-        assert.deepEqual(await run('admin'), { alone: true, note: 'preview' });
-        assert.deepEqual(calls, ['admin', '777']);
-    });
-
     it('restarts failed history imports and says how many', async () => {
         const retried: string[] = [];
         const { result } = setup([], async (linkId) => {
@@ -255,10 +202,10 @@ describe('runSyncCommand', () => {
         assert.deepEqual(retried, [LINK.id]);
     });
 
-    it('explains why failed imports can stay on hold', async () => {
+    it('reports when there are no failed imports', async () => {
         const { result } = setup([], async () => 0);
         assert.deepEqual(await result({ type: 'history-retry' }), {
-            note: 'No failed import is eligible for retry. Unconfirmed deliveries require review.',
+            note: 'No failed history imports.',
         });
     });
 

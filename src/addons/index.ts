@@ -13,7 +13,6 @@ import { createGuildSyncAddon, type GuildSyncDeps } from '../guild-sync';
 import { discordNoticeSender } from '../guild-sync/notifier';
 import { FluxerGuildWriter } from '../guild-sync/writers/fluxer';
 import { createHistoryAddon, editorThreads, historyLinkHook } from '../history';
-import type { HistoryRecovery } from '../history/recovery/service';
 import type { HistoryPorts } from '../history/types';
 import { createIdentityAddon, type IdentityPorts } from '../identity';
 import { createNameSyncAddon } from '../name-sync';
@@ -49,7 +48,6 @@ export type AddonDeps = Omit<
     GuildSyncDeps,
     'historyEnabled' | 'identityEnabled' | 'bridge' | 'excludedChannels'
 > & {
-    readonly recovery?: HistoryRecovery;
     readonly bridge: GuildSyncDeps['bridge'] &
         HistoryPorts &
         IdentityPorts &
@@ -74,7 +72,6 @@ export function addonFactories(
                 listGuildLinks: deps.listGuildLinks,
                 links: deps.bridge,
                 ports: deps.bridge,
-                recovery: deps.recovery,
                 writer: new FluxerGuildWriter(deps.fluxerClientRef),
                 sendNotice,
                 excludedChannels: config.excludedChannels,
