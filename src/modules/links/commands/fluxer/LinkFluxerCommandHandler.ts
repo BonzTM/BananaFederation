@@ -1,4 +1,3 @@
-import { relayWebhookName } from '../../../../core/platforms/relayWebhookName';
 import {
     Client,
     EmbedBuilder,
@@ -12,6 +11,11 @@ import FluxerCommandHandler from '../../../../core/commands/FluxerCommandHandler
 import { COMMAND_PREFIX } from '../../../../core/config/env';
 import logger from '../../../../core/logger/logger';
 import { EmbedColors } from '../../../../core/commands/embeds';
+import { PendingActions } from '../pendingActions';
+import type { GuildLink } from '../../db/entities/GuildLink';
+import { linkChannel } from '../linkChannel';
+
+type Footer = ReturnType<LinkFluxerCommandHandler['footer']>;
 
 type PendingLink =
     | { type: 'guild'; discordGuildId: string; guildName: string }
@@ -24,10 +28,7 @@ type PendingLink =
       };
 
 export default class LinkFluxerCommandHandler extends FluxerCommandHandler {
-    private pending = new Map<
-        string,
-        { action: PendingLink; timer: NodeJS.Timeout }
-    >();
+    private pending = new PendingActions<PendingLink>();
 
     constructor(
         client: Client,
@@ -36,24 +37,6 @@ export default class LinkFluxerCommandHandler extends FluxerCommandHandler {
         private readonly discordEntityResolver: DiscordEntityResolver
     ) {
         super(client);
-    }
-
-    private setPending(userId: string, action: PendingLink) {
-        const existing = this.pending.get(userId);
-        if (existing) clearTimeout(existing.timer);
-        const timer = setTimeout(
-            () => this.pending.delete(userId),
-            5 * 60 * 1000
-        );
-        this.pending.set(userId, { action, timer });
-    }
-
-    private takePending(userId: string): PendingLink | null {
-        const entry = this.pending.get(userId);
-        if (!entry) return null;
-        clearTimeout(entry.timer);
-        this.pending.delete(userId);
-        return entry.action;
     }
 
     public async handleCommand(
@@ -65,133 +48,41 @@ export default class LinkFluxerCommandHandler extends FluxerCommandHandler {
 
         // Confirm flow
         if (args[0]?.toLowerCase() === 'confirm') {
-            const pending = this.takePending(message.author.id);
-            if (!pending) {
-                await message.reply({
-                    embeds: [
-                        new EmbedBuilder()
-                            .setDescription(
-                                `No pending link action. Run \`${COMMAND_PREFIX}link <id>\` first.`
-                            )
-                            .setColor(EmbedColors.Error)
-                            .setFooter(footer)
-                            .setTimestamp(),
-                    ],
-                });
-                return;
-            }
-
-            if (pending.type === 'guild') {
-                if (
-                    !(await this.requirePermission(
-                        message,
-                        PermissionsBitField.Flags.ManageGuild,
-                        'Manage Guild'
-                    ))
-                )
-                    return;
-                try {
-                    await this.linkService.createGuildLink(
-                        pending.discordGuildId,
-                        message.guildId!
-                    );
-                    await message.reply({
-                        embeds: [
-                            new EmbedBuilder()
-                                .setDescription(
-                                    `This Fluxer server is now bridged with Discord guild **${pending.guildName}**.\n` +
-                                        `Use \`${COMMAND_PREFIX}link <discord-channel-id>\` in any channel to start linking channels.`
-                                )
-                                .setColor(EmbedColors.Success)
-                                .setFooter(footer)
-                                .setTimestamp(),
-                        ],
-                    });
-                } catch (err: unknown) {
-                    await message.reply({
-                        embeds: [
-                            new EmbedBuilder()
-                                .setDescription(
-                                    `Failed to link guild: ${(err as Error).message}`
-                                )
-                                .setColor(EmbedColors.Error)
-                                .setFooter(footer)
-                                .setTimestamp(),
-                        ],
-                    });
-                    logger.error('Link guild failed:', err);
-                }
-            } else {
-                if (
-                    !(await this.requirePermission(
-                        message,
-                        PermissionsBitField.Flags.ManageWebhooks,
-                        'Manage Webhooks'
-                    ))
-                )
-                    return;
-                try {
-                    const discordWebhook =
-                        await this.webhookService.createDiscordWebhook(
-                            pending.discordChannelId,
-                            relayWebhookName(
-                                'discord',
-                                pending.discordChannelId
-                            )
-                        );
-                    const fluxerWebhook =
-                        await this.webhookService.createFluxerWebhook(
-                            pending.fluxerChannelId,
-                            relayWebhookName('fluxer', pending.fluxerChannelId)
-                        );
-                    await this.linkService.createChannelLink({
-                        guildLinkId: pending.guildLinkId,
-                        discordChannelId: pending.discordChannelId,
-                        fluxerChannelId: pending.fluxerChannelId,
-                        discordWebhookId: discordWebhook.id,
-                        discordWebhookToken: discordWebhook.token,
-                        fluxerWebhookId: fluxerWebhook.id,
-                        fluxerWebhookToken: fluxerWebhook.token,
-                    });
-                    await message.reply({
-                        embeds: [
-                            new EmbedBuilder()
-                                .setDescription(
-                                    `Linked this channel ↔ **#${pending.channelName}** on Discord successfully.`
-                                )
-                                .setColor(EmbedColors.Success)
-                                .setFooter(footer)
-                                .setTimestamp(),
-                        ],
-                    });
-                } catch (err: unknown) {
-                    await message.reply({
-                        embeds: [
-                            new EmbedBuilder()
-                                .setDescription(
-                                    `Failed to link channel: ${(err as Error).message}`
-                                )
-                                .setColor(EmbedColors.Error)
-                                .setFooter(footer)
-                                .setTimestamp(),
-                        ],
-                    });
-                    logger.error('Link channel failed:', err);
-                }
-            }
-            return;
+            return this.confirm(message, footer);
         }
 
         // Detection phase
         const id = args[0];
         if (!id) {
+            return this.showUsage(message, footer);
+        }
+        return this.detect(message, footer, id);
+    }
+
+    private async showUsage(message: Message, footer: Footer) {
+        await message.reply({
+            embeds: [
+                new EmbedBuilder()
+                    .setDescription(
+                        `Usage: \`${COMMAND_PREFIX}link <id>\`\n` +
+                            `> Provide a Discord guild ID to bridge servers, or a Discord channel ID to bridge channels.\n` +
+                            `> Then run \`${COMMAND_PREFIX}link confirm\` to proceed.`
+                    )
+                    .setColor(EmbedColors.Error)
+                    .setFooter(footer)
+                    .setTimestamp(),
+            ],
+        });
+    }
+
+    private async confirm(message: Message, footer: Footer) {
+        const pending = this.pending.takePending(message.author.id);
+        if (!pending) {
             await message.reply({
                 embeds: [
                     new EmbedBuilder()
                         .setDescription(
-                            `Usage: \`${COMMAND_PREFIX}link <id>\`\n` +
-                                `> Provide a Discord guild ID to bridge servers, or a Discord channel ID to bridge channels.\n` +
-                                `> Then run \`${COMMAND_PREFIX}link confirm\` to proceed.`
+                            `No pending link action. Run \`${COMMAND_PREFIX}link <id>\` first.`
                         )
                         .setColor(EmbedColors.Error)
                         .setFooter(footer)
@@ -201,39 +92,124 @@ export default class LinkFluxerCommandHandler extends FluxerCommandHandler {
             return;
         }
 
+        if (pending.type === 'guild') {
+            return this.confirmGuild(message, footer, pending);
+        }
+        return this.confirmChannel(message, footer, pending);
+    }
+
+    private async confirmGuild(
+        message: Message,
+        footer: Footer,
+        pending: Extract<PendingLink, { type: 'guild' }>
+    ) {
+        if (
+            !(await this.requirePermission(
+                message,
+                PermissionsBitField.Flags.ManageGuild,
+                'Manage Guild'
+            ))
+        )
+            return;
+        try {
+            await this.linkService.createGuildLink(
+                pending.discordGuildId,
+                message.guildId!
+            );
+            await message.reply({
+                embeds: [
+                    new EmbedBuilder()
+                        .setDescription(
+                            `This Fluxer server is now bridged with Discord guild **${pending.guildName}**.\n` +
+                                `Use \`${COMMAND_PREFIX}link <discord-channel-id>\` in any channel to start linking channels.`
+                        )
+                        .setColor(EmbedColors.Success)
+                        .setFooter(footer)
+                        .setTimestamp(),
+                ],
+            });
+        } catch (err: unknown) {
+            await this.reportGuildFailure(message, footer, err);
+        }
+    }
+
+    private async reportGuildFailure(
+        message: Message,
+        footer: Footer,
+        err: unknown
+    ) {
+        await message.reply({
+            embeds: [
+                new EmbedBuilder()
+                    .setDescription(
+                        `Failed to link guild: ${(err as Error).message}`
+                    )
+                    .setColor(EmbedColors.Error)
+                    .setFooter(footer)
+                    .setTimestamp(),
+            ],
+        });
+        logger.error('Link guild failed:', err);
+    }
+
+    private async confirmChannel(
+        message: Message,
+        footer: Footer,
+        pending: Extract<PendingLink, { type: 'channel' }>
+    ) {
+        if (
+            !(await this.requirePermission(
+                message,
+                PermissionsBitField.Flags.ManageWebhooks,
+                'Manage Webhooks'
+            ))
+        )
+            return;
+        try {
+            await linkChannel(this.webhookService, this.linkService, pending);
+            await message.reply({
+                embeds: [
+                    new EmbedBuilder()
+                        .setDescription(
+                            `Linked this channel ↔ **#${pending.channelName}** on Discord successfully.`
+                        )
+                        .setColor(EmbedColors.Success)
+                        .setFooter(footer)
+                        .setTimestamp(),
+                ],
+            });
+        } catch (err: unknown) {
+            await this.reportChannelFailure(message, footer, err);
+        }
+    }
+
+    private async reportChannelFailure(
+        message: Message,
+        footer: Footer,
+        err: unknown
+    ) {
+        await message.reply({
+            embeds: [
+                new EmbedBuilder()
+                    .setDescription(
+                        `Failed to link channel: ${(err as Error).message}`
+                    )
+                    .setColor(EmbedColors.Error)
+                    .setFooter(footer)
+                    .setTimestamp(),
+            ],
+        });
+        logger.error('Link channel failed:', err);
+    }
+
+    private async detect(message: Message, footer: Footer, id: string) {
         // 1. Try Discord guild
         const discordGuild = await this.discordEntityResolver
             .fetchGuild(id)
             .catch(() => null);
         if (discordGuild) {
-            if (
-                !(await this.requirePermission(
-                    message,
-                    PermissionsBitField.Flags.ManageGuild,
-                    'Manage Guild'
-                ))
-            )
-                return;
-            this.setPending(message.author.id, {
-                type: 'guild',
-                discordGuildId: id,
-                guildName: discordGuild.name,
-            });
-            await message.reply({
-                embeds: [
-                    new EmbedBuilder()
-                        .setDescription(
-                            `Found Discord guild **${discordGuild.name}**.\n` +
-                                `Run \`${COMMAND_PREFIX}link confirm\` to bridge this Fluxer server to it.`
-                        )
-                        .setColor(EmbedColors.Warning)
-                        .setFooter(footer)
-                        .setTimestamp(),
-                ],
-            });
-            return;
+            return this.promptGuild(message, footer, id, discordGuild);
         }
-
         // 2. Try Discord channel (requires existing guild link)
         const guildLink = await this.linkService
             .getGuildLinkForFluxerGuild(message.guildId!)
@@ -243,41 +219,101 @@ export default class LinkFluxerCommandHandler extends FluxerCommandHandler {
                 .fetchChannel(guildLink.discordGuildId, id)
                 .catch(() => null);
             if (discordChannel) {
-                if (
-                    !(await this.requirePermission(
-                        message,
-                        PermissionsBitField.Flags.ManageWebhooks,
-                        'Manage Webhooks'
-                    ))
-                )
-                    return;
-                const channelName =
-                    'name' in discordChannel
-                        ? ((discordChannel as { name?: string }).name ?? id)
-                        : id;
-                this.setPending(message.author.id, {
-                    type: 'channel',
-                    discordChannelId: id,
-                    channelName,
-                    guildLinkId: guildLink.id,
-                    fluxerChannelId: message.channelId,
-                });
-                await message.reply({
-                    embeds: [
-                        new EmbedBuilder()
-                            .setDescription(
-                                `Found Discord channel **#${channelName}**.\n` +
-                                    `Run \`${COMMAND_PREFIX}link confirm\` to link this channel to it.`
-                            )
-                            .setColor(EmbedColors.Warning)
-                            .setFooter(footer)
-                            .setTimestamp(),
-                    ],
-                });
-                return;
+                return this.promptChannel(
+                    message,
+                    footer,
+                    id,
+                    guildLink,
+                    discordChannel
+                );
             }
         }
+        return this.reportMissing(message, footer, id, guildLink);
+    }
 
+    private async promptGuild(
+        message: Message,
+        footer: Footer,
+        id: string,
+        discordGuild: NonNullable<
+            Awaited<ReturnType<DiscordEntityResolver['fetchGuild']>>
+        >
+    ) {
+        if (
+            !(await this.requirePermission(
+                message,
+                PermissionsBitField.Flags.ManageGuild,
+                'Manage Guild'
+            ))
+        )
+            return;
+        this.pending.setPending(message.author.id, {
+            type: 'guild',
+            discordGuildId: id,
+            guildName: discordGuild.name,
+        });
+        await message.reply({
+            embeds: [
+                new EmbedBuilder()
+                    .setDescription(
+                        `Found Discord guild **${discordGuild.name}**.\n` +
+                            `Run \`${COMMAND_PREFIX}link confirm\` to bridge this Fluxer server to it.`
+                    )
+                    .setColor(EmbedColors.Warning)
+                    .setFooter(footer)
+                    .setTimestamp(),
+            ],
+        });
+    }
+
+    private async promptChannel(
+        message: Message,
+        footer: Footer,
+        id: string,
+        guildLink: GuildLink,
+        discordChannel: NonNullable<
+            Awaited<ReturnType<DiscordEntityResolver['fetchChannel']>>
+        >
+    ) {
+        if (
+            !(await this.requirePermission(
+                message,
+                PermissionsBitField.Flags.ManageWebhooks,
+                'Manage Webhooks'
+            ))
+        )
+            return;
+        const channelName =
+            'name' in discordChannel
+                ? ((discordChannel as { name?: string }).name ?? id)
+                : id;
+        this.pending.setPending(message.author.id, {
+            type: 'channel',
+            discordChannelId: id,
+            channelName,
+            guildLinkId: guildLink.id,
+            fluxerChannelId: message.channelId,
+        });
+        await message.reply({
+            embeds: [
+                new EmbedBuilder()
+                    .setDescription(
+                        `Found Discord channel **#${channelName}**.\n` +
+                            `Run \`${COMMAND_PREFIX}link confirm\` to link this channel to it.`
+                    )
+                    .setColor(EmbedColors.Warning)
+                    .setFooter(footer)
+                    .setTimestamp(),
+            ],
+        });
+    }
+
+    private async reportMissing(
+        message: Message,
+        footer: Footer,
+        id: string,
+        guildLink: GuildLink | null
+    ) {
         // 3. Nothing found
         const hint = guildLink
             ? ''
