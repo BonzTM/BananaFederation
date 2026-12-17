@@ -1,0 +1,450 @@
+import assert from 'node:assert/strict';
+import { it, type TestContext } from 'node:test';
+import {
+    createCatchUpHooks,
+    RelayGate,
+} from '../../src/modules/relay/catchUp/gate';
+import { Gateway, modules, recorder } from './platformFakes';
+
+type Side = 'discord' | 'fluxer';
+export interface Platform {
+    side: Side;
+    name: 'Discord' | 'Fluxer';
+    target: 'Discord' | 'Fluxer';
+    sdkName: string;
+    sdk: object;
+    ready: string;
+    hook: string;
+    message: (content?: string) => ReturnType<typeof message>;
+    edited: { editedAt: Date } | { editedTimestamp: number };
+    setter: 'setDiscordClient' | 'setFluxerClient';
+    sourceResolver: 'discordEntityResolver' | 'fluxerEntityResolver';
+    stats: 'discordStatsService' | 'fluxerStatsService';
+    channelLookup:
+        | 'getChannelLinkByDiscordChannelId'
+        | 'getChannelLinkByFluxerChannelId';
+    messageLookup:
+        | 'getMessageLinkByDiscordMessageId'
+        | 'getMessageLinkByFluxerMessageId';
+    direction: string;
+    destinationResolver: 'discordEntityResolver' | 'fluxerEntityResolver';
+    update: 'editMessageViaFluxerWebhook' | 'editMessageViaDiscordWebhook';
+    destination: readonly [string, string, string];
+    destinationHook: string;
+}
+
+export function message(channel: object, content = 'hello') {
+    return {
+        id: 'source',
+        channelId: 'room',
+        guildId: 'guild',
+        inGuild: () => true,
+        channel,
+        content,
+        author: {
+            id: 'user',
+            username: 'Alice',
+            bot: false,
+            displayAvatarURL: () => 'https://example.org/avatar.png',
+        },
+        reply: recorder(undefined),
+        delete: recorder(undefined),
+    };
+}
+
+function links() {
+    const channel = {
+        discordWebhookId: 'dh',
+        fluxerWebhookId: 'fh',
+        discordChannelId: 'dc',
+        fluxerChannelId: 'fc',
+        guildLinkId: 'guild-link',
+    };
+    const link = {
+        id: 'pair',
+        channelLinkId: 'channel-link',
+        discordMessageId: 'dm',
+        fluxerMessageId: 'fm',
+    };
+    return {
+        getChannelLinkByDiscordChannelId: recorder(channel),
+        getChannelLinkByFluxerChannelId: recorder(channel),
+        getMessageLinkByDiscordMessageId: recorder(link),
+        getMessageLinkByFluxerMessageId: recorder(link),
+        getChannelLinkById: recorder(channel),
+        getGuildLinkById: recorder({
+            discordGuildId: 'dg',
+            fluxerGuildId: 'fg',
+        }),
+        deleteMessageLink: recorder(undefined),
+    };
+}
+function clients() {
+    return {
+        setDiscordClient: recorder(undefined),
+        setFluxerClient: recorder(undefined),
+    };
+}
+function resolver() {
+    const remove = recorder(undefined);
+    return {
+        ...clients(),
+        remove,
+        fetchMessage: recorder({ delete: remove }),
+        fetchEmojis: recorder(['emoji']),
+    };
+}
+function services() {
+    return {
+        linkService: links(),
+        webhookService: {
+            ...clients(),
+            getFluxerWebhook: recorder('flux-hook'),
+            getDiscordWebhook: recorder('discord-hook'),
+            editMessageViaDiscordWebhook: recorder(undefined),
+            editMessageViaFluxerWebhook: recorder(undefined),
+        },
+        healthCheckService: {
+            ...clients(),
+            pushDiscordHealthStatus: recorder(undefined),
+            pushFluxerHealthStatus: recorder(undefined),
+        },
+        discordStatsService: { setClient: recorder(undefined) },
+        fluxerStatsService: { setClient: recorder(undefined) },
+        dbStatsService: {},
+        discordEntityResolver: resolver(),
+        fluxerEntityResolver: resolver(),
+        queueService: {
+            drain: recorder(undefined),
+            startDrainInterval: recorder(undefined),
+            beforeChange: recorder(false),
+        },
+    };
+}
+
+function fixtures(t: TestContext, platform: Platform, domain?: string) {
+    const mocks = modules(t);
+    const discovery = recorder(undefined);
+    class Client extends Gateway {
+        static async fromDiscovery(host: string, options: unknown) {
+            await discovery(host, options);
+            return new Client(options);
+        }
+    }
+    mocks.replace(platform.sdkName, {
+        ...platform.sdk,
+        Client,
+    });
+    // Loading the real queue imports a model that initializes Sequelize.
+    mocks.replace('../../src/core/db/models/QueuedMessageModel', {});
+    t.mock.method(console, 'log', () => {});
+    mocks.replace('../../src/core/config/env', {
+        DISCORD_TOKEN: 'fake-discord',
+        FLUXER_TOKEN: 'fake-fluxer',
+        COMMAND_PREFIX: '!b ',
+        DELETE_INVOCATION: true,
+        FLUXER_CHANNEL_CACHE_LIMIT: 32,
+        FLUXER_GUILD_CACHE_LIMIT: 16,
+        AUTODISCOVERY_FLUXER_DOMAIN: domain,
+        FLUXER_API_URL: 'https://api.invalid',
+    });
+    return { ...mocks, discovery };
+}
+
+function collaborators(
+    t: TestContext,
+    load: ReturnType<typeof modules>['load'],
+    { name, target, side }: Platform
+) {
+    const relay = recorder(undefined);
+    const transform = recorder({ content: 'rendered' });
+    const help = recorder(undefined);
+    const root = '../../src/modules';
+    // Spy at the public collaborator methods, leaving command dispatch,
+    // channel checks, edit application and catch-up ordering intact.
+    const spy = (
+        path: string,
+        method: string,
+        fn: (...args: unknown[]) => unknown
+    ) => {
+        const prototype = load(path).default.prototype;
+        return t.mock.method(prototype, method, fn);
+    };
+    const relaySpy = spy(
+        root + '/relay/messageRelay/' + name + 'To' + target + 'MessageRelay',
+        'relayMessage',
+        relay
+    );
+    spy(
+        root + '/relay/messageTransformer/' + name + 'MessageTransformer',
+        'transformMessage',
+        transform
+    );
+    spy(
+        root + '/links/commands/' + side + '/Help' + name + 'CommandHandler',
+        'handleCommand',
+        help
+    );
+    return {
+        relay,
+        transform,
+        help,
+        useRealRelay: () => relaySpy.mock.restore(),
+    };
+}
+
+export async function start(
+    t: TestContext,
+    platform: Platform,
+    options: { extend?: object; gated?: boolean; domain?: string } = {}
+) {
+    const { side } = platform;
+    t.mock.timers.enable({
+        apis: ['Date', 'setInterval', 'setTimeout'],
+        now: 1700000000000,
+    });
+    const { load, logger, discovery } = fixtures(t, platform, options.domain);
+    const calls = collaborators(t, load, platform);
+    const copied = recorder(false);
+    const gate = new RelayGate(copied, logger, true);
+    const deps = services();
+    const entry = load('../../src/' + side).default;
+    const client = await entry({
+        ...deps,
+        extend: options.extend,
+        catchUp: options.gated ? createCatchUpHooks(gate) : undefined,
+    });
+    assert.ok(client instanceof Gateway);
+    assert.equal(client.token, 'fake-' + side);
+    const logs = () => logger.entries.map((e) => e.message);
+    return { client, ...deps, ...calls, logs, logger, gate, copied, discovery };
+}
+
+export function eventCases(platform: Platform) {
+    const { name, side, hook, message, setter } = platform;
+    commandCases(platform);
+    changeCases(platform);
+    it('registers only the five gateway handlers and shares the logged-in client', async (t) => {
+        const f = await start(t, platform);
+        assert.deepEqual(f.client.registrations, [
+            'once ' + platform.ready,
+            'on error',
+            'on messageDelete',
+            'on messageUpdate',
+            'on messageCreate',
+        ]);
+        const resolver = f[platform.sourceResolver];
+        const stats = f[platform.stats];
+        for (const call of [
+            f.webhookService[setter],
+            resolver[setter],
+            f.healthCheckService[setter],
+            stats.setClient,
+        ]) {
+            assert.equal(call.calls.length, 1);
+            assert.equal(call.calls[0][0], f.client);
+        }
+    });
+
+    it('logs client errors and rejected relays, then accepts another message', async (t) => {
+        const f = await start(t, platform);
+        const error = new Error('gateway');
+        await f.client.send('error', error);
+        f.relay.fail();
+        const first = message();
+        const second = { ...message(), id: 'second' };
+        await f.client.send('messageCreate', first);
+        await f.client.send('messageCreate', second);
+        assert.deepEqual(f.relay.calls, [[first], [second]]);
+        assert.deepEqual(f.logger.entries, [
+            { level: 'error', message: name + ' client error:', meta: [error] },
+            {
+                level: 'error',
+                message: 'Live ' + side + ' relay failed for source source',
+                meta: [],
+            },
+        ]);
+    });
+
+    it('skips itself and linked webhook commands but passes ordinary bots and webhook posts to the relay', async (t) => {
+        const f = await start(t, platform);
+        const bot = { ...message(), author: { id: 'other', bot: true } };
+        const post = { ...message(), webhookId: hook };
+        await f.client.send('messageCreate', {
+            ...bot,
+            author: { id: 'self' },
+        });
+        await f.client.send('messageCreate', { ...post, content: '!b help' });
+        await f.client.send('messageCreate', bot);
+        await f.client.send('messageCreate', post);
+        const lookup = f.linkService[platform.channelLookup];
+        assert.deepEqual(lookup.calls, [['room']]);
+        assert.deepEqual(f.help.calls, []);
+        assert.deepEqual(f.relay.calls, [[bot], [post]]);
+    });
+
+    it('drops a matching webhook post inside the relay before guild lookup', async (t) => {
+        const f = await start(t, platform);
+        f.useRealRelay();
+        await f.client.send('messageCreate', {
+            ...message(),
+            webhookId: hook,
+        });
+        const lookup = f.linkService[platform.channelLookup];
+        assert.deepEqual(lookup.calls, [['room']]);
+        assert.deepEqual(f.linkService.getGuildLinkById.calls, []);
+        assert.deepEqual(f.logs(), []);
+    });
+}
+function commandCases(platform: Platform) {
+    const { side, hook, message } = platform;
+    it('dispatches help with arguments and deletes even a failed guild invocation', async (t) => {
+        const f = await start(t, platform);
+        const m = message('!b help  one two');
+        f.help.fail();
+        m.delete.fail();
+        await f.client.send('messageCreate', m);
+        assert.deepEqual(f.help.calls, [[m, 'help', 'one', 'two']]);
+        assert.deepEqual(m.delete.calls, [[]]);
+        assert.deepEqual(f.logs(), [
+            'Error executing ' + side + ' command "help"',
+            'Failed to delete invocation message',
+        ]);
+        assert.deepEqual(f.relay.calls, []);
+    });
+
+    it('replies to unknown commands without deleting or relaying them', async (t) => {
+        const f = await start(t, platform);
+        const m = message('!b missing');
+        await f.client.send('messageCreate', m);
+        assert.equal(m.reply.calls.length, 1);
+        assert.match(
+            JSON.stringify(m.reply.calls[0]),
+            /Unknown command: .*missing.*!b help/
+        );
+        assert.deepEqual(m.delete.calls, []);
+        assert.deepEqual(f.relay.calls, []);
+        m.reply.fail();
+        await assert.rejects(
+            f.client.send('messageCreate', m),
+            /fixture failure/
+        );
+    });
+
+    it('propagates a failed webhook command lookup', async (t) => {
+        const f = await start(t, platform);
+        const lookup = f.linkService[platform.channelLookup];
+        lookup.fail();
+        await assert.rejects(
+            f.client.send('messageCreate', {
+                ...message('!b help'),
+                webhookId: hook,
+            }),
+            /fixture failure/
+        );
+        assert.deepEqual(f.help.calls, []);
+    });
+}
+function changeCases(platform: Platform) {
+    const { side, direction, message, destination } = platform;
+    it('holds live copies and deletes behind catch-up only in the affected channel', async (t) => {
+        const f = await start(t, platform, { gated: true });
+        const m = message();
+        const other = { ...m, channelId: 'elsewhere', id: 'next' };
+        let release!: () => void;
+        const wait = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const scan = f.gate.exclusive(side, 'room', () => wait);
+        const live = f.client.send('messageCreate', m);
+        const edit = { ...m, content: 'changed', ...platform.edited };
+        const update = f.client.send('messageUpdate', m, edit);
+        const deletion = f.client.send('messageDelete', m);
+        await f.client.send('messageCreate', other);
+        assert.deepEqual(f.relay.calls, [[other]]);
+        assert.equal(f.queueService.beforeChange.calls.length, 0);
+        assert.equal(f.transform.calls.length, 0);
+        release();
+        await Promise.all([scan, live, update, deletion]);
+        const changes = f.queueService.beforeChange.calls;
+        assert.equal(changes.length, 2);
+        assert.deepEqual(changes[0].slice(0, 3), [
+            direction,
+            m.id,
+            f.linkService,
+        ]);
+        assert.equal(typeof changes[0][3], 'function');
+        assert.deepEqual(changes[1], [direction, m.id, f.linkService]);
+        assert.deepEqual(f.transform.calls, [[edit, ['emoji']]]);
+        assert.deepEqual(f.copied.calls, [
+            [side, 'next'],
+            [side, 'source'],
+        ]);
+        assert.deepEqual(f.relay.calls, [[other], [m]]);
+        assert.deepEqual(f.linkService.deleteMessageLink.calls, [['pair']]);
+    });
+
+    it('ignores webhook and preview updates', async (t) => {
+        const f = await start(t, platform);
+        const m = message();
+        const edit = {
+            ...m,
+            content: 'new',
+            ...platform.edited,
+        };
+        await f.client.send('messageUpdate', m, {
+            ...edit,
+            webhookId: 'foreign',
+        });
+        await f.client.send('messageUpdate', edit, edit);
+        assert.equal(f.queueService.beforeChange.calls.length, 0);
+    });
+    it('renders a content edit with destination emojis', async (t) => {
+        const f = await start(t, platform);
+        const m = message();
+        const edit = {
+            ...m,
+            content: 'new',
+            ...platform.edited,
+        };
+        await f.client.send('messageUpdate', m, edit);
+        const check = f.queueService.beforeChange.calls[0];
+        assert.deepEqual(check.slice(0, 3), [
+            direction,
+            'source',
+            f.linkService,
+        ]);
+        assert.equal(typeof check[3], 'function');
+        const resolver = f[platform.destinationResolver];
+        assert.deepEqual(resolver.fetchEmojis.calls, [[destination[0]]]);
+        assert.deepEqual(f.transform.calls, [[edit, ['emoji']]]);
+        const hooks = f.webhookService;
+        const update = hooks[platform.update];
+        assert.deepEqual(update.calls, [
+            [platform.destinationHook, destination[2], { content: 'rendered' }],
+        ]);
+    });
+
+    it('checks queued work, resolves the destination and unlinks only after deletion succeeds', async (t) => {
+        const f = await start(t, platform);
+        const resolver = f[platform.destinationResolver];
+        const links = f.linkService;
+        const lookup = links[platform.messageLookup];
+        resolver.remove.fail();
+        await f.client.send('messageDelete', message());
+        assert.deepEqual(f.queueService.beforeChange.calls, [
+            [direction, 'source', links],
+        ]);
+        assert.deepEqual(lookup.calls, [['source']]);
+        assert.deepEqual(links.getChannelLinkById.calls, [['channel-link']]);
+        assert.deepEqual(links.getGuildLinkById.calls, [['guild-link']]);
+        assert.deepEqual(resolver.fetchMessage.calls, [destination]);
+        assert.deepEqual(links.deleteMessageLink.calls, []);
+        assert.deepEqual(f.logs(), [
+            '[relay] Could not apply a change in channel room',
+        ]);
+        await f.client.send('messageDelete', message());
+        assert.deepEqual(resolver.remove.calls, [[], []]);
+        assert.deepEqual(links.deleteMessageLink.calls, [['pair']]);
+    });
+}
