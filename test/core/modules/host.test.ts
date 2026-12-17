@@ -24,7 +24,6 @@ const ALL_ON: ModulesConfig = {
     initialMode: 'dry-run',
     allowApply: false,
     excludedChannels: new Set(),
-    warnings: [],
 };
 
 function fakeAddon(
@@ -181,17 +180,19 @@ describe('startAddons after startup problems', () => {
     });
     after(() => sqlite.close());
 
-    it('logs config warnings while add-ons are off', async () => {
+    it('reports that add-ons are disabled', async () => {
         const logger = createRecordingLogger();
         const handle = await startModules(
-            { ...ALL_ON, enabled: false, warnings: ['BF_ADDON_X is bad'] },
+            { ...ALL_ON, enabled: false },
             logger,
             {}
         );
         assert.equal(handle, null);
         assert.ok(
             logger.entries.some(
-                (e) => e.level === 'warn' && e.message.includes('BF_ADDON_X')
+                (e) =>
+                    e.level === 'info' &&
+                    e.message.includes('Add-ons are disabled')
             )
         );
     });

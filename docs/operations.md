@@ -38,7 +38,7 @@ This runbook describes the pre-release code. Use fresh storage and dedicated bot
 The [inspection CLI](../src/tools/queueReview.ts) opens only the BananaFederation database. It runs no migrations or clients. It reads the exported environment directly. It needs no bot tokens. Use a read-only account or volume.
 
 - For SQLite set `BF_DB_DIALECT=sqlite` and `BF_CONFIG_PATH` to the directory containing the existing `bananafederation.sqlite`.
-- For PostgreSQL set `BF_DB_DIALECT=postgres`, `BF_DB_HOST`, `BF_DB_NAME`, `BF_DB_USER` and `BF_DB_PASS_FILE` or `BF_DB_PASS`. Port `BF_DB_PORT` defaults to 5432. The session requests read-only transactions.
+- For PostgreSQL set `BF_DB_DIALECT=postgres`, `BF_DB_HOST`, `BF_DB_NAME`, `BF_DB_USER` and `BF_DB_PASS_FILE` or `BF_DB_PASS`. Omit `BF_DB_PORT` to use 5432. If set, use a decimal integer from 1 to 65535. The session requests read-only transactions.
 - Before migration run `node dist/tools/queueReview.js --preflight`. Check total entries and duplicate groups by direction and source ID. Exit 2 means conflicts. The unique index refuses these rows. Preserve both records for investigation. Exit 1 means inspection failed. Exit 0 describes uniqueness only.
 - After migration run `node dist/tools/queueReview.js`. Read up to 100 entries per call. Continue with `--after UUID` using the returned `next` until null. The [projection](../src/modules/relay/queueReview.ts) excludes payloads, arbitrary errors and credentials. Missing or malformed message IDs appear as null.
 

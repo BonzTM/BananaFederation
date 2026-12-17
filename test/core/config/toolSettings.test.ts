@@ -1,3 +1,4 @@
+import * as config from '../../../src/core/config/config';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Script } from 'node:vm';
@@ -126,6 +127,8 @@ function collaborators(result: Recorded, contents: string) {
 function sandbox(env: NodeJS.ProcessEnv, contents: string) {
     const result: Recorded = {};
     const imports = collaborators(result, contents);
+    imports.set('../core/config/source', { environment: () => env });
+    imports.set('../core/config/config', config);
     const main = {};
     const load = Object.assign(
         (key: string) => {
@@ -208,6 +211,14 @@ async function fileCases(c: Contract, name: string, direct: string) {
     }
     delete env[direct];
     assert.equal(await observe(c, env, value + '\n'), expected);
+    if (direct.endsWith('_PORT')) {
+        assert.equal(await observe(c, env, ' \n'), 5432);
+        assert.deepEqual(await observe(c, env, ''), {
+            error: direct + ' is not set',
+            exit: 1,
+        });
+        return;
+    }
     assert.deepEqual(
         await observe(c, env, ' \n'),
         c.reader === 'historyRewrite'
@@ -276,4 +287,32 @@ it('rejects missing queue settings with the CLI diagnostic', async () => {
         result.error,
         'Queue inspection failed. Check read-only access, schema and arguments [--preflight | [--threads] [--after UUID]].'
     );
+});
+
+it('checks rewrite settings in the original order for each mode', async () => {
+    const env: NodeJS.ProcessEnv = {};
+    for (const key of [
+        'BF_DB_NAME',
+        'BF_DB_USER',
+        'BF_DB_PASS',
+        'BF_DB_HOST',
+        'BF_FLUXER_DB_NAME',
+        'BF_FLUXER_DB_USER',
+        'BF_FLUXER_DB_PASS',
+        'BF_FLUXER_DB_HOST',
+        'BF_FLUXER_APP_ID',
+    ]) {
+        const { context, result } = sandbox(env, '');
+        await programs.historyRewrite.runInNewContext(context);
+        assert.equal(context.process.exitCode, 1);
+        assert.equal(result.error, key + ' is not set');
+        env[key] = base[key];
+    }
+    for (const mode of ['--threads', '--thread-files']) {
+        const { context, result } = sandbox({}, '');
+        context.process.argv.push(mode);
+        await programs.historyRewrite.runInNewContext(context);
+        assert.equal(context.process.exitCode, 1);
+        assert.equal(result.error, 'BF_FLUXER_APP_ID is not set');
+    }
 });

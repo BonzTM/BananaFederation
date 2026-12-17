@@ -17,7 +17,6 @@ const OFF: ModulesConfig = {
     initialMode: 'dry-run',
     allowApply: false,
     excludedChannels: new Set(),
-    warnings: [],
 };
 
 describe('add-on migrations on SQLite', () => {

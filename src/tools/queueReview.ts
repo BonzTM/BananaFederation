@@ -1,3 +1,4 @@
+import { environment } from '../core/config/source';
 import { openReviewDatabase } from './reviewDatabase';
 import {
     migrationPreflight,
@@ -12,7 +13,7 @@ async function run(args: string[]) {
     const after = preflight
         ? null
         : reviewCursor(threads ? args.slice(1) : args);
-    const db = openReviewDatabase(process.env);
+    const db = openReviewDatabase(environment());
     try {
         if (preflight) {
             const result = await migrationPreflight(db);

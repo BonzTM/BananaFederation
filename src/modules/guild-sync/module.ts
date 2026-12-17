@@ -369,9 +369,14 @@ function startThreadRelay(
         task: string,
         fn: (...args: A) => Promise<void> | void
     ) => context.boundary.handler(MODULE_NAME, task, fn);
-    const stopDiscord = listenToDiscordThreads(deps.discordClient, relay, wrap);
+    const stopDiscord = listenToDiscordThreads(
+        deps.discordClient,
+        relay,
+        wrap,
+        deps.commandPrefix
+    );
     const stopFluxer = followFluxerClient(deps.fluxerClientRef, (client) =>
-        listenToFluxerThreads(client, relay, wrap)
+        listenToFluxerThreads(client, relay, wrap, deps.commandPrefix)
     );
     if (deps.catchUp) {
         void startThreadCatchUp({

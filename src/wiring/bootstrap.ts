@@ -5,11 +5,8 @@ import { ThreadResetPort } from '../modules/guild-sync';
 import type { RelayServices } from './relayPayloads';
 import type { LinkService } from '../modules/links';
 import type { AddonCommandDeps, DiscordCommandFactory } from './commands';
-import { parseCatchUpConfig, type CatchUpConfig } from '../core/config/catchUp';
-import {
-    requireModulesConfig,
-    type ModulesConfig,
-} from '../core/config/modules';
+import type { CatchUpConfig } from '../core/config/catchUp';
+import type { ModulesConfig } from '../core/config/modules';
 import type { ModuleFactories } from '../core/modules/host';
 import type { BridgePorts, ModuleDeps } from './modules';
 import type { ModulesHandle } from '../core/modules/start';
@@ -30,8 +27,6 @@ import type { ModuleLogger } from '../core/modules/isolation';
  * clients run. src/wiring/moduleRuntime.ts wires the real dependencies; this file
  * takes them as arguments so it stays testable without BananaFederation's env.
  */
-
-type Env = Readonly<Record<string, string | undefined>>;
 
 /** The link lookups the add-ons read from the relay's LinkService. */
 export type ModuleLinkService = Pick<
@@ -73,7 +68,8 @@ export interface ModuleRuntime {
 export type ProcessHooks = ShutdownProcess;
 
 export interface AddonBootstrapDeps {
-    readonly env: Env;
+    readonly modules: ModulesConfig;
+    readonly catchUp: CatchUpConfig;
     readonly sequelize: Sequelize;
     readonly logger: ModuleLogger;
     readonly commandPrefix: string;
@@ -147,7 +143,7 @@ async function startConfiguredAddons(
                 ...runtime.createBridge(services),
                 statusSignal: shared.statusSignal,
                 threadReset: shared.threadReset,
-                catchUp: threadCatchUpConfig(deps.env),
+                catchUp: deps.catchUp,
             },
             config
         )
@@ -156,24 +152,10 @@ async function startConfiguredAddons(
     return addons;
 }
 
-/**
- * BF_RELAY_CATCH_UP* for thread catch-up. The relay's start already
- * refused a bad value (src/modules/relay/catchUp/runtime.ts), so one here means
- * off.
- */
-function threadCatchUpConfig(env: Env): CatchUpConfig | undefined {
-    const result = parseCatchUpConfig(env);
-    return result.ok ? result.config : undefined;
-}
-
-/**
- * Reads the add-on settings. Throws on a bad setting, so call it before
- * anything else runs: startup then fails exactly as it did before.
- */
 export function createModuleBootstrap(
     deps: AddonBootstrapDeps
 ): ModuleBootstrap {
-    const config = requireModulesConfig(deps.env);
+    const config = deps.modules;
     // Shared by the `sync` command and the add-ons, which start later.
     const shared: SharedPorts = {
         statusSignal: new StatusSignal(),

@@ -1,43 +1,43 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import {
-    ModulesConfigError,
-    parseModulesConfig,
-    requireModulesConfig,
-} from '../../../src/core/config/modules';
+import { parseConfig } from '../../../src/core/config/config';
+function parse(env: NodeJS.ProcessEnv) {
+    return parseConfig(
+        { BF_DISCORD_TOKEN: 'fake', BF_FLUXER_TOKEN: 'fake', ...env },
+        () => assert.fail()
+    );
+}
 import { SEND_INTERVAL_MS } from '../../../src/core/platforms/limits';
 
 const ON = { BF_ADDONS_ENABLED: 'true', BF_DB_DIALECT: 'postgres' };
 
-describe('parseAddonConfig', () => {
+describe('add-on configuration', () => {
     it('defaults to everything off in dry-run', () => {
-        assert.deepEqual(parseModulesConfig({}), {
-            ok: true,
-            config: {
-                enabled: false,
-                guildSync: false,
-                history: false,
-                identity: false,
-                initialMode: 'dry-run',
-                allowApply: false,
-                excludedChannels: new Set(),
-                warnings: [],
-            },
+        const result = parse({});
+        assert.ok(result.ok);
+        assert.deepEqual(result.config.MODULES, {
+            enabled: false,
+            guildSync: false,
+            history: false,
+            identity: false,
+            initialMode: 'dry-run',
+            allowApply: false,
+            excludedChannels: new Set(),
         });
     });
 
     it('keeps add-ons off when the master switch is off', () => {
-        const result = parseModulesConfig({
+        const result = parse({
             BF_ADDON_GUILD_SYNC: 'true',
             BF_ADDON_IDENTITY: 'true',
         });
         assert.ok(result.ok);
-        assert.equal(result.config.guildSync, false);
-        assert.equal(result.config.identity, false);
+        assert.equal(result.config.MODULES.guildSync, false);
+        assert.equal(result.config.MODULES.identity, false);
     });
 
     it('turns on only the add-ons that are switched on', () => {
-        const result = parseModulesConfig({
+        const result = parse({
             BF_ADDONS_ENABLED: 'yes',
             BF_DB_DIALECT: 'postgres',
             BF_ADDON_GUILD_SYNC: '1',
@@ -45,51 +45,60 @@ describe('parseAddonConfig', () => {
             BF_ADDONS_MODE: 'read-only',
         });
         assert.ok(result.ok);
-        assert.equal(result.config.guildSync, true);
-        assert.equal(result.config.history, false);
-        assert.equal(result.config.identity, false);
-        assert.equal(result.config.initialMode, 'read-only');
+        assert.equal(result.config.MODULES.guildSync, true);
+        assert.equal(result.config.MODULES.history, false);
+        assert.equal(result.config.MODULES.identity, false);
+        assert.equal(result.config.MODULES.initialMode, 'read-only');
     });
 
     it('rejects an unknown boolean instead of reading it as false', () => {
-        const result = parseModulesConfig({ BF_ADDONS_ENABLED: 'ture' });
+        const result = parse({ BF_ADDONS_ENABLED: 'ture' });
         assert.equal(result.ok, false);
-        assert.match(!result.ok ? result.error : '', /BF_ADDONS_ENABLED/);
+        assert.match(
+            !result.ok ? result.problems.join() : '',
+            /BF_ADDONS_ENABLED/
+        );
     });
 
     it('rejects apply mode from the environment', () => {
-        const result = parseModulesConfig({ ...ON, BF_ADDONS_MODE: 'apply' });
+        const result = parse({ ...ON, BF_ADDONS_MODE: 'apply' });
         assert.equal(result.ok, false);
-        assert.match(!result.ok ? result.error : '', /BF_ADDONS_ALLOW_APPLY/);
+        assert.match(
+            !result.ok ? result.problems.join() : '',
+            /BF_ADDONS_ALLOW_APPLY/
+        );
     });
 
     it('allows apply only with its own switch and add-ons on', () => {
-        const on = parseModulesConfig({
+        const on = parse({
             BF_ADDONS_ENABLED: 'true',
             BF_DB_DIALECT: 'postgres',
             BF_ADDONS_ALLOW_APPLY: 'true',
         });
-        assert.equal(on.ok && on.config.allowApply, true);
-        const addonsOff = parseModulesConfig({ BF_ADDONS_ALLOW_APPLY: 'true' });
-        assert.equal(addonsOff.ok && addonsOff.config.allowApply, false);
+        assert.equal(on.ok && on.config.MODULES.allowApply, true);
+        const addonsOff = parse({ BF_ADDONS_ALLOW_APPLY: 'true' });
         assert.equal(
-            parseModulesConfig({ ...ON, BF_ADDONS_ALLOW_APPLY: 'maybe' }).ok,
+            addonsOff.ok && addonsOff.config.MODULES.allowApply,
+            false
+        );
+        assert.equal(
+            parse({ ...ON, BF_ADDONS_ALLOW_APPLY: 'maybe' }).ok,
             false
         );
     });
 
     it('reads the excluded channel list and rejects a bad ID', () => {
-        const result = parseModulesConfig({
+        const result = parse({
             ...ON,
             BF_ADDONS_EXCLUDE_CHANNELS:
                 '126729786981744640, 452223817377382440',
         });
-        assert.deepEqual(result.ok && [...result.config.excludedChannels], [
-            '126729786981744640',
-            '452223817377382440',
-        ]);
+        assert.deepEqual(
+            result.ok && [...result.config.MODULES.excludedChannels],
+            ['126729786981744640', '452223817377382440']
+        );
         assert.equal(
-            parseModulesConfig({
+            parse({
                 ...ON,
                 BF_ADDONS_EXCLUDE_CHANNELS: '#admins-only',
             }).ok,
@@ -98,18 +107,18 @@ describe('parseAddonConfig', () => {
     });
 
     it('leaves archive-thread mode off unless a count is set', () => {
-        const unset = parseModulesConfig(ON);
-        assert.equal(unset.ok && unset.config.historyInlineMax, 0);
-        const zero = parseModulesConfig({ ...ON, BF_HISTORY_INLINE_MAX: '0' });
-        assert.equal(zero.ok && zero.config.historyInlineMax, 0);
-        const set = parseModulesConfig({
+        const unset = parse(ON);
+        assert.equal(unset.ok && unset.config.MODULES.historyInlineMax, 0);
+        const zero = parse({ ...ON, BF_HISTORY_INLINE_MAX: '0' });
+        assert.equal(zero.ok && zero.config.MODULES.historyInlineMax, 0);
+        const set = parse({
             ...ON,
             BF_HISTORY_INLINE_MAX: '10000',
         });
-        assert.equal(set.ok && set.config.historyInlineMax, 10000);
+        assert.equal(set.ok && set.config.MODULES.historyInlineMax, 10000);
         for (const bad of ['-1', '1e4', 'lots', '99999999999']) {
             assert.equal(
-                parseModulesConfig({ ...ON, BF_HISTORY_INLINE_MAX: bad }).ok,
+                parse({ ...ON, BF_HISTORY_INLINE_MAX: bad }).ok,
                 false,
                 bad
             );
@@ -117,25 +126,24 @@ describe('parseAddonConfig', () => {
     });
 
     it('waits the default send interval unless one is set', () => {
-        const unset = parseModulesConfig(ON);
+        const unset = parse(ON);
         assert.equal(
-            unset.ok && unset.config.historySendIntervalMs,
+            unset.ok && unset.config.MODULES.historySendIntervalMs,
             SEND_INTERVAL_MS
         );
-        const zero = parseModulesConfig({
+        const zero = parse({
             ...ON,
             BF_HISTORY_SEND_INTERVAL_MS: '0',
         });
-        assert.equal(zero.ok && zero.config.historySendIntervalMs, 0);
-        const set = parseModulesConfig({
+        assert.equal(zero.ok && zero.config.MODULES.historySendIntervalMs, 0);
+        const set = parse({
             ...ON,
             BF_HISTORY_SEND_INTERVAL_MS: '200',
         });
-        assert.equal(set.ok && set.config.historySendIntervalMs, 200);
+        assert.equal(set.ok && set.config.MODULES.historySendIntervalMs, 200);
         for (const bad of ['-1', '1.5', 'fast', '60001']) {
             assert.equal(
-                parseModulesConfig({ ...ON, BF_HISTORY_SEND_INTERVAL_MS: bad })
-                    .ok,
+                parse({ ...ON, BF_HISTORY_SEND_INTERVAL_MS: bad }).ok,
                 false,
                 bad
             );
@@ -143,12 +151,12 @@ describe('parseAddonConfig', () => {
     });
 
     it('rejects an unknown mode', () => {
-        const result = parseModulesConfig({ ...ON, BF_ADDONS_MODE: 'yolo' });
+        const result = parse({ ...ON, BF_ADDONS_MODE: 'yolo' });
         assert.equal(result.ok, false);
     });
 });
 
-describe('parseAddonConfig while add-ons are off', () => {
+describe('add-on configuration while add-ons are off', () => {
     const BAD = {
         BF_ADDON_HISTORY: 'maybe',
         BF_ADDONS_ALLOW_APPLY: 'sure',
@@ -156,46 +164,43 @@ describe('parseAddonConfig while add-ons are off', () => {
         BF_ADDONS_EXCLUDE_CHANNELS: '#admins-only',
     };
 
-    it('turns bad settings into warnings instead of errors', () => {
-        const result = parseModulesConfig(BAD);
-        assert.ok(result.ok);
-        assert.equal(result.config.enabled, false);
-        assert.equal(result.config.history, false);
-        assert.equal(result.config.excludedChannels.size, 0);
-        assert.equal(result.config.warnings.length, 4);
-        for (const name of Object.keys(BAD)) {
-            assert.ok(
-                result.config.warnings.some((w) => w.includes(name)),
-                name
-            );
-        }
-        assert.ok(result.config.warnings.every((w) => w.includes('ignored')));
+    it('rejects all bad settings even while disabled', () => {
+        const result = parse(BAD);
+        assert.ok(!result.ok);
+        for (const name of Object.keys(BAD))
+            assert.ok(result.problems.join().includes(name), name);
     });
 
     it('still fails fast on the same settings while add-ons are on', () => {
-        const result = parseModulesConfig({ ...ON, ...BAD });
+        const result = parse({ ...ON, ...BAD });
         assert.equal(result.ok, false);
-        assert.match(!result.ok ? result.error : '', /BF_ADDON_HISTORY/);
-        assert.match(!result.ok ? result.error : '', /BF_ADDONS_MODE/);
+        assert.match(
+            !result.ok ? result.problems.join() : '',
+            /BF_ADDON_HISTORY/
+        );
+        assert.match(
+            !result.ok ? result.problems.join() : '',
+            /BF_ADDONS_MODE/
+        );
     });
 
     it('fails fast on a bad master switch', () => {
-        assert.equal(
-            parseModulesConfig({ ...BAD, BF_ADDONS_ENABLED: 'maybe' }).ok,
-            false
-        );
+        assert.equal(parse({ ...BAD, BF_ADDONS_ENABLED: 'maybe' }).ok, false);
     });
 });
 
-describe('parseAddonConfig database dialect', () => {
+describe('add-on configuration database dialect', () => {
     it('refuses add-ons on the SQLite default', () => {
-        const result = parseModulesConfig({ BF_ADDONS_ENABLED: 'true' });
+        const result = parse({ BF_ADDONS_ENABLED: 'true' });
         assert.equal(result.ok, false);
-        assert.match(!result.ok ? result.error : '', /BF_DB_DIALECT=postgres/);
+        assert.match(
+            !result.ok ? result.problems.join() : '',
+            /BF_DB_DIALECT=postgres/
+        );
     });
 
     it('refuses add-ons on an explicit SQLite dialect', () => {
-        const result = parseModulesConfig({
+        const result = parse({
             BF_ADDONS_ENABLED: 'true',
             BF_DB_DIALECT: 'sqlite',
         });
@@ -203,12 +208,12 @@ describe('parseAddonConfig database dialect', () => {
     });
 
     it('allows SQLite while add-ons are off', () => {
-        const result = parseModulesConfig({ BF_DB_DIALECT: 'sqlite' });
+        const result = parse({ BF_DB_DIALECT: 'sqlite' });
         assert.equal(result.ok, true);
     });
 
     it('accepts the exact value postgres', () => {
-        const result = parseModulesConfig({
+        const result = parse({
             BF_ADDONS_ENABLED: 'true',
             BF_DB_DIALECT: 'postgres',
         });
@@ -217,7 +222,7 @@ describe('parseAddonConfig database dialect', () => {
 
     it('refuses values the relay would not read as Postgres', () => {
         for (const value of ['Postgres', ' postgres', 'postgresql']) {
-            const result = parseModulesConfig({
+            const result = parse({
                 BF_ADDONS_ENABLED: 'true',
                 BF_DB_DIALECT: value,
             });
@@ -226,11 +231,11 @@ describe('parseAddonConfig database dialect', () => {
     });
 });
 
-describe('parseAddonConfig BF_ADDONS_RESET_USER_ID', () => {
+describe('add-on configuration BF_ADDONS_RESET_USER_ID', () => {
     const config = (env: Record<string, string>) => {
-        const result = parseModulesConfig({ ...ON, ...env });
+        const result = parse({ ...ON, ...env });
         assert.ok(result.ok);
-        return result.config;
+        return result.config.MODULES;
     };
 
     it('reads one Discord user ID', () => {
@@ -245,52 +250,52 @@ describe('parseAddonConfig BF_ADDONS_RESET_USER_ID', () => {
         assert.equal(config({}).resetUserId, undefined);
         const empty = config({ BF_ADDONS_RESET_USER_ID: '' });
         assert.equal(empty.resetUserId, undefined);
-        assert.deepEqual(empty.warnings, []);
     });
 
-    it('warns and leaves the reset off for a malformed value', () => {
+    it('rejects a malformed reset ID', () => {
         for (const value of [
             'abc',
             '123',
             '200000000000000001,2000000000000002',
         ]) {
-            const parsed = config({ BF_ADDONS_RESET_USER_ID: value });
-            assert.equal(parsed.resetUserId, undefined, value);
-            assert.equal(parsed.enabled, true);
-            assert.match(parsed.warnings.join(), /BF_ADDONS_RESET_USER_ID/);
+            for (const env of [ON, {}]) {
+                const result = parse({
+                    ...env,
+                    BF_ADDONS_RESET_USER_ID: value,
+                });
+                assert.ok(!result.ok);
+                assert.match(result.problems.join(), /BF_ADDONS_RESET_USER_ID/);
+            }
         }
-        const off = parseModulesConfig({ BF_ADDONS_RESET_USER_ID: 'abc' });
-        assert.ok(off.ok);
-        assert.match(off.config.warnings.join(), /RESET_USER_ID.*ignored/);
     });
 });
-
-describe('requireAddonConfig', () => {
-    it('throws AddonConfigError on a bad value while add-ons are on', () => {
-        assert.throws(
-            () => requireModulesConfig({ ...ON, BF_ADDON_HISTORY: 'maybe' }),
-            ModulesConfigError
-        );
+for (const [label, env] of [
+    ['on', ON],
+    ['off', {}],
+] as const) {
+    it('reports a bad history switch with add-ons ' + label, () => {
+        const result = parse({ ...env, BF_ADDON_HISTORY: 'maybe' });
+        assert.ok(!result.ok);
+        assert.deepEqual(result.problems, [
+            'BF_ADDON_HISTORY must be one of true, 1, yes, false, 0, no',
+        ]);
     });
-
-    it('does not throw on a bad sub-setting while add-ons are off', () => {
-        const config = requireModulesConfig({ BF_ADDON_HISTORY: 'maybe' });
-        assert.equal(config.enabled, false);
-        assert.equal(config.warnings.length, 1);
-    });
-});
+}
 
 describe('archive settings', () => {
     it('requires an explicit bounded list of archive review IDs', () => {
         const id = '123456789012345678';
         const config = (value?: string) =>
-            parseModulesConfig({ ...ON, BF_ARCHIVE_RECONCILE_CHANNELS: value });
+            parse({ ...ON, BF_ARCHIVE_RECONCILE_CHANNELS: value });
         const off = config();
         assert.ok(off.ok);
-        assert.equal(off.config.archiveReviewChannels, undefined);
+        assert.equal(off.config.MODULES.archiveReviewChannels, undefined);
         const set = config(id + ', ' + id);
         assert.ok(set.ok);
-        assert.deepEqual(set.config.archiveReviewChannels, new Set([id]));
+        assert.deepEqual(
+            set.config.MODULES.archiveReviewChannels,
+            new Set([id])
+        );
         assert.equal(config('*').ok, false);
         assert.equal(
             config(Array.from({ length: 51 }, (_, n) => id + n).join(',')).ok,
@@ -300,13 +305,16 @@ describe('archive settings', () => {
 
     it('needs an absolute BF_ARCHIVE_DIR when the archive is on', () => {
         for (const dir of [undefined, '', 'archive']) {
-            const result = parseModulesConfig({
+            const result = parse({
                 ...ON,
                 BF_ADDON_ARCHIVE: 'true',
                 BF_ARCHIVE_DIR: dir,
             });
             assert.equal(result.ok, false, String(dir));
-            assert.match(!result.ok ? result.error : '', /BF_ARCHIVE_DIR/);
+            assert.match(
+                !result.ok ? result.problems.join() : '',
+                /BF_ARCHIVE_DIR/
+            );
         }
     });
 
@@ -316,22 +324,22 @@ describe('archive settings', () => {
             BF_ADDON_ARCHIVE: 'true',
             BF_ARCHIVE_DIR: '/data/archive',
         };
-        const result = parseModulesConfig(on);
+        const result = parse(on);
         assert.ok(result.ok);
-        assert.equal(result.config.archive, true);
-        assert.equal(result.config.archiveDir, '/data/archive');
-        assert.equal(result.config.archiveMinFreeGb, 20);
-        const custom = parseModulesConfig({
+        assert.equal(result.config.MODULES.archive, true);
+        assert.equal(result.config.MODULES.archiveDir, '/data/archive');
+        assert.equal(result.config.MODULES.archiveMinFreeGb, 20);
+        const custom = parse({
             ...on,
             BF_ARCHIVE_MIN_FREE_GB: '50',
         });
         assert.ok(custom.ok);
-        assert.equal(custom.config.archiveMinFreeGb, 50);
+        assert.equal(custom.config.MODULES.archiveMinFreeGb, 50);
     });
 
     it('rejects a reserve that is not a whole number', () => {
         for (const value of ['-1', '2.5', 'lots', '100001']) {
-            const result = parseModulesConfig({
+            const result = parse({
                 ...ON,
                 BF_ARCHIVE_MIN_FREE_GB: value,
             });
@@ -340,10 +348,10 @@ describe('archive settings', () => {
     });
 
     it('leaves the archive off by default without a folder', () => {
-        const result = parseModulesConfig(ON);
+        const result = parse(ON);
         assert.ok(result.ok);
-        assert.equal(result.config.archive, false);
-        assert.equal(result.config.archiveDir, undefined);
+        assert.equal(result.config.MODULES.archive, false);
+        assert.equal(result.config.MODULES.archiveDir, undefined);
     });
 });
 
@@ -357,17 +365,20 @@ describe('name sync settings', () => {
 
     it('needs the Fluxer database host and password', () => {
         for (const missing of ['BF_FLUXER_DB_HOST', 'BF_FLUXER_DB_PASS']) {
-            const result = parseModulesConfig({ ...on, [missing]: '' });
+            const result = parse({ ...on, [missing]: '' });
             assert.equal(result.ok, false, missing);
-            assert.match(!result.ok ? result.error : '', /BF_FLUXER_DB_HOST/);
+            assert.match(
+                !result.ok ? result.problems.join() : '',
+                /BF_FLUXER_DB_HOST/
+            );
         }
     });
 
     it('reads the connection, with defaults for port, database and role', () => {
-        const result = parseModulesConfig(on);
+        const result = parse(on);
         assert.ok(result.ok);
-        assert.equal(result.config.nameSync, true);
-        assert.deepEqual(result.config.fluxerDb, {
+        assert.equal(result.config.MODULES.nameSync, true);
+        assert.deepEqual(result.config.MODULES.fluxerDb, {
             host: 'fluxer-postgres-1',
             port: 5432,
             database: 'fluxer',
@@ -377,10 +388,10 @@ describe('name sync settings', () => {
     });
 
     it('refuses a bad port, and asks nothing while name sync is off', () => {
-        const bad = parseModulesConfig({ ...on, BF_FLUXER_DB_PORT: '70000' });
+        const bad = parse({ ...on, BF_FLUXER_DB_PORT: '70000' });
         assert.equal(bad.ok, false);
-        const off = parseModulesConfig(ON);
+        const off = parse(ON);
         assert.ok(off.ok);
-        assert.equal(off.config.fluxerDb, undefined);
+        assert.equal(off.config.MODULES.fluxerDb, undefined);
     });
 });

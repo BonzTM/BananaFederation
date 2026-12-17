@@ -3,10 +3,10 @@ import type MetricsService from '../../../core/health/MetricsService';
 import { moduleDatabaseState } from '../../../core/modules/state';
 import sequelize from '../../../core/db/sequelize';
 import type { LinkService } from '../../links';
-import { COMMAND_PREFIX } from '../../../core/config/env';
+import { COMMAND_PREFIX, CATCH_UP } from '../../../core/config/env';
 import logger from '../../../core/logger/logger';
 import type { Side } from '../types';
-import { requireCatchUpConfig } from '../../../core/config/catchUp';
+
 import { createRelayCatchUp, type RelayCatchUp } from './relayCatchUp';
 import type { CatchUpLink } from './runner';
 import { SqlCatchUpStore } from './store';
@@ -65,7 +65,7 @@ export function configureCatchUp(
     linkService: CatchUpLinkService,
     metrics: MetricsService
 ): RelayCatchUp {
-    const config = requireCatchUpConfig(process.env);
+    const config = CATCH_UP;
     metrics.recoveryEnabled.set(Number(config.enabled));
     if (!config.enabled) logger.info('[catch-up] Relay catch-up is off');
     let more = false;

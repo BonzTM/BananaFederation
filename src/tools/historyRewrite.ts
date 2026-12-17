@@ -13,6 +13,8 @@
  * BF_FLUXER_APP_ID is the Fluxer bot's user ID, for its reactions.
  * The report holds counts only: no message text.
  */
+import { environment } from '../core/config/source';
+import { rewriteSettings } from '../core/config/config';
 import { readFileSync } from 'node:fs';
 import { QueryTypes, Sequelize, type Transaction } from 'sequelize';
 import { bucketOf, snowflake } from '../modules/fluxer-db';
@@ -25,33 +27,21 @@ import { BridgeThreads, ThreadJob, threadFluxer } from '../modules/fluxer-db';
 const STATEMENT_TIMEOUT_MS = 300_000;
 const KEYS_PER_READ = 5_000;
 
-function env(name: string, fallback?: string): string {
-    const file = process.env[`${name}_FILE`];
-    const value = file ? readFileSync(file, 'utf8').trim() : process.env[name];
-    const out = value ?? fallback;
-    if (out === undefined || out === '') throw new Error(`${name} is not set`);
-    return out;
-}
-
-function connect(prefix: string, name: string): Sequelize {
-    return new Sequelize(
-        env(`${prefix}_NAME`),
-        env(`${prefix}_USER`),
-        env(`${prefix}_PASS`),
-        {
-            host: env(`${prefix}_HOST`),
-            port: Number(env(`${prefix}_PORT`, '5432')),
-            dialect: 'postgres',
-            logging: false,
-            pool: { max: 2, min: 0, acquire: 30_000, idle: 10_000 },
-            dialectOptions: {
-                statement_timeout: STATEMENT_TIMEOUT_MS,
-                connectionTimeoutMillis: 30000,
-                options: '-c search_path=pg_catalog,public,pg_temp',
-                application_name: name,
-            },
-        }
-    );
+type RewriteSettings = ReturnType<typeof rewriteSettings>;
+function connect(db: ReturnType<RewriteSettings['bridge']>): Sequelize {
+    return new Sequelize(db.database, db.user, db.password, {
+        host: db.host,
+        port: db.port,
+        dialect: 'postgres',
+        logging: false,
+        pool: { max: 2, min: 0, acquire: 30_000, idle: 10_000 },
+        dialectOptions: {
+            statement_timeout: STATEMENT_TIMEOUT_MS,
+            connectionTimeoutMillis: 30000,
+            options: '-c search_path=pg_catalog,public,pg_temp',
+            application_name: 'bananafederation-history-rewrite',
+        },
+    });
 }
 
 function fluxerSide(db: Sequelize): FluxerSide {
@@ -114,14 +104,15 @@ async function lowerBuckets(bridgeDb: Sequelize, fluxerDb: Sequelize) {
 }
 
 /** The thread move, its dry run, or the list of files it needs copied. */
-async function threads(apply: boolean, filesOnly: boolean): Promise<void> {
-    const botUserId = env('BF_FLUXER_APP_ID');
+async function threads(
+    config: RewriteSettings,
+    apply: boolean,
+    filesOnly: boolean
+): Promise<void> {
+    const botUserId = config.botUserId();
     snowflake(botUserId);
-    const bridgeDb = connect('BF_DB', 'bananafederation-history-rewrite');
-    const fluxerDb = connect(
-        'BF_FLUXER_DB',
-        'bananafederation-history-rewrite'
-    );
+    const bridgeDb = connect(config.bridge());
+    const fluxerDb = connect(config.fluxer());
     try {
         await checkFluxerLayout(fluxerDb);
         if (apply) await requireStopped(bridgeDb, fluxerDb);
@@ -191,15 +182,15 @@ async function requireStopped(
 
 async function main(): Promise<void> {
     const { apply, mode } = parseRewrite(process.argv.slice(2));
+    const config = rewriteSettings(environment(), (path) =>
+        readFileSync(path, 'utf8')
+    );
     if (mode === '--threads' || mode === '--thread-files') {
-        await threads(apply, mode === '--thread-files');
+        await threads(config, apply, mode === '--thread-files');
         return;
     }
-    const bridgeDb = connect('BF_DB', 'bananafederation-history-rewrite');
-    const fluxerDb = connect(
-        'BF_FLUXER_DB',
-        'bananafederation-history-rewrite'
-    );
+    const bridgeDb = connect(config.bridge());
+    const fluxerDb = connect(config.fluxer());
     try {
         await checkFluxerLayout(fluxerDb);
         if (apply) await requireStopped(bridgeDb, fluxerDb);
@@ -207,7 +198,7 @@ async function main(): Promise<void> {
             await lowerBuckets(bridgeDb, fluxerDb);
             return;
         }
-        const botUserId = env('BF_FLUXER_APP_ID');
+        const botUserId = config.botUserId();
         snowflake(botUserId);
         const job = new RewriteJob({
             bridge: new BridgeSource(bridgeDb),

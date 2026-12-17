@@ -11,7 +11,7 @@ import { isCommandString } from './parseCommandString';
  *   space, so it cannot run as a command on the other side.
  */
 
-/** The relay's default prefix, as src/core/config/env.ts sets it. */
+/** The relay's default prefix, including the trailing space. */
 export const DEFAULT_COMMAND_PREFIX = '!b ';
 
 const ZERO_WIDTH_SPACE = '​';
@@ -25,16 +25,6 @@ export function defuseCommand(content: string, prefix: string): string {
     return prefix !== '' && content.startsWith(prefix)
         ? `${ZERO_WIDTH_SPACE}${content}`
         : content;
-}
-
-/**
- * The relay's command prefix (BF_COMMAND_PREFIX). Read here rather than
- * from src/core/config/env.ts, which exits the process when tokens are missing.
- */
-export function relayCommandPrefix(
-    env: NodeJS.ProcessEnv = process.env
-): string {
-    return env.BF_COMMAND_PREFIX || DEFAULT_COMMAND_PREFIX;
 }
 
 /** True for a message the relay would run as a command. */

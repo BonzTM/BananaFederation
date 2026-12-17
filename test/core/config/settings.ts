@@ -1,8 +1,8 @@
 // A setting can have different contracts in the bridge and maintenance tools.
 // Each sample pairs literal input with the observed result at that boundary.
 // "unset" is the result with the named variable absent in the given context.
-// An error means required. Errors without an exit code throw. A warning
-// leaves reset disabled. A lenient row has at least one reader that silently
+// Errors without an exit code throw.
+// A lenient row has at least one reader that silently
 // accepts malformed input or substitutes a default. Explicit empty forms of
 // strict switches and limits are valid. Inactive readers are described below.
 export type Reader =
@@ -13,10 +13,7 @@ export type Reader =
     | 'historyRewrite'
     | 'archiveVerify';
 type Value = string | number | boolean | null | undefined | ReadonlySet<string>;
-export type Expected =
-    | Value
-    | { error: string; exit?: number }
-    | { warning: string };
+export type Expected = Value | { error: string; exit?: number };
 type Sample = readonly [string, Expected];
 export interface Contract {
     reader: Reader;
@@ -33,16 +30,38 @@ const id = '123456789012345678';
 const badIds = ['x', '1'.repeat(14), '1'.repeat(26)];
 const url = 'https://fake.invalid';
 const fake = 'fake-value';
-const looseNumbers: Sample[] = [
-    ['abc', NaN],
-    ['-1', -1],
-    ['0', 0],
-    ['65536', 65536],
-    ['1.5', 1.5],
-    [' ', 0],
-    ['Infinity', Infinity],
-    ['1e3', 1000],
-];
+const rejected = (name: string, reason: string) => ({
+    exit: 1,
+    error: name + ' ' + reason,
+});
+const invalidUrl = (name: string) =>
+    rejected(name, 'must be an HTTP or HTTPS URL');
+function numericSamples(name: string, unset: number): Sample[] {
+    const port = name.endsWith('_PORT');
+    const min = name.endsWith('_LIMIT') ? 0 : 1;
+    const error = rejected(
+        name,
+        port
+            ? 'must be a port from 1 to 65535'
+            : `must be a whole number from ${min} to 9007199254740991`
+    );
+    return [
+        [' 42 ', 42],
+        ['+42', 42],
+        ['0042', 42],
+        [' +0042 ', 42],
+        ['0x10', error],
+        ['1.0', error],
+        ['abc', error],
+        ['-1', error],
+        ['0', min ? error : 0],
+        ['65536', port ? error : 65536],
+        ['1.5', error],
+        [' ', unset],
+        ['Infinity', error],
+        ['1e3', error],
+    ];
+}
 const unchecked = (values: string[]): Sample[] => values.map((v) => [v, v]);
 const failure = (error: string) => ({ error });
 
@@ -77,23 +96,54 @@ function token(name: string) {
     );
 }
 function number(name: string, unset: number) {
-    return bridge(name, 'number', unset, [['42', 42], ...looseNumbers]);
+    return bridge(
+        name,
+        'number',
+        unset,
+        [['42', 42], ...numericSamples(name, unset)],
+        { lenient: false }
+    );
 }
 function flag(name: string) {
-    return bridge(name, 'boolean', false, [
-        ['YES', true],
-        ['1', true],
-        ['TrUe', true],
-        [' true ', false],
-        ['maybe', false],
-        ['0', false],
-    ]);
+    const error = rejected(name, 'must be one of true, 1, yes, false, 0, no');
+    return bridge(
+        name,
+        'boolean',
+        false,
+        [
+            ['YES', true],
+            ['1', true],
+            ['TrUe', true],
+            [
+                ' true ',
+                rejected(name, 'is invalid (remove surrounding spaces)'),
+            ],
+            ['maybe', error],
+            ['0', false],
+        ],
+        {
+            lenient: false,
+            ...(name === 'BF_ENABLE_WEB_DASHBOARD'
+                ? { context: { BF_SESSION_SECRET: fake } }
+                : {}),
+        }
+    );
 }
 function text(name: string, unset: string, file = false) {
     return bridge(name, 'string', unset, unchecked([fake, ' ']), { file });
 }
 function endpoint(name: string) {
-    return bridge(name, 'URL', null, unchecked([url + '/', 'bad url', '/']));
+    return bridge(
+        name,
+        'URL',
+        null,
+        [
+            [url + '/', url + '/'],
+            ['bad url', invalidUrl(name)],
+            ['/', invalidUrl(name)],
+        ],
+        { lenient: false }
+    );
 }
 function healthToken(name: string) {
     const base = url + '/';
@@ -113,7 +163,21 @@ function healthToken(name: string) {
     );
 }
 function identifier(name: string, unset: string | null) {
-    return bridge(name, 'ID', unset, unchecked([id, ...badIds]));
+    return bridge(
+        name,
+        'ID',
+        unset,
+        [
+            [id, id],
+            ...badIds.map(
+                (v): Sample => [
+                    v,
+                    rejected(name, 'must contain 15 to 25 digits'),
+                ]
+            ),
+        ],
+        { lenient: false }
+    );
 }
 // env.ts loads .env first. Health tokens are observed through a URL with a
 // trailing slash. Without that URL they do nothing. Empty Fluxer endpoints
@@ -152,7 +216,19 @@ const bridgeSettings: Entry[] = [
         'BF_DB_DIALECT',
         'dialect',
         'sqlite',
-        unchecked(['postgres', 'unknown', ' postgres '])
+        [
+            ['postgres', 'postgres'],
+            ...['unknown', ' postgres '].map(
+                (v): Sample => [
+                    v,
+                    rejected(
+                        'BF_DB_DIALECT',
+                        'must be one of sqlite, postgres'
+                    ),
+                ]
+            ),
+        ],
+        { lenient: false }
     ),
     text('BF_DB_NAME', 'bananafederation'),
     text('BF_DB_USER', 'bananafederation_user'),
@@ -169,8 +245,19 @@ const bridgeSettings: Entry[] = [
         'BF_FLUXER_AUTODISCOVERY_DOMAIN',
         'domain',
         null,
-        unchecked(['fake.invalid', 'bad domain']),
-        { field: 'AUTODISCOVERY_FLUXER_DOMAIN' }
+        [
+            [url, url],
+            ...['fake.invalid', 'bad domain'].map(
+                (value): Sample => [
+                    value,
+                    rejected(
+                        'BF_FLUXER_AUTODISCOVERY_DOMAIN',
+                        'requires a scheme. Add http:// or https://, for example https://chat.example.com.'
+                    ),
+                ]
+            ),
+        ],
+        { lenient: false, field: 'AUTODISCOVERY_FLUXER_DOMAIN' }
     ),
     endpoint('BF_FLUXER_BASE_URL'),
     endpoint('BF_FLUXER_API_URL'),
@@ -179,11 +266,17 @@ const bridgeSettings: Entry[] = [
     endpoint('BF_FLUXER_INVITE_URL'),
     flag('BF_ENABLE_WEB_DASHBOARD'),
     number('BF_WEB_PORT', 9092),
-    bridge('BF_WEB_PUBLIC_URL', 'URL', 'http://localhost:9092', [
-        [url + '/', url],
-        ['bad url/', 'bad url'],
-        ['/', ''],
-    ]),
+    bridge(
+        'BF_WEB_PUBLIC_URL',
+        'URL',
+        'http://localhost:9092',
+        [
+            [url + '/', url],
+            ['bad url/', invalidUrl('BF_WEB_PUBLIC_URL')],
+            ['/', invalidUrl('BF_WEB_PUBLIC_URL')],
+        ],
+        { lenient: false }
+    ),
     text('BF_SESSION_SECRET', ''),
     text('BF_DISCORD_CLIENT_SECRET', ''),
     text('BF_FLUXER_CLIENT_SECRET', ''),
@@ -250,6 +343,7 @@ function strict(
     context: NodeJS.ProcessEnv = {},
     on = false
 ) {
+    const padded = failure(name + ' is invalid (remove surrounding spaces)');
     const error = failure(name + ' must be one of true, 1, yes, false, 0, no');
     return addon(
         name,
@@ -257,10 +351,12 @@ function strict(
         'boolean',
         on,
         [
-            [' YeS ', true],
+            [' YeS ', padded],
+            ['YeS', true],
+            ['No', false],
             ['1', true],
             ['true', true],
-            [' No ', false],
+            [' No ', padded],
             ['0', false],
             ['false', false],
             ['maybe', error],
@@ -289,7 +385,11 @@ function bounded(
         'integer',
         unset * scale,
         [
+            [' ', unset * scale],
             [' 02 ', 2 * scale],
+            [' +002 ', 2 * scale],
+            ['0x10', error],
+            ['1.0', error],
             ['0', min ? error : 0],
             ['1', scale],
             [String(max), max * scale],
@@ -300,10 +400,14 @@ function bounded(
 }
 const ids = Array.from({ length: 51 }, (_, i) => String(100000000000000 + i));
 function list(name: string, field: string, limited: boolean) {
-    const error = failure(name + ' accepts at most 50 Discord IDs');
+    const error = failure(
+        name + ' accepts at most 50 Discord IDs of 15 to 25 digits'
+    );
     const invalid: Sample[] = badIds.map((v) => [
         v,
-        limited ? error : failure(name + ' has an invalid Discord ID: ' + v),
+        limited
+            ? error
+            : failure(name + ' must contain only IDs of 15 to 25 digits'),
     ]);
     const fifty = ids.slice(0, 50);
     return addon(
@@ -328,14 +432,9 @@ const missingDb = failure(
 const missingDir = failure(
     'BF_ADDON_ARCHIVE needs BF_ARCHIVE_DIR set to an absolute path'
 );
-const resetWarning = {
-    warning:
-        'BF_ADDONS_RESET_USER_ID is not a Discord user ID; `sync reset-threads` stays off',
-};
-// Check subordinate fields with add-ons on and PostgreSQL selected.
-// With add-ons off, bad switches, mode, exclusions, history and reset warn.
-// Archive and connection checks are skipped. Name sync alone needs the
-// Fluxer connection. Disabled catch-up ignores both limits.
+const resetError = failure(
+    'BF_ADDONS_RESET_USER_ID must contain 15 to 25 digits'
+);
 const moduleSettings: Entry[] = [
     addon(
         'BF_DB_DIALECT',
@@ -346,9 +445,7 @@ const moduleSettings: Entry[] = [
             ['postgres', true],
             [
                 'unknown',
-                failure(
-                    'BF_ADDONS_ENABLED needs BF_DB_DIALECT=postgres, got unknown'
-                ),
+                failure('BF_DB_DIALECT must be one of sqlite, postgres'),
             ],
         ]
     ),
@@ -385,7 +482,7 @@ const moduleSettings: Entry[] = [
     addon('BF_ADDONS_RESET_USER_ID', 'resetUserId', 'ID', undefined, [
         [` ${id} `, id],
         ...unchecked(['1'.repeat(15), '1'.repeat(25)]),
-        ...badIds.map((v): Sample => [v, resetWarning]),
+        ...badIds.map((v): Sample => [v, resetError]),
     ]),
     bounded('BF_HISTORY_INLINE_MAX', 'historyInlineMax', 0, 0, 10000000),
     bounded(
@@ -522,7 +619,11 @@ const reviewSettings: Entry[] = [
         [
             ['1', 1],
             ['65535', 65535],
-            ['1e3', 1000],
+            [' ', 5432],
+            [' +0042 ', 42],
+            ['0x10', portError],
+            ['1.0', portError],
+            ['1e3', portError],
             ['', portError],
             ['abc', portError],
             ['-1', portError],
@@ -530,7 +631,7 @@ const reviewSettings: Entry[] = [
             ['1.5', portError],
             ['65536', portError],
         ],
-        true
+        false
     ),
     ...[
         'BF_CONFIG_PATH',
@@ -579,8 +680,8 @@ function rewrite(name: string): Entry {
             name,
             'number',
             5432,
-            [['', missing], ['123', 123], ...looseNumbers],
-            true
+            [['', missing], ['123', 123], ...numericSamples(name, 5432)],
+            false
         );
     if (name === 'BF_FLUXER_APP_ID') {
         const invalid: Sample[] = ['x', '-1', '1.2', '1'.repeat(21)].map(
@@ -616,8 +717,7 @@ const rewriteSettings = [
     ),
 ];
 
-// Reader names below resolve to files under src/. The wiring passes the
-// process environment through unchanged. Only env.ts resolves bridge files.
+// Reader names below resolve to files under src/. Only env.ts loads the bridge settings.
 const sources: Record<Reader, string[]> = {
     env: ['core/config/env.ts'],
     modules: [
@@ -659,7 +759,7 @@ function fileContract(name: string, c: Contract): Contract {
                   error:
                       reader === 'historyRewrite'
                           ? 'ENOENT'
-                          : `Error: Could not read secret file for ${name} at "missing": ENOENT: no such file or directory, open 'missing'`,
+                          : `Could not read ${name}_FILE at "missing": not found.`,
               };
     return {
         reader,
@@ -667,7 +767,7 @@ function fileContract(name: string, c: Contract): Contract {
         type: 'path',
         context: { [name]: String(direct) },
         unset: direct,
-        lenient: true,
+        lenient: !port,
         samples: [
             ['', direct],
             ['missing', missing],

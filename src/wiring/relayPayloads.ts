@@ -14,7 +14,7 @@ import FluxerMessageTransformer from '../modules/relay/messageTransformer/Fluxer
 import type { WebhookService } from '../modules/relay';
 import {
     defuseContent,
-    relayCommandPrefix,
+    DEFAULT_COMMAND_PREFIX,
 } from '../core/commands/commandPrefix';
 import type { RelayPayload } from '../modules/relay';
 import { AuthorMembers, type GuildMembers } from '../modules/relay';
@@ -84,7 +84,7 @@ export class RelayPayloads {
     private readonly commandPrefix: string;
 
     constructor(readonly up: RelayServices) {
-        this.commandPrefix = up.commandPrefix ?? relayCommandPrefix();
+        this.commandPrefix = up.commandPrefix ?? DEFAULT_COMMAND_PREFIX;
         this.authors = new AuthorMembers((detail) => up.warn?.(detail));
     }
 

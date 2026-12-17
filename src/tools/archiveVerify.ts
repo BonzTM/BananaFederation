@@ -1,13 +1,16 @@
+import { archiveSettings } from '../core/config/config';
+import { environment } from '../core/config/source';
 import { openReviewDatabase } from './reviewDatabase';
 import { ArchiveAuditStore } from '../modules/archive';
 import { auditPrefix, verifyArchive } from '../modules/archive';
 
 async function run(args: string[]) {
     const prefix = auditPrefix(args);
-    const root = process.env.BF_ARCHIVE_DIR;
-    if (!root || process.env.BF_DB_DIALECT !== 'postgres')
-        throw new Error('Archive settings required');
-    const db = openReviewDatabase(process.env);
+    const env = environment();
+    const settings = archiveSettings.safeParse(env);
+    if (!settings.success) throw new Error('Archive settings required');
+    const root = settings.data.BF_ARCHIVE_DIR;
+    const db = openReviewDatabase(env);
     try {
         const report = await verifyArchive(
             root,

@@ -1,3 +1,4 @@
+import { parseConfig } from '../../src/core/config/config';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { GatewayIntentBits, Partials } from 'discord.js';
@@ -91,9 +92,18 @@ function fakeRuntime(
 
 function harness(
     env: Record<string, string>,
-    options: { stop?: () => Promise<void>; started?: boolean } = {}
+    options: {
+        stop?: () => Promise<void>;
+        started?: boolean;
+        calls?: string[];
+    } = {}
 ): Harness {
-    const calls: string[] = [];
+    const parsed = parseConfig(
+        { ...env, BF_FLUXER_TOKEN: 'fake', BF_DISCORD_TOKEN: 'fake' },
+        () => assert.fail()
+    );
+    assert.ok(parsed.ok, parsed.ok ? '' : parsed.problems.join());
+    const calls = options.calls ?? [];
     const signals = new Map<string, () => void>();
     const exits: number[] = [];
     const kills: string[] = [];
@@ -114,7 +124,8 @@ function harness(
         factoryDeps,
         logger,
         deps: {
-            env,
+            modules: parsed.config.MODULES,
+            catchUp: parsed.config.CATCH_UP,
             sequelize: fakeSequelize,
             logger,
             commandPrefix: '!b ',
@@ -135,9 +146,12 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 describe('createAddonBootstrap', () => {
     it('throws on a bad add-on setting before anything runs', () => {
-        const h = harness({ BF_ADDONS_ENABLED: 'maybe' });
-        assert.throws(() => createModuleBootstrap(h.deps));
-        assert.deepEqual(h.calls, []);
+        const calls: string[] = [];
+        assert.throws(
+            () => harness({ BF_ADDONS_ENABLED: 'maybe' }, { calls }),
+            /BF_ADDONS_ENABLED/
+        );
+        assert.deepEqual(calls, []);
     });
 
     it('adds nothing to the Discord client when add-ons are off', async () => {

@@ -2,6 +2,10 @@
 
 Use Docker with Compose, a Discord server and a Fluxer community you administer. Use fresh storage for this procedure. For an existing bridge, follow the [cutover runbook](migrating-from-bifrost.md).
 
+## Settings
+
+The bridge reads [settings](../src/core/config/config.ts) once at startup. Invalid values stop startup. The bridge lists all problems together, including invalid switches and limits for disabled features. Use `true`, `1`, `yes`, `false`, `0` or `no` for switches. Case does not matter. Remove surrounding spaces. Restart after changing settings.
+
 ## Configure the bots
 
 **Warning.** Tokens allow live writes. Never share applications with another running bridge. Keep credentials outside version control.

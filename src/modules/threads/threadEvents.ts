@@ -12,7 +12,7 @@ import {
 } from 'discord.js';
 import {
     isCommandMessage,
-    relayCommandPrefix,
+    DEFAULT_COMMAND_PREFIX,
 } from '../../core/commands/commandPrefix';
 import { isContentEdit, type EditView } from '../relay';
 import type { ThreadMessageEvent, ThreadRelay } from './threadRelay';
@@ -77,7 +77,7 @@ export function listenToDiscordThreads(
     client: DiscordClient,
     relay: ThreadRelay,
     wrap: Wrap,
-    prefix: string = relayCommandPrefix()
+    prefix: string = DEFAULT_COMMAND_PREFIX
 ): () => void {
     const onCreate = wrap('thread-message', async (message: Message) => {
         const event = discordThreadMessage(message, client.user?.id, prefix);
@@ -178,7 +178,7 @@ export function listenToFluxerThreads(
     client: FluxerClient,
     relay: ThreadRelay,
     wrap: Wrap,
-    prefix: string = relayCommandPrefix()
+    prefix: string = DEFAULT_COMMAND_PREFIX
 ): () => void {
     const onCreate = wrap(
         'thread-message',

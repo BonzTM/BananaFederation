@@ -20,7 +20,6 @@ const CONFIG: ModulesConfig = {
     initialMode: 'dry-run',
     allowApply: false,
     excludedChannels: new Set(),
-    warnings: [],
 };
 
 const DEPS = {

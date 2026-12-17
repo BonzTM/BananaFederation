@@ -13,7 +13,12 @@ import { RelayThreadPorts } from './threadPorts';
 import { RelayHistoryPorts } from './historyPorts';
 import { RelayIdentityPorts } from './identityPorts';
 import { RelayLookups } from './relayLookups';
-import { COMMAND_PREFIX, DISCORD_OWNER_ID } from '../core/config/env';
+import {
+    COMMAND_PREFIX,
+    DISCORD_OWNER_ID,
+    MODULES,
+    CATCH_UP,
+} from '../core/config/env';
 import logger from '../core/logger/logger';
 import { createModuleBootstrap, type ModuleBootstrap } from './bootstrap';
 import { moduleDiscordCommands } from './commands';
@@ -25,11 +30,12 @@ import { moduleFactories } from './modules';
  * env, database, logger and command classes, so it stays apart from
  * './modules' and '../core/modules/start', which tests load without BananaFederation's environment.
  *
- * Reads the add-on settings and throws on a bad one. Call it first.
+ * Uses the same startup settings as relay recovery.
  */
 export function configureModules(): ModuleBootstrap {
     return createModuleBootstrap({
-        env: process.env,
+        modules: MODULES,
+        catchUp: CATCH_UP,
         sequelize,
         logger,
         commandPrefix: COMMAND_PREFIX,
@@ -40,6 +46,7 @@ export function configureModules(): ModuleBootstrap {
             createBridge: (services) => {
                 const shared = new RelayPayloads({
                     ...services,
+                    commandPrefix: COMMAND_PREFIX,
                     warn: (detail) => logger.warn(detail),
                 });
                 return {
