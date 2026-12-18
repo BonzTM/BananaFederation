@@ -77,6 +77,11 @@ For example, history needs relay operations, but relay cannot import history.
 Wiring supplies [history ports](../src/wiring/historyPorts.ts), objects that implement the operations history requests.
 Tests can substitute fakes without starting clients or loading credentials.
 
+During apply, [history planning](../src/modules/history/importer.ts) checks failed thread jobs against the Discord snapshot and active mappings.
+The [store](../src/modules/history/store.ts) commits skip records and checkpoint changes together.
+The [history leader](../src/modules/history/module.ts) saves each delivered completion key in `addon_settings.historyResult`.
+Other notices keep their in-memory deduplication. See [history import results](operations.md#history-import-results).
+
 ## Startup and shutdown
 
 Follow [main.ts](../src/main.ts) in this order.

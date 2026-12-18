@@ -80,6 +80,7 @@ function setup(
     const threadEdits: string[] = [];
     const recorded: string[] = [];
     const pauses: number[] = [];
+    const logger = createRecordingLogger();
     const importer = new HistoryImporter({
         store,
         sync: {
@@ -119,7 +120,7 @@ function setup(
             if (state.clockMoves) state.clock += ms;
         },
         now: () => new Date(state.clock),
-        logger: createRecordingLogger(),
+        logger,
     });
     /** Maps a Discord channel or thread to its Fluxer copy. */
     const map = (
@@ -137,6 +138,7 @@ function setup(
         ports,
         links,
         importer,
+        logger,
         state,
         reports,
         threadEdits,
@@ -948,6 +950,10 @@ describe('failures and recovery', () => {
         }
         assert.equal(s.store.job('10').skipped, 1);
         assert.match(s.store.job('10').lastError ?? '', /skipped message 11/);
+        assert.deepEqual(
+            s.store.skips.map((r) => [r.messageId, r.reason]),
+            [['11', 'HTTP 400']]
+        );
         await s.drain();
         assert.deepEqual(
             s.ports.sent.map((m) => m.content.split('\n')[0]),
@@ -1008,7 +1014,7 @@ describe('failures and recovery', () => {
         await s.drain();
         assert.match(
             s.reports.join('\n'),
-            /1 messages copied, 1 messages skipped, 0 jobs failed/
+            /1 message copied, 1 message skipped, 0 jobs failed/
         );
     });
 
@@ -1682,7 +1688,7 @@ describe('the admin channel', () => {
         assert.equal(s.ports.sent.length, 1);
         assert.match(
             s.reports.join('\n'),
-            /History import finished: 1 messages copied/
+            /History import finished: 1 message copied/
         );
         assert.equal(await s.importer.waiting(LINK.id), false);
     });
@@ -1767,6 +1773,7 @@ describe('errors about the target', () => {
         // is given back, and the checkpoint is where that streak began.
         assert.equal(job.skipped, MAX_SKIP_STREAK - 1);
         assert.equal(job.skipStreak, 0);
+        assert.equal(s.store.skips.length, MAX_SKIP_STREAK - 1);
         assert.equal(job.streakFromId, null);
         assert.equal(job.checkpointId, ok);
         assert.match(
@@ -1805,6 +1812,7 @@ describe('errors about the target', () => {
         const job = s.store.job('10');
         assert.equal(job.status, 'failed');
         assert.equal(job.skipped, 0);
+        assert.equal(s.store.skips.length, 0);
         assert.equal(job.checkpointId, '0');
         assert.deepEqual(
             await s.store.channelsReadyToBridge(LINK.id),
@@ -2065,4 +2073,91 @@ describe('leader lock', () => {
         assert.deepEqual(s.ports.sent, []);
         assert.equal(s.store.messages[0]?.fluxerMessageId, 'ours');
     });
+});
+
+describe('failed thread reconciliation', () => {
+    async function failedThread(reason = 'Unknown Channel') {
+        const s = setup();
+        s.state.snapshot = discordGuild({ channels: [], threads: [] });
+        await s.store.ensureJob(LINK.id, 'thread', '200', '20');
+        await s.store.updateJob(s.store.job('200').id, {
+            status: 'failed',
+            failingId: 'target',
+            failures: 4,
+            fluxerId: '900',
+            lastError: reason,
+        });
+        return s;
+    }
+
+    it('closes only a missing pair and reports it once in the totals', async () => {
+        const s = await failedThread();
+        await s.importer.run(LINK);
+        assert.equal(s.store.job('200').status, 'done');
+        assert.match(s.store.job('200').lastError ?? '', /^closed:/);
+        assert.deepEqual(await s.store.jobTotals(LINK.id), {
+            jobs: 1,
+            open: 0,
+            imported: 0,
+            skipped: 0,
+            failed: 0,
+            closed: 1,
+        });
+        assert.match(s.reports.join(' '), /0 jobs failed, 1 job closed/);
+    });
+
+    it('keeps active pairs, visible sources, incomplete lists and unrelated failures', async () => {
+        for (const scenario of ['active', 'source', 'gap', 'other']) {
+            const s = await failedThread(
+                scenario === 'other' ? 'Missing Access' : undefined
+            );
+            if (scenario === 'active') s.map('thread', '200', '900');
+            if (scenario === 'source') s.state.snapshot = source();
+            if (scenario === 'gap')
+                s.state.snapshot = discordGuild({ threadGaps: ['20'] });
+            await s.importer.run(LINK);
+            assert.equal(s.store.job('200').status, 'failed', scenario);
+            if (scenario === 'active')
+                assert.match(s.reports.join(' '), /1 job failed/);
+        }
+    });
+
+    it('keeps a failed thread when its parent has a private thread gap', async () => {
+        const s = await failedThread();
+        s.state.snapshot = discordGuild({ privateThreadGaps: ['20'] });
+        await s.importer.run(LINK);
+        assert.equal(s.store.job('200').status, 'failed');
+    });
+
+    it('keeps a failed thread with unknown parent during any gap', async () => {
+        const s = setup();
+        s.state.snapshot = discordGuild({ threadGaps: ['20'] });
+        await s.store.ensureJob(LINK.id, 'thread', '200', null);
+        await s.store.updateJob(s.store.job('200').id, {
+            status: 'failed',
+            fluxerId: '900',
+            failingId: 'target',
+            lastError: 'Unknown Channel',
+        });
+        await s.importer.run(LINK);
+        assert.equal(s.store.job('200').status, 'failed');
+    });
+});
+
+it('logs safe platform details during a temporary message retry', async () => {
+    const s = setup();
+    s.map('channel', '10', 'f10');
+    s.ports.add('10', '11');
+    s.ports.failure = Object.assign(
+        new Error('unavailable https://cdn.discordapp.com/path?token=secret'),
+        { statusCode: 503 }
+    );
+    s.ports.failNext = 1;
+    await s.importer.run(LINK);
+    const log = s.logger.entries.map((e) => e.message).join(' ');
+    assert.match(
+        log,
+        /Fluxer.*503.*unavailable https:\/\/cdn.discordapp.com\/path/
+    );
+    assert.doesNotMatch(log, /secret/);
 });

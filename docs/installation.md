@@ -137,7 +137,7 @@ The bridge requires `public.fluxer_kv`. Fluxer can use a different table name or
 3. Set `BF_FLUXER_DB_HOST`, `BF_FLUXER_DB_PORT`, `BF_FLUXER_DB_NAME`, `BF_FLUXER_DB_USER` and `BF_FLUXER_DB_PASS` or `BF_FLUXER_DB_PASS_FILE`.
 4. Enable `BF_ADDON_GUILD_SYNC=true` and `BF_ADDON_NAME_SYNC=true` with add-ons enabled.
 5. Recreate the bridge with `docker compose up -d bananafederation`.
-6. Check the startup logs and confirm `addon_migrations` reaches `00022-thread-ownership`. This creates the ownership tables even when transfers are disabled.
+6. Check the startup logs and confirm `addon_migrations` reaches `00023-history-results`. The migrations create ownership tables even when transfers are disabled. Review the [first history notice after upgrade](operations.md#history-import-results).
 7. Review the dry-run plan for the Discord-led link before allowing changes.
 8. Set `BF_ADDONS_ALLOW_APPLY=true` only for approved changes.
 9. Recreate the bridge to load the setting.

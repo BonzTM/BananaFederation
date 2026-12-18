@@ -770,7 +770,8 @@ describe('PostgresGuildSyncStore', { skip: !url }, () => {
                     archiveThreadId: 'f-archive',
                     lastError: 'boom',
                 },
-                now
+                now,
+                'HTTP 400'
             );
             await history().startMessage(
                 {
@@ -930,6 +931,30 @@ describe('PostgresGuildSyncStore', { skip: !url }, () => {
             );
             assert.equal(cleared.mapRows, 0);
             assert.equal((await store.loadObjectMap(link)).length, 1);
+        });
+
+        it('removes skip records only for the reset job', async () => {
+            const reset = await thread('skip-reset', true);
+            const resetJob = await job('skip-reset', 3);
+            const keptJob = await job('skip-keep', 4);
+            const skips = () =>
+                db.query<{ jobId: string }>(
+                    `SELECT "jobId" FROM ${TABLES.historySkips} WHERE "jobId" IN ($1,$2)`,
+                    { bind: [resetJob, keptJob], type: QueryTypes.SELECT }
+                );
+            assert.equal((await skips()).length, 2);
+
+            await store.forgetCopiedThread(
+                link,
+                {
+                    rowId: reset.id,
+                    discordId: 'skip-reset',
+                    fluxerId: 'f-skip-reset',
+                },
+                { runId: randomUUID(), gone: false },
+                now
+            );
+            assert.deepEqual(await skips(), [{ jobId: keptJob }]);
         });
     });
 

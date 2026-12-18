@@ -11,7 +11,7 @@ export type JobKind = 'channel' | 'thread';
  * - pending: known, nothing copied yet
  * - importing: copying past messages up to the cutoff
  * - ready: a channel copied up to now and waiting to be bridged
- * - done: finished; new messages come through the relay
+ * - done: finished or closed because the thread pair disappeared
  * - failed: stopped after repeated errors outside any one message, see
  *   lastError. An admin can retry it unless a delivery is unresolved.
  */

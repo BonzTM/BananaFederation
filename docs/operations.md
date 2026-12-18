@@ -71,6 +71,22 @@ For PostgreSQL after add-on migration 00018, run `node dist/tools/queueReview.js
 
 The CLI cannot authorize or apply repairs. See [channel delivery](design/relay-catch-up.md#channel-delivery) for scope and retention.
 
+## History import results
+
+On each apply pass, the [history store](../src/modules/history/store.ts) closes up to 100 failed thread jobs per link. The job must have a Fluxer ID, `failingId = target` and the exact error `Unknown Channel`. The latest Discord snapshot must omit the thread and show no public or private thread listing gap for its parent. With an unknown parent, any gap blocks closure. An active guild-sync mapping also blocks closure. Without a snapshot the importer waits.
+
+The job becomes `done` with the note `closed: the thread no longer exists`. It leaves the failed count and the retry queue. Guild-sync can still reset a job when it restores a copy. Other failures retain their usual retry behavior.
+
+Migration [00023](../src/core/db/moduleMigrations/00023-history-results.ts) records up to 100 recent skips per job. Earlier lost reasons cannot be reconstructed. A streak reversal removes its records. When guild-sync resets a job, it clears that job’s skip records in the same transaction. There is no history status command. To inspect the latest skips with read-only access to the bridge database, run
+
+```sql
+SELECT j."guildLinkId", s."jobId", s."discordMessageId", s."skippedAt", s.reason
+FROM addon_history_skips s JOIN addon_history_jobs j ON j.id = s."jobId"
+ORDER BY s."skippedAt" DESC LIMIT 20;
+```
+
+The admin channel receives a completion notice when the copied, skipped, failed or closed count changes. The first completed pass after upgrade can repeat a previous result once. Earlier versions kept no delivery record. A crash or database failure after Discord accepts a notice but before the bridge saves its key can also repeat it. The importer retries failed notices on later passes and logs one warning per link and result per process. Downgrading migration 00023 drops skip details and saved notice keys.
+
 ## Unconfirmed history delivery
 
 The [importer](../src/modules/history/importer.ts) retries automatically after a timeout or server error. Before resending, it checks up to 100 recent messages in the destination channel or thread. It adopts an unclaimed copy from the same webhook with matching text. When the reservation time is available, the importer ignores posts more than three minutes older than the reservation. This check also applies to records without a text hash. A failed lookup leaves the reservation for another pass.

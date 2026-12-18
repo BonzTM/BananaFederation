@@ -21,7 +21,13 @@ export interface HistoryStore {
     listOpenJobs(guildLinkId: string): Promise<HistoryJob[]>;
     /** Only the columns planning needs, for every job up to MAX_JOBS. */
     jobKeys(guildLinkId: string): Promise<JobKey[]>;
-    jobTotals(guildLinkId: string): Promise<JobTotals>;
+    jobTotals(guildLinkId: string): Promise<JobTotals & { closed: number }>;
+    closeGoneThreads(
+        id: string,
+        protectedIds: string[],
+        gaps: readonly string[],
+        now: Date
+    ): Promise<void>;
     /**
      * True while a job waits for a time rather than for work: a channel
      * copied and waiting for its bridge, or an open job in a backoff.
@@ -36,7 +42,12 @@ export interface HistoryStore {
         parentDiscordId: string | null,
         now: Date
     ): Promise<void>;
-    updateJob(jobId: string, patch: JobPatch, now: Date): Promise<void>;
+    updateJob(
+        jobId: string,
+        patch: JobPatch,
+        now: Date,
+        reason?: string
+    ): Promise<void>;
     /** Records a message before it is sent, so the next pass can check for a copy. */
     startMessage(
         message: ImportedMessage,
@@ -241,7 +252,9 @@ export const MAX_JOBS = MAX_MAP_ROWS;
 /** A job neither done nor failed. */
 const OPEN = `status NOT IN ('done', 'failed')`;
 
-function totalsOf(row: Row | undefined): JobTotals {
+export const CLOSED_THREAD = 'closed: the thread no longer exists';
+
+function totalsOf(row: Row | undefined) {
     // count() and sum() are bigint, which pg returns as text.
     const num = (field: string) => {
         const value = Number(row?.[field] ?? 0);
@@ -256,6 +269,7 @@ function totalsOf(row: Row | undefined): JobTotals {
         imported: num('imported'),
         skipped: num('skipped'),
         failed: num('failed'),
+        closed: num('closed'),
     };
 }
 
@@ -297,15 +311,58 @@ export class PostgresHistoryStore implements HistoryStore {
         });
     }
 
-    async jobTotals(guildLinkId: string): Promise<JobTotals> {
+    async lastResult(id: string) {
+        const [row] = await this.db.query<Row>(
+            `SELECT "historyResult" FROM ${TABLES.settings} WHERE "guildLinkId"=$1`,
+            { bind: [id], type: QueryTypes.SELECT }
+        );
+        if (!row) throw new HistoryDataError('Missing history settings');
+        return optStr(row, 'historyResult');
+    }
+
+    async saveResult(id: string, key: string) {
+        const rows = await this.db.query(
+            `UPDATE ${TABLES.settings} SET "historyResult"=$2 WHERE "guildLinkId"=$1 RETURNING "guildLinkId"`,
+            { bind: [id, key], type: QueryTypes.SELECT }
+        );
+        if (rows.length !== 1)
+            throw new HistoryDataError('Missing history settings');
+    }
+
+    async closeGoneThreads(
+        id: string,
+        protectedIds: string[],
+        gaps: readonly string[],
+        now: Date
+    ) {
+        await this.db.query(
+            `
+            UPDATE ${TABLES.historyJobs} SET status='done',"lastError"=$4,"retryAt"=NULL,"updatedAt"=$5
+            WHERE id IN (
+                SELECT j.id FROM ${TABLES.historyJobs} j
+                WHERE j."guildLinkId"=$1 AND j.kind='thread' AND j.status='failed'
+                  AND j."failingId"='target' AND j."lastError"='Unknown Channel'
+                  AND j."fluxerId" IS NOT NULL AND j."discordId" <> ALL($2::text[])
+                  AND (cardinality($3::text[])=0 OR j."parentDiscordId" <> ALL($3::text[]))
+                  AND NOT EXISTS (SELECT 1 FROM ${TABLES.objectMap} m
+                      WHERE m."guildLinkId"=$1 AND m.kind='thread' AND m.state='active'
+                      AND m."discordId"=j."discordId")
+                ORDER BY j.id LIMIT 100 FOR UPDATE
+            )`,
+            { bind: [id, protectedIds, gaps, CLOSED_THREAD, now] }
+        );
+    }
+
+    async jobTotals(guildLinkId: string) {
         const rows = await this.db.query<Row>(
             `SELECT count(*) AS jobs,
                     count(*) FILTER (WHERE ${OPEN}) AS open,
                     coalesce(sum(imported), 0) AS imported,
                     coalesce(sum(skipped), 0) AS skipped,
-                    count(*) FILTER (WHERE status = 'failed') AS failed
+                    count(*) FILTER (WHERE status = 'failed') AS failed,
+                    count(*) FILTER (WHERE status='done' AND "lastError"=$2) AS closed
              FROM ${TABLES.historyJobs} WHERE "guildLinkId" = $1`,
-            { bind: [guildLinkId], type: QueryTypes.SELECT }
+            { bind: [guildLinkId, CLOSED_THREAD], type: QueryTypes.SELECT }
         );
         return totalsOf(rows[0]);
     }
@@ -354,7 +411,7 @@ export class PostgresHistoryStore implements HistoryStore {
         );
     }
 
-    async updateJob(jobId: string, patch: JobPatch, now: Date): Promise<void> {
+    private jobUpdate(jobId: string, patch: JobPatch, now: Date) {
         const sets: string[] = [];
         const bind: unknown[] = [jobId];
         for (const column of PATCH_COLUMNS) {
@@ -370,10 +427,48 @@ export class PostgresHistoryStore implements HistoryStore {
         }
         bind.push(now);
         sets.push(`"updatedAt" = $${bind.length}`);
-        await this.db.query(
-            `UPDATE ${TABLES.historyJobs} SET ${sets.join(', ')} WHERE id = $1`,
-            { bind }
-        );
+        const sql = `UPDATE ${TABLES.historyJobs} SET ${sets.join(', ')} WHERE id = $1`;
+        return { sql, bind };
+    }
+
+    async updateJob(
+        jobId: string,
+        patch: JobPatch,
+        now: Date,
+        reason?: string
+    ): Promise<void> {
+        const { sql, bind } = this.jobUpdate(jobId, patch, now);
+        if (patch.skipped === undefined) {
+            await this.db.query(sql, { bind });
+            return;
+        }
+        const ordinal = patch.skipped;
+        await this.db.transaction(async (transaction) => {
+            await this.db.query(sql, { bind, transaction });
+            // A rewind removes the streak. A new skip also clears any old
+            // ordinals left by a reset of this job before reusing them.
+            await this.db.query(
+                `DELETE FROM ${TABLES.historySkips} WHERE "jobId"=$1 AND (ordinal > $2 OR ordinal <= $3)`,
+                {
+                    bind: [
+                        jobId,
+                        reason === undefined ? ordinal : ordinal - 1,
+                        ordinal - 100,
+                    ],
+                    transaction,
+                }
+            );
+            if (reason !== undefined) {
+                await this.db.query(
+                    `INSERT INTO ${TABLES.historySkips} ("jobId",ordinal,"discordMessageId","skippedAt",reason)
+                     VALUES ($1,$2,$3,$4,$5)`,
+                    {
+                        bind: [jobId, ordinal, patch.checkpointId, now, reason],
+                        transaction,
+                    }
+                );
+            }
+        });
     }
 
     async startMessage(
