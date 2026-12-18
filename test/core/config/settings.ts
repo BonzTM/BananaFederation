@@ -244,6 +244,7 @@ const bridgeSettings: Entry[] = [
     number('BF_FLUXER_GUILD_CACHE_LIMIT', 0),
     number('BF_FLUXER_CHANNEL_CACHE_LIMIT', 0),
     flag('BF_DELETE_INVOCATION'),
+    flag('BF_RELAY_TYPING'),
     flag('BF_DISABLE_MESSAGE_QUEUE'),
     bridge(
         'BF_FLUXER_AUTODISCOVERY_DOMAIN',

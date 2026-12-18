@@ -1,5 +1,6 @@
+import * as guard from '../core/platforms/fluxerApiGuard';
 import type { FidelityRef } from '../modules/relay';
-import { applyEdit } from '../modules/relay';
+import { applyEdit, createTypingRelay } from '../modules/relay';
 import {
     Client,
     ClientOptions,
@@ -19,6 +20,7 @@ import FluxerCommandHandler from '../core/commands/FluxerCommandHandler';
 import {
     COMMAND_PREFIX,
     DELETE_INVOCATION,
+    RELAY_TYPING,
     AUTODISCOVERY_FLUXER_DOMAIN,
     FLUXER_TOKEN,
     FLUXER_API_URL,
@@ -47,7 +49,10 @@ import { DiscordStatsService } from '../modules/links';
 import { FluxerStatsService } from '../modules/links';
 import { DbStatsService } from '../modules/links';
 // the relay's channel check (src/modules/relay/channels.ts).
-import { isRelayedFluxerChannel } from '../modules/relay';
+import {
+    isRelayedDiscordChannel,
+    isRelayedFluxerChannel,
+} from '../modules/relay';
 // tells real edits from pin and preview updates.
 import { isContentEdit } from '../modules/relay';
 // relay catch-up (src/modules/relay/catchUp).
@@ -401,6 +406,55 @@ function registerCreate(
     });
 }
 
+function typingRelay({
+    linkService,
+    discordEntityResolver,
+    metricsService,
+}: Services) {
+    return createTypingRelay({
+        destination: 'discord',
+        guard,
+        now: Date.now,
+        lookup: async (id) => {
+            const link = await linkService.getChannelLinkByFluxerChannelId(id);
+            return link?.discordChannelId ?? null;
+        },
+        resolve: async (id) => {
+            const channel = await discordEntityResolver.resolveChannel(id);
+            return channel &&
+                isRelayedDiscordChannel(channel) &&
+                'sendTyping' in channel
+                ? channel
+                : null;
+        },
+        debug: (message) => logger.debug(message),
+        count: (outcome) =>
+            metricsService?.countTyping('fluxer_to_discord', outcome),
+    });
+}
+
+function registerTyping(client: Client, services: Services) {
+    const relay = typingRelay(services);
+    client.on(Events.TypingStart, (event) => {
+        void relay({
+            selfId: client.user?.id,
+            ...event,
+            source: async () => {
+                const user = await client.users.resolve(event.userId);
+                return {
+                    bot: user.bot,
+                    relayed:
+                        !user.bot &&
+                        !guard.isFluxerApiBlocked() &&
+                        isRelayedFluxerChannel(
+                            await client.channels.resolve(event.channelId)
+                        ),
+                };
+            },
+        });
+    });
+}
+
 function registerEvents(client: Client, services: Services) {
     bindClient(client, services);
     const { messageTransformer, relayLive } = createRelay(services);
@@ -410,6 +464,7 @@ function registerEvents(client: Client, services: Services) {
     registerUpdate(client, messageTransformer, services);
     const handleCommand = createCommandHandler(commandRegistry);
     registerCreate(client, relayLive, handleCommand, services);
+    if (RELAY_TYPING) registerTyping(client, services);
 }
 
 const startFluxerClient = (services: Services): Promise<Client> =>

@@ -38,6 +38,10 @@ export default class DiscordEntityResolver implements EntityResolver<
         }
     }
 
+    resolveChannel(channelId: string) {
+        return this.ensureClient().channels.fetch(channelId);
+    }
+
     async fetchChannel(
         guildOrId: string | Guild,
         channelId: string

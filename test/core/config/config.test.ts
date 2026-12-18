@@ -9,6 +9,7 @@ const noFiles = () => assert.fail('unexpected file read');
 it('parses the two-token minimum', () => {
     const result = parseConfig(tokens, noFiles);
     assert.ok(result.ok);
+    assert.equal(result.config.RELAY_TYPING, false);
     assert.equal(result.config.COMMAND_PREFIX, '!b ');
     assert.equal(result.config.DB_DIALECT, 'postgres');
     assert.equal(result.config.MODULES.enabled, false);
@@ -42,6 +43,7 @@ it('parses the full inventory without changing the supplied environment', () => 
         BF_FLUXER_GUILD_CACHE_LIMIT: '0',
         BF_FLUXER_CHANNEL_CACHE_LIMIT: '100',
         BF_DELETE_INVOCATION: 'true',
+        BF_RELAY_TYPING: 'true',
         BF_DISABLE_MESSAGE_QUEUE: 'false',
         BF_FLUXER_AUTODISCOVERY_DOMAIN: 'https://fake.invalid',
         BF_FLUXER_BASE_URL: url,

@@ -137,6 +137,22 @@ export default class MetricsService {
         this.listen(port);
     }
 
+    private readonly typingCounters = new Map<string, Counter<'direction'>>();
+
+    countTyping(direction: string, outcome: 'sent' | 'throttled') {
+        let counter = this.typingCounters.get(outcome);
+        if (!counter) {
+            counter = new Counter({
+                name: `bananafederation_typing_${outcome}_total`,
+                help: `Total typing indicators ${outcome}`,
+                labelNames: ['direction'],
+                registers: [this.registry],
+            });
+            this.typingCounters.set(outcome, counter);
+        }
+        counter.inc({ direction });
+    }
+
     private gauge(name: string, help: string) {
         return new Gauge({ name, help, registers: [this.registry] });
     }

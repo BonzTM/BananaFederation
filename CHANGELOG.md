@@ -4,6 +4,7 @@
 
 ### Added
 
+- Optional two-way typing indicators in linked channels. Set `BF_RELAY_TYPING=true` to show the bridge bot typing.
 - Name sync checks the Fluxer installer version and storage layout before writes. It retries automatically after a repair. Offline history repair uses the same layout check.
 - A documented migration path from the previous bridge on PostgreSQL.
 - Independent BananaFederation repository, source provenance, branding and check-only CI.

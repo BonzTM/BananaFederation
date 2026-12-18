@@ -43,6 +43,10 @@ export default class FluxerEntityResolver implements EntityResolver<
         }
     }
 
+    resolveChannel(channelId: string) {
+        return this.ensureClient().channels.resolve(channelId);
+    }
+
     async fetchChannel(
         guildOrId: string | Guild,
         channelId: string

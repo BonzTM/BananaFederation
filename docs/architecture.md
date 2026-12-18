@@ -139,6 +139,8 @@ Trace an ordinary channel message through two queues with different jobs.
 1. **Select the event.** [Discord](../src/wiring/discordEvents.ts) and [Fluxer](../src/wiring/fluxerEvents.ts)
    register `MessageCreate` listeners. They skip the client's own messages and keep command strings out of live relay.
    [Channel checks](../src/modules/relay/channels.ts) leave threads to the thread relay.
+   With `BF_RELAY_TYPING=true`, each client registers `typingStart` immediately after `messageCreate` and starts the [typing relay](../src/modules/relay/typing.ts) without waiting for catch-up or delivery.
+   Each new Fluxer client gets a fresh listener and throttle for sends to Discord, while the Discord listener keeps its throttle and resolves channels through the current Fluxer client.
 2. **Order the work.** The [catch-up gate](../src/modules/relay/catchUp/gate.ts) queues work in memory by source platform and channel.
    Live traffic waits behind a recovery pass that holds that channel.
    During recovery the gate checks for existing copies or queued work before relaying.

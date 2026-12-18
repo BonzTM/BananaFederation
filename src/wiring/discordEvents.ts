@@ -1,5 +1,5 @@
 import type { FidelityRef } from '../modules/relay';
-import { applyEdit } from '../modules/relay';
+import { applyEdit, createTypingRelay } from '../modules/relay';
 import {
     Client,
     type ClientOptions,
@@ -11,11 +11,12 @@ import {
 import {
     COMMAND_PREFIX,
     DELETE_INVOCATION,
+    RELAY_TYPING,
     DISCORD_TOKEN,
 } from '../core/config/env';
 import { EmbedColors } from '../core/commands/embeds';
 import logger from '../core/logger/logger';
-import { isFluxerApiBlocked } from '../core/platforms/fluxerApiGuard';
+import * as guard from '../core/platforms/fluxerApiGuard';
 import CommandRegistry from '../core/commands/CommandRegistry';
 import DiscordCommandHandler from '../core/commands/DiscordCommandHandler';
 import {
@@ -41,7 +42,10 @@ import { DiscordStatsService } from '../modules/links';
 import StatsDiscordCommandHandler from '../modules/links/commands/discord/StatsDiscordCommandHandler';
 import { DbStatsService } from '../modules/links';
 // the relay's channel check (src/modules/relay/channels.ts).
-import { isRelayedDiscordChannel } from '../modules/relay';
+import {
+    isRelayedDiscordChannel,
+    isRelayedFluxerChannel,
+} from '../modules/relay';
 // the add-on extension type (src/wiring/bootstrap.ts).
 import type { DiscordClientExtension } from './bootstrap';
 // tells real edits from pin and preview updates.
@@ -75,6 +79,7 @@ function clientOptions(extend: Partial<DiscordClientExtension>): ClientOptions {
             GatewayIntentBits.Guilds,
             GatewayIntentBits.GuildMessages,
             GatewayIntentBits.MessageContent,
+            ...(RELAY_TYPING ? [GatewayIntentBits.GuildMessageTyping] : []),
             ...(extend.intents ?? []),
         ],
         partials: [
@@ -252,7 +257,7 @@ function registerDelete(
             );
             if (!guildLink) return;
 
-            if (isFluxerApiBlocked()) return;
+            if (guard.isFluxerApiBlocked()) return;
 
             const msg = await fluxerEntityResolver.fetchMessage(
                 guildLink.fluxerGuildId,
@@ -410,6 +415,45 @@ function registerCreate(
     });
 }
 
+function typingRelay({
+    linkService,
+    fluxerEntityResolver,
+    metricsService,
+}: Services) {
+    return createTypingRelay({
+        destination: 'fluxer',
+        guard,
+        now: Date.now,
+        lookup: async (id) => {
+            const link = await linkService.getChannelLinkByDiscordChannelId(id);
+            return link?.fluxerChannelId ?? null;
+        },
+        resolve: async (id) => {
+            const channel = await fluxerEntityResolver.resolveChannel(id);
+            return isRelayedFluxerChannel(channel) ? channel : null;
+        },
+        debug: (message) => logger.debug(message),
+        count: (outcome) =>
+            metricsService?.countTyping('discord_to_fluxer', outcome),
+    });
+}
+
+function registerTyping(client: Client, services: Services) {
+    const relay = typingRelay(services);
+    client.on(Events.TypingStart, (event) => {
+        void relay({
+            selfId: client.user?.id,
+            channelId: event.channel.id,
+            guildId: event.guild?.id,
+            userId: event.user.id,
+            source: async () => ({
+                bot: event.user.bot,
+                relayed: isRelayedDiscordChannel(event.channel),
+            }),
+        });
+    });
+}
+
 function registerEvents(client: Client, services: Services) {
     bindClient(client, services);
     const { messageTransformer, relayLive } = createRelay(services);
@@ -419,6 +463,7 @@ function registerEvents(client: Client, services: Services) {
     registerUpdate(client, messageTransformer, services);
     const handleCommand = createCommandHandler(commandRegistry);
     registerCreate(client, relayLive, handleCommand, services);
+    if (RELAY_TYPING) registerTyping(client, services);
 }
 
 const startDiscordClient = (services: Services): Promise<Client> =>

@@ -33,3 +33,4 @@ export {
 export type { WebhookService, WebhookMessageData } from './WebhookService';
 export type { default as MessageQueueService } from './MessageQueueService';
 export { applyEdit } from './messageRelay/applyEdit';
+export { createTypingRelay } from './typing';

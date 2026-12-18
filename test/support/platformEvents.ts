@@ -1,3 +1,6 @@
+import * as guard from '../../src/core/platforms/fluxerApiGuard';
+import { TextChannel, ThreadChannel } from '@fluxerjs/core';
+import { GatewayIntentBits } from 'discord.js';
 import type { FidelityRef } from '../../src/modules/relay';
 import { FidelityService } from '../../src/modules/relay/fidelity/service';
 import {
@@ -92,11 +95,22 @@ function clients() {
         setFluxerClient: recorder(undefined),
     };
 }
-function resolver() {
+function resolver(fluxer = false) {
+    const sendTyping = recorder(undefined);
+    const channel = fluxer
+        ? Object.create(TextChannel.prototype)
+        : {
+              isTextBased: () => true,
+              isDMBased: () => false,
+              isThread: () => false,
+          };
+    Object.assign(channel, { sendTyping });
     const remove = recorder(undefined);
     return {
         ...clients(),
         remove,
+        sendTyping,
+        resolveChannel: recorder(channel),
         fetchMessage: recorder({ delete: remove }),
         fetchEmojis: recorder(['emoji']),
     };
@@ -120,7 +134,7 @@ function services() {
         fluxerStatsService: { setClient: recorder(undefined) },
         dbStatsService: {},
         discordEntityResolver: resolver(),
-        fluxerEntityResolver: resolver(),
+        fluxerEntityResolver: resolver(true),
         queueService: {
             submit: recorder(undefined),
             drain: recorder(undefined),
@@ -130,10 +144,23 @@ function services() {
     };
 }
 
-function fixtures(t: TestContext, platform: Platform, domain?: string) {
+function fixtures(
+    t: TestContext,
+    platform: Platform,
+    domain?: string,
+    typing = false
+) {
     const mocks = modules(t);
     const discovery = recorder(undefined);
+    const user = t.mock.fn(async (id: string) => ({ id, bot: id === 'bot' }));
+    const channel = t.mock.fn(async (id: string) =>
+        id === 'thread'
+            ? Object.create(ThreadChannel.prototype)
+            : platform.message().channel
+    );
     class Client extends Gateway {
+        readonly users = { resolve: user };
+        readonly channels = { resolve: channel };
         static async fromDiscovery(host: string, options: unknown) {
             await discovery(host, options);
             return new Client(options);
@@ -151,12 +178,13 @@ function fixtures(t: TestContext, platform: Platform, domain?: string) {
         FLUXER_TOKEN: 'fake-fluxer',
         COMMAND_PREFIX: '!b ',
         DELETE_INVOCATION: true,
+        RELAY_TYPING: typing,
         FLUXER_CHANNEL_CACHE_LIMIT: 32,
         FLUXER_GUILD_CACHE_LIMIT: 16,
         AUTODISCOVERY_FLUXER_DOMAIN: domain,
         FLUXER_API_URL: 'https://api.invalid',
     });
-    return { ...mocks, discovery };
+    return { ...mocks, discovery, user, channel };
 }
 
 function collaborators(
@@ -208,6 +236,7 @@ export async function start(
     options: {
         extend?: object;
         gated?: boolean;
+        typing?: boolean;
         domain?: string;
         fidelityRef?: FidelityRef;
     } = {}
@@ -217,7 +246,12 @@ export async function start(
         apis: ['Date', 'setInterval', 'setTimeout'],
         now: 1700000000000,
     });
-    const { load, logger, discovery } = fixtures(t, platform, options.domain);
+    const { load, logger, discovery, user, channel } = fixtures(
+        t,
+        platform,
+        options.domain,
+        options.typing
+    );
     const calls = collaborators(t, load, platform);
     const copied = recorder(false);
     const gate = new RelayGate(copied, logger, true);
@@ -232,7 +266,18 @@ export async function start(
     assert.ok(client instanceof Gateway);
     assert.equal(client.token, 'fake-' + side);
     const logs = () => logger.entries.map((e) => e.message);
-    return { client, ...deps, ...calls, logs, logger, gate, copied, discovery };
+    return {
+        client,
+        ...deps,
+        ...calls,
+        logs,
+        logger,
+        gate,
+        copied,
+        discovery,
+        user,
+        channel,
+    };
 }
 
 function liveRenderingCase(platform: Platform) {
@@ -258,6 +303,7 @@ function liveRenderingCase(platform: Platform) {
 
 export function eventCases(platform: Platform) {
     const { name, side, hook, message, setter } = platform;
+    typingCases(platform);
     liveRenderingCase(platform);
     commandCases(platform);
     changeCases(platform);
@@ -484,4 +530,113 @@ function changeCases(platform: Platform) {
         assert.deepEqual(resolver.remove.calls, [[], []]);
         assert.deepEqual(links.deleteMessageLink.calls, [['pair']]);
     });
+}
+
+function typingFilterCases(platform: Platform) {
+    it('skips typing in an unlinked channel', async (t) => {
+        const f = await start(t, platform, { typing: true });
+        const lookup = t.mock.method(
+            f.linkService,
+            platform.channelLookup,
+            async () => null
+        );
+        await emitTyping(platform, f.client, 'user');
+        assert.equal(lookup.mock.callCount(), 1);
+        assert.equal(f.user.mock.callCount(), 0);
+        assert.deepEqual(
+            f[platform.destinationResolver].resolveChannel.calls,
+            []
+        );
+        assert.deepEqual(f[platform.destinationResolver].sendTyping.calls, []);
+    });
+    it('skips typing in threads even with a matching link', async (t) => {
+        const f = await start(t, platform, { typing: true });
+        await emitTyping(platform, f.client, 'user', 'thread');
+        assert.deepEqual(f[platform.destinationResolver].sendTyping.calls, []);
+    });
+    it('performs no typing resolution or send while Fluxer is blocked', async (t) => {
+        const f = await start(t, platform, { typing: true });
+        t.after(guard.markFluxerApiOk);
+        guard.markFluxerApiBlocked();
+        await emitTyping(platform, f.client, 'user');
+        assert.equal(f.user.mock.callCount(), 0);
+        assert.equal(f.channel.mock.callCount(), 0);
+        assert.deepEqual(
+            f[platform.destinationResolver].resolveChannel.calls,
+            []
+        );
+        assert.deepEqual(f[platform.destinationResolver].sendTyping.calls, []);
+    });
+}
+
+function typingCases(platform: Platform) {
+    typingFilterCases(platform);
+    it('makes no typing calls with the switch off', async (t) => {
+        const f = await start(t, platform);
+        assert.ok(!f.client.registrations.includes('on typingStart'));
+        await f.client.send('messageCreate', platform.message());
+        assert.deepEqual(f[platform.destinationResolver].sendTyping.calls, []);
+    });
+    it('adds typing last and relays to the linked channel without echoing bot events', async (t) => {
+        const f = await start(t, platform, { typing: true, gated: true });
+        assert.deepEqual(f.client.registrations, [
+            'once ' + platform.ready,
+            'on error',
+            'on messageDelete',
+            'on messageUpdate',
+            'on messageCreate',
+            'on typingStart',
+        ]);
+        if (platform.side === 'discord')
+            assert.partialDeepStrictEqual(f.client.options, {
+                intents: [
+                    GatewayIntentBits.Guilds,
+                    GatewayIntentBits.GuildMessages,
+                    GatewayIntentBits.MessageContent,
+                    GatewayIntentBits.GuildMessageTyping,
+                ],
+            });
+        const emit = (id: string) => emitTyping(platform, f.client, id);
+        const target = f[platform.destinationResolver];
+        await f.gate.exclusive(platform.side, 'room', async () => {
+            await emit('user');
+            assert.deepEqual(target.sendTyping.calls, [[]]);
+        });
+        assert.deepEqual(target.resolveChannel.calls, [
+            [platform.destination[1]],
+        ]);
+        assert.deepEqual(target.sendTyping.calls, [[]]);
+        t.mock.timers.tick(8000);
+        await emit('self');
+        await emit('bot');
+        assert.deepEqual(target.sendTyping.calls, [[]]);
+        assert.deepEqual(f.queueService.submit.calls, []);
+    });
+}
+
+async function emitTyping(
+    platform: Platform,
+    client: Gateway,
+    id: string,
+    channelId = 'room'
+) {
+    const payload =
+        platform.side === 'discord'
+            ? {
+                  guild: { id: 'guild' },
+                  channel: {
+                      ...platform.message().channel,
+                      id: channelId,
+                      isThread: () => channelId === 'thread',
+                  },
+                  user: { id, bot: id === 'bot' },
+              }
+            : {
+                  channelId,
+                  guildId: 'guild',
+                  userId: id,
+                  timestamp: 123,
+              };
+    await client.send('typingStart', payload);
+    await new Promise<void>((resolve) => setImmediate(resolve));
 }

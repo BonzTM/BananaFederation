@@ -12,6 +12,16 @@ Let the old bridge drain its queue. Stop it and back up the file. For a fresh st
 
 The bridge reads [settings](../src/core/config/config.ts) once at startup. Invalid values stop startup. The bridge lists all problems together, including invalid switches and limits for disabled features. Use `true`, `1`, `yes`, `false`, `0` or `no` for switches. Case does not matter. Remove surrounding spaces. Restart after changing settings.
 
+### Typing indicators
+
+Set `BF_RELAY_TYPING=true` and restart to relay typing in both directions. The default is `false`.
+This adds Discord’s non-privileged [GuildMessageTyping intent](https://docs.discord.com/developers/events/gateway#gateway-intents).
+People in the linked channel see the bridge bot typing. Neither platform lets the bot display the remote person’s name.
+The bridge sends no message. It skips DMs, threads and bots. Like live messages, typing ignores `BF_ADDONS_EXCLUDE_CHANNELS`.
+
+[Discord](https://docs.discord.com/developers/resources/channel#trigger-typing-indicator) and the [Fluxer client](https://github.com/fluxerapp/fluxer/blob/1081e1b19e9b56e14e7a371214f1311556dea8b8/fluxer_app/src/features/typing/rolling/TypingSendThrottle.ts) expire indicators after 10 seconds.
+The bridge allows one send per destination channel every 8 seconds, matching Fluxer’s refresh interval. It drops failed indicators without queueing or retrying them.
+
 ## Configure the bots
 
 **Warning.** Tokens allow live writes. Never share applications with another running bridge. Keep credentials outside version control.
