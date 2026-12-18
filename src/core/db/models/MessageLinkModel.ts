@@ -53,6 +53,9 @@ MessageLinkModel.init(
             {
                 fields: ['guildLinkId'],
             },
+            {
+                fields: ['channelLinkId'],
+            },
         ],
     }
 );

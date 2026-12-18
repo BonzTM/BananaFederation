@@ -4,6 +4,8 @@ import { MessageLink } from '../entities/MessageLink';
 import { MessageLinkRepository } from '../repositories/MessageLinkRepository';
 
 export class CachedMessageLinkRepository implements MessageLinkRepository {
+    private generation = 0;
+    private countGeneration = 0;
     private cache: LRUCache<string, MessageLink>;
     private metaCache: LRUCache<string, number>;
 
@@ -45,16 +47,16 @@ export class CachedMessageLinkRepository implements MessageLinkRepository {
             fluxerMessageId
         );
 
+        this.invalidateCount();
+        const generation = this.generation;
         const created =
             await this.repository.getMessageLinkByDiscordMessageId(
                 discordMessageId
             );
 
-        if (created) {
+        if (created && generation === this.generation) {
             this.primeCache(created);
         }
-
-        this.metaCache.delete('count');
     }
 
     async deleteMessageLink(id: string): Promise<void> {
@@ -62,12 +64,13 @@ export class CachedMessageLinkRepository implements MessageLinkRepository {
 
         await this.repository.deleteMessageLink(id);
 
+        this.generation++;
+        this.invalidateCount();
         if (!existing) return;
 
         this.cache.delete(this.idKey(existing.id));
         this.cache.delete(this.discordKey(existing.discordMessageId));
         this.cache.delete(this.fluxerKey(existing.fluxerMessageId));
-        this.metaCache.delete('count');
     }
 
     async deleteByGuildLinkId(
@@ -75,32 +78,30 @@ export class CachedMessageLinkRepository implements MessageLinkRepository {
         transaction?: Transaction
     ): Promise<void> {
         await this.repository.deleteByGuildLinkId(guildLinkId, transaction);
-        const invalidate = () => {
-            for (const [key, value] of this.cache.entries()) {
-                if (value.guildLinkId === guildLinkId) {
-                    this.cache.delete(key);
-                    this.cache.delete(this.idKey(value.id));
-                    this.cache.delete(this.discordKey(value.discordMessageId));
-                    this.cache.delete(this.fluxerKey(value.fluxerMessageId));
-                }
-            }
-            this.metaCache.delete('count');
-        };
+        const invalidate = () =>
+            this.invalidateLinks('guildLinkId', guildLinkId);
         if (transaction) transaction.afterCommit(invalidate);
         else invalidate();
     }
 
     async deleteByChannelLinkId(channelLinkId: string): Promise<void> {
         await this.repository.deleteByChannelLinkId(channelLinkId);
+        this.invalidateLinks('channelLinkId', channelLinkId);
+    }
 
+    // Channel deletions cascade in PostgreSQL without a message repository call.
+    invalidateLinks(field: 'channelLinkId' | 'guildLinkId', id: string) {
+        this.generation++;
+        this.invalidateCount();
+        const keys: string[] = [];
         for (const [key, value] of this.cache.entries()) {
-            if (value.channelLinkId === channelLinkId) {
-                this.cache.delete(key);
-                this.cache.delete(this.idKey(value.id));
-                this.cache.delete(this.discordKey(value.discordMessageId));
-                this.cache.delete(this.fluxerKey(value.fluxerMessageId));
-            }
+            if (value[field] === id) keys.push(key);
         }
+        for (const key of keys) this.cache.delete(key);
+    }
+
+    private invalidateCount() {
+        this.countGeneration++;
         this.metaCache.delete('count');
     }
 
@@ -109,10 +110,11 @@ export class CachedMessageLinkRepository implements MessageLinkRepository {
         const cached = this.cache.get(key);
         if (cached) return cached;
 
+        const generation = this.generation;
         const result = await this.repository.getMessageLinkById(id);
         if (!result) return null;
 
-        this.primeCache(result);
+        if (generation === this.generation) this.primeCache(result);
         return result;
     }
 
@@ -123,6 +125,7 @@ export class CachedMessageLinkRepository implements MessageLinkRepository {
         const cached = this.cache.get(key);
         if (cached) return cached;
 
+        const generation = this.generation;
         const result =
             await this.repository.getMessageLinkByDiscordMessageId(
                 discordMessageId
@@ -130,7 +133,7 @@ export class CachedMessageLinkRepository implements MessageLinkRepository {
 
         if (!result) return null;
 
-        this.primeCache(result);
+        if (generation === this.generation) this.primeCache(result);
         return result;
     }
 
@@ -141,6 +144,7 @@ export class CachedMessageLinkRepository implements MessageLinkRepository {
         const cached = this.cache.get(key);
         if (cached) return cached;
 
+        const generation = this.generation;
         const result =
             await this.repository.getMessageLinkByFluxerMessageId(
                 fluxerMessageId
@@ -148,7 +152,7 @@ export class CachedMessageLinkRepository implements MessageLinkRepository {
 
         if (!result) return null;
 
-        this.primeCache(result);
+        if (generation === this.generation) this.primeCache(result);
         return result;
     }
 
@@ -156,8 +160,10 @@ export class CachedMessageLinkRepository implements MessageLinkRepository {
         const cached = this.metaCache.get('count');
         if (cached !== undefined) return cached;
 
+        const generation = this.countGeneration;
         const count = await this.repository.getMessageLinksCount();
-        this.metaCache.set('count', count);
+        if (generation === this.countGeneration)
+            this.metaCache.set('count', count);
         return count;
     }
 

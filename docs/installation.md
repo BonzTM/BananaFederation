@@ -94,7 +94,7 @@ Use a host reachable from inside the bridge container. The [bridge-only service]
 
 1. Validate with `docker compose config -q`.
 2. Start with `docker compose up -d`.
-3. Inspect `docker compose logs bananafederation` for `Database migrations up to date.` and both bot invite links.
+3. Inspect `docker compose logs bananafederation` for `Database migrations up to date.` and both bot invite links. A fresh database runs base migrations through `00004-message-link-channel-index.js`.
 4. Install each bot in its intended server using the logged link.
 5. Check View Channel, Send Messages, Embed Links, Attach Files, Read Message History and Manage Webhooks on both test channels.
 6. Check [readiness](operations.md#diagnostics).

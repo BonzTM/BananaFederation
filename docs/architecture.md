@@ -230,6 +230,10 @@ For [existing pairs](../src/modules/web/routes/linkRoutes.ts), permission on eit
   Cleanup deletes the webhooks only after the database removal succeeds.
   A failed cleanup leaves a log entry for [operator review](operations.md#dashboard-link-operations).
 
+The [link caches](../src/modules/links/db/cachedrepos/) invalidate transactional removals after commit.
+Channel removal also invalidates message links deleted by the database cascade.
+Message counts have a separate generation so creating a message link preserves unrelated lookup results. A read that spans invalidation returns its snapshot to the caller but cannot cache it.
+
 ## Feature modules
 
 [modules.ts](../src/wiring/modules.ts) registers `guildSync`, `history`, `identity`, `archive` and `nameSync` in that order.
@@ -317,7 +321,7 @@ Sequelize manages the connection. Umzug runs migrations and records their names 
 
 | Ledger | Contents and discovery |
 | --- | --- |
-| `SequelizeMeta` | [Base migrator](../src/core/db/migrator.ts) discovers compiled `migrations/*.js` for links, the delivery queue and recovery. It records filenames such as `00001-baseline.js`. |
+| `SequelizeMeta` | [Base migrator](../src/core/db/migrator.ts) loads `.ts` files from source or `.js` files from the build, ignoring declarations, for links, the delivery queue and recovery. It records filenames such as `00001-baseline.js`. |
 | `addon_migrations` | [Module migrator](../src/core/db/moduleMigrator.ts) runs an explicit ordered list for settings, mappings, threads, identity, archive and history. It records names without extensions, such as `00001-addon-baseline`. |
 
 The [module ledger](../src/core/db/schema.ts) uses a separate Sequelize model to avoid reusing the base ledger.
@@ -329,16 +333,16 @@ This is a review rule. The runners do not check file hashes.
 ### Adding a migration
 
 1. Choose the ledger that owns the data.
-2. Add the next numbered TypeScript file beside [base 00003](../src/core/db/migrations/00003-relay-recovery.ts)
+2. Add the next numbered TypeScript file beside [base 00004](../src/core/db/migrations/00004-message-link-channel-index.ts)
    or [module 00020](../src/core/db/moduleMigrations/00020-history-outcomes.ts).
 3. Implement `up` and `down` using the neighboring migration's query interface.
 4. For a module migration, import the file in [moduleMigrator.ts](../src/core/db/moduleMigrator.ts).
 5. Append its name, `up` and `down` to `MIGRATIONS` there.
-   The base migrator discovers compiled files automatically.
+   The base migrator discovers files matching its own extension automatically.
 6. Update affected [models](../src/core/db/models/index.ts) or [module table definitions](../src/core/db/schema.ts).
 7. Update the module list in [addon-tables.test.ts](../test/integration/addon-tables.test.ts) for a new module migration.
 8. Adjust the expected first-run count in [compose.sh](../test/rehearsal/compose.sh) for that migration.
-9. For a base migration, add explicit imports and calls where needed in [links](../test/integration/links.test.ts), [history resolution](../test/integration/history-resolution.test.ts) and [catch-up store cases](../test/modules/relay/catch-up-store-cases.ts).
+9. For a base migration, update the expected names in [migrator tests](../test/core/db/migrator.test.ts) and check [links](../test/integration/links.test.ts), [history resolution](../test/integration/history-resolution.test.ts) and [catch-up store cases](../test/modules/relay/catch-up-store-cases.ts).
 10. For a new base migration, update the expected count in the [archive rehearsal](../test/rehearsal/archive.ts), which discovers compiled files.
 11. Test a fresh database and a populated upgrade in [integration](../test/integration/).
 12. Check a second startup for pending work using the [image rehearsal](../test/rehearsal/image.sh).
@@ -387,8 +391,8 @@ The [layout check](../src/modules/fluxer-db/rewrite/preflight.ts) cannot prove t
 
 Use [Node 24](../.nvmrc) and [pnpm 10.27.0](../package.json) from the repository root.
 Install with `corepack pnpm install --frozen-lockfile`.
-For [local development](../README.md#local-development), use `pnpm start` to compile and run the bridge so base migrations apply.
-[Watch mode](../Taskfile.dev.yml) runs TypeScript from `src/`, where the [base migrator](../src/core/db/migrator.ts) finds no JavaScript migrations.
+For [local development](../README.md#local-development), run `pnpm start` or [`task dev:bot`](../Taskfile.dev.yml).
+Both use the same `.js` ledger names.
 Run `pnpm --dir dashboard dev` in another terminal for the [development UI](../dashboard/package.json).
 In production, [Express](../src/modules/web/app.ts) serves `dashboard/dist` with `BF_ENABLE_WEB_DASHBOARD=true`, a required `BF_SESSION_SECRET` and [BF_WEB_PORT](../src/core/config/config.ts) (default 9092).
 

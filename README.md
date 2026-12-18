@@ -96,6 +96,7 @@ Use the resulting image ID (`$image`) as `BF_IMAGE` in the [installation guide](
 For a source checkout, configure a private `.env` using the [example](.env.example).
 Run `docker compose -f docker-compose-dev.yml up` to build the bridge and start a private PostgreSQL service with development credentials.
 To run without Compose, configure a fresh PostgreSQL database in `.env`. Run `pnpm start` for the bridge.
+Use `task dev:bot` for hot reload. Both commands apply pending base migrations on startup.
 For the optional dashboard, run `pnpm --dir dashboard dev` in another terminal.
 
 The relay sends real messages even when server sync is in dry-run mode.

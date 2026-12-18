@@ -1,3 +1,4 @@
+import { SequelizeStorage } from 'umzug';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -62,4 +63,27 @@ it('reports both SQLite data and an empty password independently', async (t) => 
 
 it('adds no hints with a password set and no SQLite file', async (t) => {
     assert.deepEqual(await failureMessages(t, false, 'fixture'), []);
+});
+
+it('discovers all base migrations from source with production names', async (t) => {
+    const cache = modules(t);
+    cache.replace('../../src/core/config/env', {
+        DB_NAME: 'fixture',
+        DB_USER: 'fixture',
+    });
+    const { default: db }: typeof import('../../../src/core/db/sequelize') =
+        cache.load('../../src/core/db/sequelize');
+    t.after(() => db.close());
+    const { default: runner }: typeof import('../../../src/core/db/migrator') =
+        cache.load('../../src/core/db/migrator');
+    t.mock.method(SequelizeStorage.prototype, 'executed', async () => []);
+    assert.deepEqual(
+        (await runner.pending()).map((m) => m.name),
+        [
+            '00001-baseline.js',
+            '00002-add-channel-link-indexes.js',
+            '00003-relay-recovery.js',
+            '00004-message-link-channel-index.js',
+        ]
+    );
 });

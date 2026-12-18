@@ -31,6 +31,25 @@ This runbook describes the pre-release code. Use fresh storage and dedicated bot
 8. Verify a second startup, no pending migrations, dashboard authentication, privately scoped metrics, both gateways and a private channel canary. Check create, reply, attachment, edit, delete, reconnect and a real permission denial. Review the configured catch-up window before allowing any historical send.
 9. Re-enable approved capabilities one at a time. Stop on unexplained access changes, missing receipts, repeated reconnects, duplicate copies, migration failures or missing archive bytes. Reconcile before resuming.
 
+### Message link index
+
+[Base migration 00004](../src/core/db/migrations/00004-message-link-channel-index.ts) indexes `message_links."channelLinkId"` for channel removal.
+The base runner leaves transaction control to each migration.
+This migration builds the index [concurrently](https://www.postgresql.org/docs/16/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY) so writes can continue during both scans.
+**Warning.** Do not run a backup or hold an open transaction in the bridge database during the first startup after upgrade.
+The build can wait for older transactions. The [10-second lock timeout and 60-second statement timeout](../src/core/db/sequelize.ts) both apply.
+
+1. Rehearse the build on a restored copy.
+2. Let active backups and long-running transactions finish before startup.
+3. Start one bridge instance. Check for `Database migrations up to date.`
+
+A failed build stops startup. The migration tries to remove any invalid remnant immediately.
+A backup in progress can also block automatic cleanup. After the backup ends, the next startup removes the matching invalid index and retries the build.
+For a lock timeout, wait for the blocking transaction to finish. For a statement timeout, check table size and build duration before retrying. The same 60-second limit applies on every startup.
+If startup fails again, check for blockers and review build duration before restarting.
+A valid matching index stays in place. A conflicting definition stops startup for operator review.
+Downgrade drops the index concurrently and preserves message links.
+
 ## Queue inspection
 
 **Warning.** Queue identifiers can identify private messages. Keep output private. Inspect a fenced snapshot for a consistent list. An in-flight send and an interrupted send can look identical. Do not requeue or delete an unknown entry. Do not disable the queue or downgrade while unresolved work remains.

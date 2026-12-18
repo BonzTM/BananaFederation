@@ -1,14 +1,20 @@
 import type { Transaction } from 'sequelize';
+import type { CachedMessageLinkRepository } from './CachedMessageLinkRepository';
 import NodeCache from 'node-cache';
 import { ChannelLink } from '../entities/ChannelLink';
 import { ChannelLinkRepository } from '../repositories/ChannelLinkRepository';
 
 export class CachedChannelLinkRepository implements ChannelLinkRepository {
+    private generation = 0;
     private cache: NodeCache;
 
     constructor(
         private readonly repository: ChannelLinkRepository,
-        ttlSeconds: number
+        ttlSeconds: number,
+        private readonly messages: Pick<
+            CachedMessageLinkRepository,
+            'invalidateLinks'
+        >
     ) {
         this.cache = new NodeCache({ stdTTL: ttlSeconds });
     }
@@ -51,6 +57,7 @@ export class CachedChannelLinkRepository implements ChannelLinkRepository {
         this.cache.set(this.discordKey(created.discordChannelId), created);
         this.cache.set(this.fluxerKey(created.fluxerChannelId), created);
 
+        this.generation++;
         this.cache.del(this.guildAllKey(created.guildLinkId));
         this.cache.del(this.countKey());
 
@@ -66,12 +73,13 @@ export class CachedChannelLinkRepository implements ChannelLinkRepository {
         const cached = this.cache.get<ChannelLink>(key);
         if (cached) return cached;
 
+        const generation = this.generation;
         const result = await this.repository.findByGuildAndLinkId(
             guildLinkId,
             linkId
         );
 
-        if (result) {
+        if (result && generation === this.generation) {
             this.cache.set(key, result);
         }
 
@@ -89,9 +97,10 @@ export class CachedChannelLinkRepository implements ChannelLinkRepository {
         const cached = this.cache.get<ChannelLink[]>(key);
         if (cached) return cached;
 
+        const generation = this.generation;
         const result = await this.repository.findAllByGuild(guildLinkId);
 
-        this.cache.set(key, result);
+        if (generation === this.generation) this.cache.set(key, result);
 
         return result;
     }
@@ -100,8 +109,9 @@ export class CachedChannelLinkRepository implements ChannelLinkRepository {
         const cached = this.cache.get<ChannelLink>(id);
         if (cached) return cached;
 
+        const generation = this.generation;
         const result = await this.repository.findById(id);
-        if (result) {
+        if (result && generation === this.generation) {
             this.cache.set(id, result);
         }
         return result;
@@ -115,10 +125,11 @@ export class CachedChannelLinkRepository implements ChannelLinkRepository {
         const cached = this.cache.get<ChannelLink>(key);
         if (cached) return cached;
 
+        const generation = this.generation;
         const result =
             await this.repository.findByDiscordChannelId(discordChannelId);
 
-        if (result) {
+        if (result && generation === this.generation) {
             this.cache.set(key, result);
         }
 
@@ -133,10 +144,11 @@ export class CachedChannelLinkRepository implements ChannelLinkRepository {
         const cached = this.cache.get<ChannelLink>(key);
         if (cached) return cached;
 
+        const generation = this.generation;
         const result =
             await this.repository.findByFluxerChannelId(fluxerChannelId);
 
-        if (result) {
+        if (result && generation === this.generation) {
             this.cache.set(key, result);
         }
 
@@ -149,6 +161,8 @@ export class CachedChannelLinkRepository implements ChannelLinkRepository {
 
         await this.repository.deleteById(id);
 
+        this.generation++;
+        this.messages.invalidateLinks('channelLinkId', id);
         this.cache.del(id);
         this.cache.del(this.guildKey(existing.guildLinkId, existing.linkId));
         this.cache.del(this.discordKey(existing.discordChannelId));
@@ -168,6 +182,8 @@ export class CachedChannelLinkRepository implements ChannelLinkRepository {
 
         await this.repository.deleteByGuildLinkId(guildLinkId, transaction);
         const invalidate = () => {
+            this.generation++;
+            this.messages.invalidateLinks('guildLinkId', guildLinkId);
             existingLinks.forEach((link) => {
                 this.cache.del(link.id);
                 this.cache.del(this.guildKey(link.guildLinkId, link.linkId));
@@ -187,8 +203,9 @@ export class CachedChannelLinkRepository implements ChannelLinkRepository {
         const cached = this.cache.get<number>(key);
         if (cached !== undefined) return cached;
 
+        const generation = this.generation;
         const count = await this.repository.getChannelLinksCount();
-        this.cache.set(key, count);
+        if (generation === this.generation) this.cache.set(key, count);
         return count;
     }
 }

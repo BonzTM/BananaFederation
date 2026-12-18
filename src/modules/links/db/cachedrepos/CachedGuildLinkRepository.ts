@@ -4,6 +4,7 @@ import { GuildLink } from '../entities/GuildLink';
 import { GuildLinkRepository } from '../repositories/GuildLinkRepository';
 
 export class CachedGuildLinkRepository implements GuildLinkRepository {
+    private generation = 0;
     private cache: NodeCache;
 
     constructor(
@@ -35,10 +36,11 @@ export class CachedGuildLinkRepository implements GuildLinkRepository {
         const cached = this.cache.get<GuildLink>(key);
         if (cached) return cached;
 
+        const generation = this.generation;
         const result = await this.repository.findById(id);
         if (!result) return null;
 
-        this.primeCache(result);
+        if (generation === this.generation) this.primeCache(result);
         return result;
     }
 
@@ -50,11 +52,12 @@ export class CachedGuildLinkRepository implements GuildLinkRepository {
         const cached = this.cache.get<GuildLink>(key);
         if (cached) return cached;
 
+        const generation = this.generation;
         const result =
             await this.repository.findByDiscordGuildId(discordGuildId);
         if (!result) return null;
 
-        this.primeCache(result);
+        if (generation === this.generation) this.primeCache(result);
         return result;
     }
 
@@ -66,10 +69,11 @@ export class CachedGuildLinkRepository implements GuildLinkRepository {
         const cached = this.cache.get<GuildLink>(key);
         if (cached) return cached;
 
+        const generation = this.generation;
         const result = await this.repository.findByFluxerGuildId(fluxerGuildId);
         if (!result) return null;
 
-        this.primeCache(result);
+        if (generation === this.generation) this.primeCache(result);
         return result;
     }
 
@@ -97,6 +101,7 @@ export class CachedGuildLinkRepository implements GuildLinkRepository {
 
         await this.repository.deleteById(id, transaction);
         const invalidate = () => {
+            this.generation++;
             this.cache.del(this.idKey(existing.id));
             this.cache.del(this.discordKey(existing.discordGuildId));
             this.cache.del(this.fluxerKey(existing.fluxerGuildId));

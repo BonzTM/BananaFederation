@@ -1,3 +1,4 @@
+import { baseMigrations } from './baseMigrations';
 import { statSync } from 'node:fs';
 import path from 'path';
 import { Umzug, SequelizeStorage } from 'umzug';
@@ -15,7 +16,10 @@ import logger from '../logger/logger';
 const storage = new SequelizeStorage({ sequelize });
 
 const umzug = new Umzug({
-    migrations: { glob: path.join(__dirname, 'migrations', '*.js') },
+    migrations: baseMigrations(
+        path.join(__dirname, 'migrations'),
+        path.extname(__filename)
+    ),
     context: sequelize.getQueryInterface(),
     storage,
     logger: undefined,

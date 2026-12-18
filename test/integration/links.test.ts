@@ -3,9 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { QueryTypes, type Sequelize } from 'sequelize';
-import { up as baseline } from '../../src/core/db/migrations/00001-baseline';
-import { up as indexes } from '../../src/core/db/migrations/00002-add-channel-link-indexes';
+import { QueryTypes, UniqueConstraintError, type Sequelize } from 'sequelize';
+import * as channelIndex from '../../src/core/db/migrations/00004-message-link-channel-index';
 import { LinkService } from '../../src/modules/links/LinkService';
 import { prepareDatabase } from './prepareDatabase';
 
@@ -25,9 +24,8 @@ before(async () => {
     process.env.BF_DISCORD_TOKEN = 'fixture';
     process.env.BF_FLUXER_TOKEN = 'fixture';
     db = (await import('../../src/core/db/sequelize')).default;
-    const context = db.getQueryInterface();
-    await baseline({ context, name: '00001-baseline' });
-    await indexes({ context, name: '00002-add-channel-link-indexes' });
+    const { default: runner } = await import('../../src/core/db/migrator');
+    await runner.up({ to: '00003-relay-recovery.js' });
     const { SequelizeGuildLinkRepository } =
         await import('../../src/modules/links/db/sequelizerepos/SequelizeGuildLinkRepository');
     const { SequelizeChannelLinkRepository } =
@@ -226,3 +224,111 @@ for (const platform of ['Discord', 'Fluxer'] as const) {
         }
     );
 }
+
+async function channelIndexOid() {
+    const rows = await db.query<{ oid: number }>(
+        `
+        SELECT indexrelid AS oid FROM pg_index
+        WHERE indrelid = 'message_links'::regclass
+          AND indexrelid = to_regclass('message_links_channel_link_id')
+          AND indisvalid AND indnkeyatts = 1
+          AND pg_get_indexdef(indexrelid, 1, true) = '"channelLinkId"'
+    `,
+        { type: QueryTypes.SELECT }
+    );
+    return rows[0]?.oid;
+}
+
+it('adds the channel index after relay recovery and preserves it on replay', async () => {
+    const { default: runner } = await import('../../src/core/db/migrator');
+    const name = '00004-message-link-channel-index.js';
+    assert.equal(await channelIndexOid(), undefined);
+    assert.deepEqual(
+        (await runner.up({ to: name })).map((m) => m.name),
+        [name]
+    );
+    const oid = await channelIndexOid();
+    assert.ok(oid);
+    await channelIndex.up({ context: db.getQueryInterface(), name });
+    assert.equal(await channelIndexOid(), oid);
+    await runner.down({ step: 1 });
+    assert.equal(await channelIndexOid(), undefined);
+    await runner.up({ to: name });
+    assert.ok(await channelIndexOid());
+});
+
+function indexParams() {
+    return {
+        context: db.getQueryInterface(),
+        name: '00004-message-link-channel-index.js',
+    };
+}
+
+it('repairs an invalid concurrent index left by a failed unique build', async (t) => {
+    const params = indexParams();
+    await channelIndex.down(params);
+    t.after(async () => {
+        await channelIndex.down(params);
+        await channelIndex.up(params);
+    });
+    const { guild, channel, message } = await bridge('index');
+    await links.createMessageLink({
+        guildLinkId: guild.id,
+        channelLinkId: channel.id,
+        discordMessageId: 'duplicate-index',
+        fluxerMessageId: 'duplicate-index',
+    });
+    await assert.rejects(
+        db.query(
+            'CREATE UNIQUE INDEX CONCURRENTLY message_links_channel_link_id ON message_links ("channelLinkId")'
+        ),
+        UniqueConstraintError
+    );
+    await messages.deleteMessageLink(message.id);
+    assert.deepEqual(
+        await db.query(
+            "SELECT indisvalid FROM pg_index WHERE indexrelid = 'message_links_channel_link_id'::regclass",
+            { type: QueryTypes.SELECT }
+        ),
+        [{ indisvalid: false }]
+    );
+    await channelIndex.up(params);
+    assert.ok(await channelIndexOid());
+});
+
+it('refuses a same-named index on another column without dropping it', async (t) => {
+    const params = indexParams();
+    await channelIndex.down(params);
+    t.after(async () => {
+        await db.query('DROP INDEX IF EXISTS message_links_channel_link_id');
+        await channelIndex.up(params);
+    });
+    await db.query(
+        'CREATE INDEX message_links_channel_link_id ON message_links ("guildLinkId")'
+    );
+    await assert.rejects(
+        channelIndex.up(params),
+        /message_links_channel_link_id.*expected.*channelLinkId/
+    );
+    const rows = await db.query(
+        "SELECT pg_get_indexdef('message_links_channel_link_id'::regclass,1,true) AS col",
+        { type: QueryTypes.SELECT }
+    );
+    assert.deepEqual(rows, [{ col: '"guildLinkId"' }]);
+});
+
+it('refuses a hash index on the correct message link column', async (t) => {
+    const params = indexParams();
+    await channelIndex.down(params);
+    t.after(async () => {
+        await db.query('DROP INDEX IF EXISTS message_links_channel_link_id');
+        await channelIndex.up(params);
+    });
+    await db.query(
+        'CREATE INDEX message_links_channel_link_id ON message_links USING hash ("channelLinkId")'
+    );
+    const oid = await channelIndexOid();
+    assert.ok(oid);
+    await assert.rejects(channelIndex.up(params), /expected.*btree/i);
+    assert.equal(await channelIndexOid(), oid);
+});

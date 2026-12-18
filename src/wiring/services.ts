@@ -51,13 +51,15 @@ function createLinks() {
     const messageLinkRepo = new SequelizeMessageLinkRepository();
 
     const cachedGuildLinkRepo = new CachedGuildLinkRepository(guildLinkRepo, 0);
-    const cachedChannelLinkRepo = new CachedChannelLinkRepository(
-        channelLinkRepo,
-        0
-    );
     const cachedMessageLinkRepo = new CachedMessageLinkRepository(
         messageLinkRepo,
         15_000
+    );
+
+    const cachedChannelLinkRepo = new CachedChannelLinkRepository(
+        channelLinkRepo,
+        0,
+        cachedMessageLinkRepo
     );
 
     const linkService = new LinkService(
