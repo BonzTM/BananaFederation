@@ -13,6 +13,8 @@
 - Bulk message deletions are mirrored between Discord and Fluxer through the same path as single deletes.
 - A workflow publishes checked Linux amd64 container images to the GitHub Container Registry. A push to `main` publishes `edge` and a commit tag. A release publishes its version.
 - An index on message links by channel link. An interrupted build is repaired at the next start.
+- Optional message ownership on self-hosted Fluxer. After a member links their accounts, the copies the bridge posted for them become their own messages, and new copies follow. Set `BF_ADDON_MESSAGE_OWNERSHIP=true`. It previews in dry-run mode, honours opt-outs and the kill switch, and keeps a ledger.
+- Fluxer installer version 2, with one scoped function for message ownership. Re-run `deploy/fluxer-bridge.sql` before enabling the feature. Name sync keeps working with version 1.
 
 ### Changed
 
