@@ -1,5 +1,10 @@
+import { up as migrate } from '../../src/core/db/migrations/00005-webhook-token-pending';
+import { rotationConnection } from '../../src/modules/fluxer-db/pool';
+import { bridgeStore } from '../../src/tools/rotationStore';
+import { parseRotation, runRotation } from '../../src/tools/webhookRotation';
+
 import assert from 'node:assert/strict';
-import { it } from 'node:test';
+import { before, after, it } from 'node:test';
 import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
 import { rotationProblem } from '../../src/modules/fluxer-db/rotation';
 
@@ -257,7 +262,21 @@ function lockCase(db: () => Sequelize) {
     });
 }
 
-export function rotationCases(db: () => Sequelize) {
+export function rotationCases(
+    db: () => Sequelize,
+    bridge: () => Sequelize,
+    connect: () => Sequelize
+) {
+    flowCases(db, bridge, connect);
+    it('times out behind the webhook advisory lock', () =>
+        isolated(db(), async (locker) => {
+            await locker('SELECT pg_advisory_xact_lock(907::bigint)');
+            await isolated(db(), async (run) => {
+                await seed(run);
+                await run(role);
+                await refusal(run, args, '55P03');
+            });
+        }));
     accessCases(db);
     invalidCases(db);
     storageCases(db);
@@ -331,4 +350,211 @@ function accessCases(db: () => Sequelize) {
             await run(role);
             await refusal(run, args, '42501');
         }));
+}
+
+const group = '00000000-0000-4000-8000-000000000907';
+const pending =
+    'INSERT INTO fluxer_webhook_rotations ("webhookId","pendingToken") VALUES (\'907\',$1)';
+async function setupFlow(bridge: Sequelize) {
+    await migrate({ name: 'rotation', context: bridge.getQueryInterface() });
+    await bridge.query(
+        'ALTER TABLE guild_links ADD COLUMN "fluxerGuildId" text'
+    );
+    await bridge.query(
+        `INSERT INTO guild_links(id,"fluxerGuildId","createdAt") VALUES ($1,'100',now())`,
+        { bind: [group] }
+    );
+}
+
+async function seedStores(bridge: Sequelize, historyOnly: boolean) {
+    if (!historyOnly)
+        await bridge.query(
+            `INSERT INTO channel_links(id,"guildLinkId","fluxerChannelId","fluxerWebhookId","fluxerWebhookToken")
+        VALUES ($1,$1,'902','907',$2)`,
+            { bind: [group, old] }
+        );
+    for (const source of ['401', '402'])
+        await bridge.query(
+            `INSERT INTO addon_history_jobs(id,"guildLinkId",kind,"discordId","fluxerId",status,"importWebhookId","importWebhookToken","createdAt","updatedAt")
+        VALUES (gen_random_uuid(),$1,'channel',$2,'902','done','907',$3,now(),now())`,
+            { bind: [group, source, old] }
+        );
+}
+async function cleanupFlow(db: Sequelize, bridge: Sequelize) {
+    await bridge.query(
+        `DELETE FROM fluxer_webhook_rotations; DELETE FROM channel_links WHERE "fluxerWebhookId"='907'; DELETE FROM addon_history_jobs WHERE "importWebhookId"='907'`
+    );
+    await db.query('DELETE FROM fluxer_kv WHERE row_key=ANY($1::text[])', {
+        bind: [
+            [
+                key(hook, old),
+                key(hook, next),
+                key(channel, false),
+                key(channel, hook),
+                key(guild, hook),
+            ],
+        ],
+    });
+}
+async function race(bridge: Sequelize, mode: string, step: number) {
+    if (
+        (mode === 'stage current' && step === 1) ||
+        (mode === 'finish link current' && step === 2)
+    )
+        await bridge.query(
+            `UPDATE channel_links SET "fluxerWebhookToken"=$1 WHERE "fluxerWebhookId"='907'`,
+            { bind: [other] }
+        );
+    if (mode === 'stage pending' && step === 1)
+        await bridge.query(pending, { bind: [other] });
+    if ((mode === 'finish pending' && step === 2) || mode === 'clear pending')
+        await bridge.query(
+            'UPDATE fluxer_webhook_rotations SET "pendingToken"=$1',
+            { bind: [other] }
+        );
+    if ((mode === 'finish current' && step === 2) || mode === 'clear current')
+        await bridge.query(
+            `UPDATE addon_history_jobs SET "importWebhookToken"=$1 WHERE "importWebhookId"='907' AND "discordId"='401'`,
+            { bind: [other] }
+        );
+}
+
+async function runFlow(
+    db: Sequelize,
+    bridge: Sequelize,
+    connect: () => Sequelize,
+    mode: string
+) {
+    const store = bridgeStore(bridge);
+    const lines: string[] = [];
+    const recovering = mode.startsWith('clear');
+    if (recovering) await bridge.query(pending, { bind: [next] });
+    let step = 0;
+    const status = await runRotation(
+        {
+            ...store,
+            busy: async () => false,
+            open: () => rotationConnection(connect()),
+            generate: () => next,
+            get: fetch,
+            write: (line) => lines.push(line),
+            transaction: async (work) => {
+                step++;
+                if (!recovering && step === 1) {
+                    const [row] = await db.query<{ free: boolean }>(
+                        'SELECT pg_try_advisory_xact_lock(907::bigint) AS free',
+                        { type: QueryTypes.SELECT }
+                    );
+                    assert.equal(row.free, false);
+                }
+                await race(bridge, mode, step);
+                return store.transaction(work);
+            },
+        },
+        parseRotation([
+            '--fluxer-channel',
+            '902',
+            recovering ? '--recover' : '--apply',
+        ])
+    );
+    assert.ok(!/[A-Za-z0-9]{64}/.test(lines.join('')) && lines.length === 1);
+    if (mode === 'clear locked')
+        assert.ok(lines[0].includes('55P03') && lines[0].includes('uncertain'));
+    return status;
+}
+async function verifyFlow(
+    db: Sequelize,
+    bridge: Sequelize,
+    mode: string,
+    success: boolean
+) {
+    const rotated = success || mode.startsWith('finish');
+    const rows = await db.query(
+        "SELECT 1 FROM fluxer_kv WHERE table_name='webhooks' AND row_key=$1",
+        { bind: [key(hook, rotated ? next : old)], type: QueryTypes.SELECT }
+    );
+    assert.equal(rows.length, 1);
+    const [state] = await bridge.query<{
+        pending: string | null;
+        links: string[] | null;
+        jobs: string[];
+    }>(
+        `SELECT
+        (SELECT "pendingToken" FROM fluxer_webhook_rotations WHERE "webhookId"='907') pending,
+        (SELECT array_agg("fluxerWebhookToken") FROM channel_links WHERE "fluxerWebhookId"='907') links,
+        (SELECT array_agg("importWebhookToken" ORDER BY "discordId") FROM addon_history_jobs WHERE "importWebhookId"='907') jobs`,
+        { type: QueryTypes.SELECT }
+    );
+    const expected = success ? next : old;
+    assert.ok(
+        state.pending ===
+            (success || mode === 'stage current'
+                ? null
+                : mode.endsWith('pending')
+                  ? other
+                  : next)
+    );
+    if (mode !== 'history')
+        assert.ok(
+            state.links?.[0] ===
+                (['stage current', 'finish link current'].includes(mode)
+                    ? other
+                    : expected)
+        );
+    assert.ok(
+        state.jobs.length === 2 &&
+            state.jobs[1] === expected &&
+            state.jobs[0] ===
+                (['finish current', 'clear current'].includes(mode)
+                    ? other
+                    : expected)
+    );
+}
+function flowCases(
+    db: () => Sequelize,
+    bridge: () => Sequelize,
+    connect: () => Sequelize
+) {
+    before(() => setupFlow(bridge()));
+    after(async () => {
+        await bridge().query('DELETE FROM guild_links WHERE id=$1', {
+            bind: [group],
+        });
+    });
+    for (const mode of [
+        'stage current',
+        'stage pending',
+        'finish current',
+        'finish pending',
+        'finish link current',
+        'clear current',
+        'clear pending',
+        'clear locked',
+        'both',
+        'history',
+    ]) {
+        it('runs guarded rotation across both databases: ' + mode, async () => {
+            await db().transaction((tx) => seed(queries(db(), tx)));
+            try {
+                await seedStores(bridge(), mode === 'history');
+                const success = ['both', 'history'].includes(mode);
+                const run = async () =>
+                    assert.equal(
+                        await runFlow(db(), bridge(), connect, mode),
+                        success ? 0 : 2
+                    );
+                if (mode === 'clear locked')
+                    await isolated(db(), async (locker) => {
+                        await locker(
+                            'SELECT pg_advisory_xact_lock(907::bigint)'
+                        );
+                        await run();
+                    });
+                else await run();
+                await verifyFlow(db(), bridge(), mode, success);
+            } finally {
+                await cleanupFlow(db(), bridge());
+            }
+        });
+    }
 }

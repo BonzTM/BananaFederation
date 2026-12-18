@@ -145,7 +145,7 @@ The bridge requires `public.fluxer_kv`. Fluxer can use a different table name or
 
 ### Optional webhook rotation
 
-Version 2 remains sufficient for name sync and message transfers. For [offline Fluxer token rotation](operations.md#rotate-a-fluxer-webhook-token), apply base migration `00005-webhook-token-pending.js` through normal startup.
+Version 2 remains sufficient for name sync and message transfers. For [offline Fluxer token rotation](operations.md#rotate-a-fluxer-webhook-token), apply base migration `00005-webhook-token-pending.js` through normal startup. This creates the recovery table for linked and history-import webhooks.
 Use installer 3 with `-v webhook_rotation=on` only during maintenance.
 Retain `-v message_ownership=on` independently if needed. Use the dedicated bridge login for the command.
 

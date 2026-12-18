@@ -385,8 +385,11 @@ The test also bans direct server imports of `pg` and checks the four files that 
 [Offline rotation](operations.md#rotate-a-fluxer-webhook-token) requires installer 3 and the bridge login.
 The definer function uses the webhook ID and JSON-quoted token key from Fluxer `fluxer-release@2026.1130.3209`.
 It changes both keys and the token in one update. It preserves the ID, version and secondary rows.
-Base migration 00005 adds nullable text `channel_links."fluxerWebhookTokenPending"` outside the model and relay cache.
-The tool commits this recovery value before changing Fluxer. A fresh connection waits for the writer's transaction lock before probing after a timeout.
+Base migration 00005 creates `fluxer_webhook_rotations` keyed by webhook ID, with a pending token and creation timestamp.
+[Rotation storage](../src/tools/rotationStore.ts) groups channel links and optional history jobs by webhook ID.
+It refuses inconsistent credentials. It updates every reference and removes the pending row in one transaction.
+The tool acquires the Fluxer advisory lock before committing the recovery value and holds it through the Fluxer transaction.
+Recovery takes the same lock on a fresh connection before probing and clearing.
 Only a confirmed result permits promotion or cleanup. Resolve pending tokens before downgrade.
 Name sync and ownership retain version 2 compatibility.
 

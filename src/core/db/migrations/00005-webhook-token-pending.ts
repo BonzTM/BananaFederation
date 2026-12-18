@@ -1,29 +1,29 @@
-import { DataTypes } from 'sequelize';
+import { DataTypes, literal } from 'sequelize';
 import type { Migration } from '../migrator';
 
-// Offline recovery only. Deliberately absent from ChannelLinkModel.
+const table = 'fluxer_webhook_rotations';
 export const up: Migration = async ({ context }) => {
-    await context.addColumn('channel_links', 'fluxerWebhookTokenPending', {
-        type: DataTypes.TEXT,
-        allowNull: true,
+    await context.createTable(table, {
+        webhookId: { type: DataTypes.TEXT, primaryKey: true },
+        pendingToken: { type: DataTypes.TEXT, allowNull: false },
+        createdAt: {
+            type: DataTypes.DATE,
+            allowNull: false,
+            defaultValue: literal('now()'),
+        },
     });
 };
-
 export const down: Migration = async ({ context }) => {
     await context.sequelize.transaction(async (transaction) => {
         await context.sequelize.query(
-            `LOCK TABLE channel_links IN ACCESS EXCLUSIVE MODE;
-            DO $$ BEGIN
-                IF EXISTS(SELECT FROM channel_links WHERE "fluxerWebhookTokenPending" IS NOT NULL) THEN
-                    RAISE EXCEPTION 'Recover pending webhook rotations before rollback';
-                END IF;
-            END $$`,
+            `LOCK TABLE fluxer_webhook_rotations IN ACCESS EXCLUSIVE MODE;
+        DO $$ BEGIN
+            IF EXISTS(SELECT FROM fluxer_webhook_rotations) THEN
+                RAISE EXCEPTION 'Recover pending webhook rotations before rollback';
+            END IF;
+        END $$`,
             { transaction }
         );
-        await context.removeColumn(
-            'channel_links',
-            'fluxerWebhookTokenPending',
-            { transaction }
-        );
+        await context.dropTable(table, { transaction });
     });
 };

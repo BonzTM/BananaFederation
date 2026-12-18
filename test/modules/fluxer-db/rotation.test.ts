@@ -40,6 +40,7 @@ const apply = ['--all', '--apply'],
 it('accepts one selector and rejects conflicting or malformed arguments', () => {
     for (const args of [
         ['--link', link],
+        ['--webhook', '201'],
         ['--fluxer-channel', '301'],
         ['--all'],
     ])
@@ -86,6 +87,7 @@ function failure(code?: string) {
 type Scenario = {
     pending?: string;
     stored?: string;
+    copies?: object[];
     remote?: string[];
     stop?: string;
     code?: string;
@@ -96,8 +98,12 @@ type Scenario = {
 type Event = (name: string) => void;
 function fakeQuery(s: Scenario, event: Event): RotationPorts['query'] {
     return async (sql, bind) => {
-        if (sql.includes('FROM channel_links')) {
+        if (sql.includes('to_regclass'))
+            return [{ present: s.stop !== 'no_history' }];
+        if (sql.includes('WITH refs')) {
             event('read');
+            if (s.stop === 'no_history')
+                assert.ok(!sql.includes('addon_history_jobs'));
             return s.stop === 'empty'
                 ? []
                 : [
@@ -107,19 +113,31 @@ function fakeQuery(s: Scenario, event: Event): RotationPorts['query'] {
                           current: s.stored ?? current,
                           pending: s.pending ?? null,
                       },
+                      ...(s.copies ?? []),
                   ];
         }
-        if (sql.includes('to_regclass')) return [{ present: true }];
-        if (sql.includes('addon_history_jobs')) return [{ n: 3 }];
-        assert.ok(bind[0] === link && bind[1] === current && bind[2] === next);
-        event(
-            sql.includes('Pending" IS NULL')
-                ? 'stage'
-                : sql.includes('Token"=$3')
-                  ? 'finish'
-                  : 'clear'
-        );
-        return s.stop === 'zero' ? [] : [{ id: link }];
+        if (sql.includes('LOCK TABLE')) return [];
+        assert.ok(bind[0] === row.webhook);
+        const count = sql.includes('channel_links')
+            ? 1 +
+              (s.copies ?? []).filter((r) => 'link' in r && r.link !== null)
+                  .length
+            : (s.copies ?? []).filter((r) => 'link' in r && r.link === null)
+                  .length;
+        if (sql.startsWith('SELECT'))
+            return [
+                {
+                    total: count,
+                    matching: count,
+                },
+            ];
+        if (sql.startsWith('INSERT')) event('stage');
+        if (sql.startsWith('UPDATE')) {
+            if (sql.includes('channel_links')) event('finish');
+            return Array.from({ length: count }, () => ({ ok: 1 }));
+        }
+        if (sql.startsWith('DELETE')) event('delete');
+        return s.stop === 'zero' ? [] : [{ ok: 1 }];
     };
 }
 function fakeFluxer(
@@ -133,6 +151,10 @@ function fakeFluxer(
         const fresh = opens++ > 0;
         return {
             close: async () => event('close'),
+            async locked(_id, work) {
+                if (fresh) event('wait');
+                return work(this);
+            },
             async rows<T extends object>(
                 sql: string,
                 bind: readonly unknown[]
@@ -140,11 +162,6 @@ function fakeFluxer(
                 if (sql.includes('storage_contract')) {
                     event('capability');
                     return [{ ...contract, ...s.missing }] as unknown as T[];
-                }
-                if (sql.includes('advisory')) {
-                    assert.ok(fresh);
-                    event('wait');
-                    return [];
                 }
                 assert.ok(bind[2] === current && bind[3] === next);
                 const phase = bind[4]
@@ -175,6 +192,8 @@ function fake(s: Scenario) {
         urls: string[] = [];
 
     function event(name: string) {
+        if (name === 'delete' && events.includes('finish')) return;
+        if (name === 'delete') name = 'clear';
         events.push(name);
         if (name === s.stop) throw failure(s.code);
     }
@@ -183,6 +202,7 @@ function fake(s: Scenario) {
         generate: () => (events.includes('finish') ? random : next),
         write: (line) => lines.push(line),
         query: fakeQuery(s, event),
+        transaction: async (work) => work(fakeQuery(s, event)),
         open: fakeFluxer(s, event, events),
         get: async (url, init) => {
             event('http');
@@ -463,7 +483,21 @@ const cases: [string, Scenario, string[], number, string, string][] = [
         'invalid_candidate',
     ],
 ];
-for (const code of ['BF010', 'BF011', '55P03', '23514'])
+for (const code of [
+    'BF010',
+    'BF011',
+    '55P03',
+    '23502',
+    '23503',
+    '23505',
+    '23514',
+    '23P01',
+    'P0001',
+    '40001',
+    '40P01',
+    '42501',
+    '42883',
+])
     cases.push([
         'rollback ' + code,
         { stop: 'apply', code },
@@ -478,7 +512,7 @@ for (const [name, s, args, exit, sequence, reason] of cases) {
         assert.equal(events, sequence);
         assert.ok(output.includes(reason));
         if (!args.includes('--apply') && !args.includes('--recover'))
-            assert.ok(output.includes('"history":3'));
+            assert.ok(output.includes('"history":0'));
     });
 }
 
@@ -506,3 +540,114 @@ for (const [name, s] of Object.entries({
             );
     });
 }
+
+for (const code of [
+    '08000',
+    '08001',
+    '08003',
+    '08004',
+    '08006',
+    '08007',
+    '08P01',
+    '08ZZZ',
+    '57P01',
+    '57014',
+    'ETIMEDOUT',
+    undefined,
+]) {
+    it('probes uncertain apply ' + String(code), async () => {
+        const { events } = await exercise({ stop: 'apply', code }, apply, 0);
+        assert.equal(events, 'probe stage apply wait fresh finish post');
+    });
+}
+it('counts shared links and groups both stores before selection', async () => {
+    const second = {
+        ...row,
+        link: '00000000-0000-4000-8000-000000000006',
+        channel: '302',
+    };
+    const { output, events } = await exercise(
+        { copies: [second, { ...row, link: null }] },
+        ['--link', link],
+        0
+    );
+    assert.equal(events, 'probe');
+    assert.ok(
+        output.includes('"sharedLinks":2') &&
+            output.includes('"storage":"both"') &&
+            output.includes('"history":1')
+    );
+});
+it('refuses disagreeing credentials outside the selected channel', async () => {
+    const { output, events } = await exercise(
+        { copies: [{ ...row, link: null, channel: '303', current: random }] },
+        ['--fluxer-channel', '301', '--apply'],
+        2
+    );
+    assert.ok(output.includes('credential_conflict') && !events);
+});
+it('supports links without module migrations', async () => {
+    await exercise({ stop: 'no_history' }, ['--webhook', '201', '--apply'], 0);
+});
+it('reports fixed installer action', async () => {
+    const { output } = await exercise(
+        { missing: { available: false } },
+        apply,
+        2
+    );
+    assert.ok(
+        output.includes('"action"') && output.includes('-v webhook_rotation=on')
+    );
+});
+it('rejects HTTP with a fixed reason', async (t) => {
+    const { runCli } = await import('../../../src/tools/rotateFluxerWebhook');
+    const lines: string[] = [];
+    t.mock.method(console, 'error', (line: string) => lines.push(line));
+    assert.equal(
+        await runCli(check, {
+            BF_FLUXER_DB_HOST: 'fixture.invalid',
+            BF_FLUXER_DB_PASS: current,
+            BF_FLUXER_API_URL: 'http://fixture.invalid/' + next,
+        }),
+        1
+    );
+    assert.ok(lines.length === 1 && lines[0] === '{"reason":"https_required"}');
+});
+
+it('applies one agreed token across multiple links and jobs', async () => {
+    const { events, output } = await exercise(
+        {
+            copies: [
+                { ...row, link: '00000000-0000-4000-8000-000000000006' },
+                { ...row, link: null },
+                { ...row, link: null },
+            ],
+        },
+        apply,
+        0
+    );
+    assert.equal(events, 'probe stage apply finish post');
+    assert.ok(output.includes('"links":2,"jobs":2'));
+});
+it('filters a history-only webhook by its job target', async () => {
+    const { events, output } = await exercise(
+        { copies: [{ ...row, link: null, channel: '302', webhook: '202' }] },
+        ['--fluxer-channel', '302'],
+        0
+    );
+    assert.equal(events, 'probe');
+    assert.ok(
+        output.includes('"storage":"history"') &&
+            output.includes('"webhook":"202"') &&
+            !output.includes('"webhook":"201"')
+    );
+});
+it('keeps pending on uncertain apply followed by a busy recovery lock', async () => {
+    const { events, output } = await exercise(
+        { remote: ['would_rotate', '!08006'], stop: 'wait', code: '55P03' },
+        apply,
+        2
+    );
+    assert.equal(events, 'probe stage apply wait');
+    assert.ok(output.includes('uncertain') && output.includes('55P03'));
+});

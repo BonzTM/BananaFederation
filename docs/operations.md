@@ -214,34 +214,47 @@ For missing, duplicate, unreadable or inconsistent results, keep writers stopped
 ## Rotate a Fluxer webhook token
 
 **Warning.** Keep BananaFederation stopped until both databases agree. Disable automatic restarts during maintenance.
+Confirm the process or container is stopped. The tool checks other database sessions once as a second line of defence.
+An idle bridge can have zero open connections. A running bridge can keep using the old token from memory.
+Relays to that channel then fail until restart. The new credential remains stored.
 Do not edit bridge webhooks in Fluxer during rotation. A concurrent save can recreate the old key, even after the last check.
 Anyone with Manage Webhooks in the server can read the replacement token through Fluxer. Review those permissions first.
 Protect backups and logs. Disable database parameter logging, debug tracing and webhook URL logging at the API and reverse proxy.
-The HTTP checks send credentials in the path. Use only a trusted HTTPS endpoint.
+The HTTP checks send credentials in the path. HTTPS is required for `--check-api`. An HTTP endpoint returns `https_required`.
 
 This procedure keeps the webhook ID and its control over earlier copies. Discord webhooks cannot rotate in place.
-The tool excludes Discord and separate history-import webhooks in `addon_history_jobs`.
+Rotation covers channel links and history-import webhooks. It skips Discord.
+Each selected Fluxer webhook rotates once. The tool checks every reference across both stores, including references outside the selection.
+It updates all matching links and jobs in one bridge transaction. Without history tables, it processes links alone.
 Use a release that has already applied bridge migration `00005-webhook-token-pending.js`.
 Take a [coordinated backup](#coordinated-backup-and-restore).
 
 1. As Fluxer owner, follow [enhanced Fluxer access](#enhanced-fluxer-access) with installer 3.
    Add `-v webhook_rotation=on` before `-f`. Retain `-v message_ownership=on` on **every** installer run if ownership is enabled.
    Each option applies to all registered guilds. Omission withdraws that capability. Only lowercase `on` is valid.
-2. Stop the bridge with `docker compose stop bananafederation`. Close other clients on its database.
+2. Stop the bridge with `docker compose stop bananafederation`. Check `docker compose ps` to confirm the container stopped. Close other clients on its database.
 3. Run the compiled tool with the normal `BF_DB_*` settings and the dedicated **bridge login** in `BF_FLUXER_DB_*`.
    Never use the Fluxer owner login for the tool. Set `BF_FLUXER_API_URL` or use `BF_FLUXER_BASE_URL` with its derived `/api` path.
-   Use exactly one selector. Replace the sample channel ID or use `--link <channel-link-uuid>` or `--all`.
+   Use exactly one selector. Replace the sample ID below.
+
+   | Selector | Scope |
+   | --- | --- |
+   | `--webhook <id>` | One webhook in either store, including an import-only webhook. |
+   | `--link <uuid>` | The webhook of that channel link. |
+   | `--fluxer-channel <id>` | Link webhooks matching `channel_links."fluxerChannelId"` and import webhooks matching `addon_history_jobs."fluxerId"`. Archive thread IDs do not select the parent job. |
+   | `--all` | All distinct webhook IDs. |
 
    ~~~sh
-   docker compose run --rm --no-deps bananafederation node dist/tools/rotateFluxerWebhook.js --fluxer-channel 333333
+   docker compose run --rm --no-deps bananafederation node dist/tools/rotateFluxerWebhook.js --webhook 333333
    ~~~
 
-4. Review the JSON lines. The preview counts selected malformed stored tokens (`invalid`), selected unfinished writes (`pending`) and separate history webhooks across the database (`history`).
+4. Review the JSON lines. Preview counts distinct selected IDs (`webhooks`), IDs used by history (`history`), links (`links`), links sharing an ID with another link (`sharedLinks`), malformed credentials (`invalid`), pending rotations (`pending`) and disagreements (`conflicts`).
+   For `credential_conflict`, reconcile the stored credentials and guild references privately before retrying.
    Resolve pending writes before applying. Investigate invalid credentials separately.
 5. Apply the same selection with HTTP verification.
 
    ~~~sh
-   docker compose run --rm --no-deps bananafederation node dist/tools/rotateFluxerWebhook.js --fluxer-channel 333333 --apply --check-api
+   docker compose run --rm --no-deps bananafederation node dist/tools/rotateFluxerWebhook.js --webhook 333333 --apply --check-api
    ~~~
 
 6. After an interruption or uncertain result, run recovery while the bridge remains stopped.
@@ -250,14 +263,17 @@ Take a [coordinated backup](#coordinated-backup-and-restore).
    docker compose run --rm --no-deps bananafederation node dist/tools/rotateFluxerWebhook.js --all --recover
    ~~~
 
-   **Recovery writes immediately.** It probes only pending links on a fresh connection.
+   **Recovery writes immediately.** It reads `fluxer_webhook_rotations` and probes pending IDs on a fresh connection.
+   Apply holds the webhook advisory lock from before staging through Fluxer commit.
+   Recovery takes the same lock through the probe and any cleanup. A three-second lock timeout returns `55P03` and leaves recovery uncertain with the pending row intact.
    It promotes the pending token if Fluxer accepts it or clears it if Fluxer still has the stored token.
-   It preserves unresolved pairs. Never remove the pending column while recovery is outstanding.
-   Repeat the preview for all links. Confirm zero pending links and investigate each refusal.
+   It preserves unresolved pairs. Never drop the rotation table while recovery is outstanding.
+   Repeat the preview for all links. Confirm zero pending rotations and investigate each refusal.
 7. As Fluxer owner, repeat the installer without `webhook_rotation` to remove access. Preserve the ownership option if needed.
 8. After resolving failures, run `docker compose start bananafederation`. Startup loads the current credentials.
 
-Each link line includes `link`, `channel`, `webhook`, `outcome` and a failure `reason` when applicable.
+Each webhook line includes `webhook`, `storage` (link, history, both or an orphaned pending row), reference counts (`links`, `jobs`), a representative `link` and `channel`, and `outcome`.
+Failures include a fixed reason or SQLSTATE. A failed capability check provides an `action`.
 Exit 0 means success or no matches. Exit 1 means a setup, connection or other-session failure before processing.
 Exit 2 means at least one refusal, failed check or uncertain result. Review every line before retrying.
 

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { QueryTypes } from 'sequelize';
+import { bridgeStore } from './rotationStore';
+class HttpsRequired extends Error {}
 import { environment } from '../core/config/source';
 import { rewriteSettings } from '../core/config/config';
 import { openFluxerDb } from '../modules/fluxer-db/pool';
@@ -11,6 +12,7 @@ import { generateToken, parseRotation, runRotation } from './webhookRotation';
 function apiBase(env: NodeJS.ProcessEnv) {
     const base = env.BF_FLUXER_BASE_URL?.replace(/\/$/, '');
     const url = new URL(env.BF_FLUXER_API_URL || (base ? base + '/api' : ''));
+    if (url.protocol === 'http:') throw new HttpsRequired();
     if (
         url.protocol !== 'https:' ||
         url.username ||
@@ -50,8 +52,7 @@ async function main(args: string[], env: NodeJS.ProcessEnv) {
     try {
         return await runRotation(
             {
-                query: (sql, bind) =>
-                    bridge.query(sql, { bind, type: QueryTypes.SELECT }),
+                ...bridgeStore(bridge),
                 busy: async () => (await otherSessions(bridge)).length > 0,
                 open: () => openFluxerDb(settings, 'bananafederation-rotation'),
                 get: fetch,
@@ -69,8 +70,12 @@ async function main(args: string[], env: NodeJS.ProcessEnv) {
 export async function runCli(args: string[], env: NodeJS.ProcessEnv) {
     try {
         return await main(args, env);
-    } catch {
-        console.error('{"reason":"configuration_or_connection"}');
+    } catch (error) {
+        console.error(
+            error instanceof HttpsRequired
+                ? '{"reason":"https_required"}'
+                : '{"reason":"configuration_or_connection"}'
+        );
         return 1;
     }
 }

@@ -297,7 +297,17 @@ describe('name sync on Postgres', { skip: !url }, () => {
     describe('with rotation enabled', () => {
         before(() => install(undefined, 'on'));
         after(() => install());
-        rotationCases(() => fluxer);
+        rotationCases(
+            () => fluxer,
+            () => bridgeDb,
+            () =>
+                new Sequelize(databaseUrl(url ?? '', FLUXER), {
+                    logging: false,
+                    dialectOptions: {
+                        options: '-c role=bananafederation_bridge',
+                    },
+                })
+        );
     });
 
     describe('with ownership enabled', () => {

@@ -1,23 +1,12 @@
 import { z } from 'zod';
 import { rotate, rotationProblem } from '../modules/fluxer-db/rotation';
-import type { FluxerDb } from '../modules/fluxer-db/pool';
+import { id, save, selected, type Hook, type Store } from './rotationStore';
+import type { RotationConnection } from '../modules/fluxer-db/pool';
 
-const id = z.string().regex(/^[0-9]{1,19}$/);
 const token = /^[A-Za-z0-9]{64}$/;
-const linkSchema = z.object({
-    link: z.uuid(),
-    channel: id,
-    webhook: id,
-    guild: id.nullable().transform((value) => value ?? ''),
-    current: z.string(),
-    pending: z.string().nullable(),
-});
-type Link = z.infer<typeof linkSchema>;
-type Query = (sql: string, bind: unknown[]) => Promise<unknown[]>;
-export interface RotationPorts {
-    query: Query;
+export interface RotationPorts extends Store {
     busy: () => Promise<boolean>;
-    open: () => FluxerDb;
+    open: () => RotationConnection;
     generate: () => string;
     get: typeof fetch;
     write: (line: string) => void;
@@ -54,6 +43,7 @@ export function parseRotation(args: string[]) {
             z.tuple([z.literal('--all')]),
             z.tuple([z.literal('--link'), z.uuid()]),
             z.tuple([z.literal('--fluxer-channel'), id]),
+            z.tuple([z.literal('--webhook'), id]),
         ])
         .parse(rest);
     return { apply: apply || recover, recover, check, selection };
@@ -73,77 +63,22 @@ function state(error: unknown) {
         .safeParse(cause).data?.code;
 }
 
-async function selected(
-    query: Query,
-    { selection: [key, value], recover }: Options
-) {
-    const filter =
-        key === '--link'
-            ? 'c.id=$1'
-            : key === '--fluxer-channel'
-              ? 'c."fluxerChannelId"=$1'
-              : 'TRUE';
-    return z.array(linkSchema).parse(
-        await query(
-            `SELECT c.id AS link,c."fluxerChannelId" AS channel,
-        c."fluxerWebhookId" AS webhook,g."fluxerGuildId" AS guild,c."fluxerWebhookToken" AS current,
-        c."fluxerWebhookTokenPending" AS pending FROM channel_links c LEFT JOIN guild_links g ON g.id=c."guildLinkId"
-        WHERE ${filter} ${recover ? 'AND c."fluxerWebhookTokenPending" IS NOT NULL' : ''} ORDER BY c.id`,
-            value ? [value] : []
-        )
-    );
-}
-
-async function counts(query: Query, links: Link[]) {
-    const [table] = z
-        .tuple([z.object({ present: z.boolean() })])
-        .parse(
-            await query(
-                "SELECT to_regclass('public.addon_history_jobs') IS NOT NULL AS present",
-                []
-            )
-        );
-    const history = table.present
-        ? z
-              .tuple([z.object({ n: z.int().nonnegative() })])
-              .parse(
-                  await query(
-                      'SELECT count(DISTINCT "importWebhookId")::int AS n FROM addon_history_jobs WHERE "importWebhookToken" IS NOT NULL',
-                      []
-                  )
-              )[0].n
-        : 0;
+function counts(hooks: Hook[]) {
     return {
-        invalid: links.filter((l) => !token.test(l.current)).length,
-        pending: links.filter((l) => l.pending !== null).length,
-        history,
+        webhooks: hooks.length,
+        invalid: hooks.filter((h) => !token.test(h.current)).length,
+        pending: hooks.filter((h) => h.pending !== null).length,
+        history: hooks.filter((h) => h.jobs > 0).length,
+        links: hooks.reduce((n, h) => n + h.links, 0),
+        sharedLinks: hooks.reduce((n, h) => n + (h.links > 1 ? h.links : 0), 0),
+        conflicts: hooks.filter((h) => h.conflict).length,
     };
-}
-
-async function save(
-    query: Query,
-    l: Link,
-    next: string,
-    action: 'stage' | 'clear' | 'finish'
-) {
-    const sql =
-        action === 'stage'
-            ? `"fluxerWebhookTokenPending"=$3 WHERE id=$1 AND "fluxerWebhookToken"=$2 AND "fluxerWebhookTokenPending" IS NULL`
-            : `${action === 'finish' ? '"fluxerWebhookToken"=$3,' : ''}"fluxerWebhookTokenPending"=NULL
-    WHERE id=$1 AND "fluxerWebhookToken"=$2 AND "fluxerWebhookTokenPending"=$3`;
-    z.tuple([z.object({ id: z.literal(l.link) })]).parse(
-        await query('UPDATE channel_links SET ' + sql + ' RETURNING id', [
-            l.link,
-            l.current,
-            next,
-        ])
-    );
 }
 
 async function verify(
     ports: RotationPorts,
     base: string,
-    l: Link,
+    l: Hook,
     next: string
 ) {
     async function get(value: string, live = false) {
@@ -177,12 +112,12 @@ async function verify(
 type Result = { outcome: string; reason?: string };
 async function finish(
     ports: RotationPorts,
-    db: FluxerDb,
-    l: Link,
+    db: RotationConnection,
+    l: Hook,
     next: string,
     api?: string
 ): Promise<Result> {
-    await save(ports.query, l, next, 'finish');
+    await save(ports, l, next, 'finish');
     try {
         if (
             (await rotate(db, l.guild, l.webhook, l.current, next, false)) !==
@@ -203,63 +138,77 @@ async function finish(
 
 async function recover(
     ports: RotationPorts,
-    l: Link,
+    l: Hook,
     next: string,
     api?: string,
     failure?: string
 ): Promise<Result> {
     const fresh = ports.open();
     try {
-        // Wait for a timed-out apply to commit or abort. Probe with a new snapshot.
-        await fresh.rows('SELECT pg_advisory_xact_lock($1::bigint)', [
-            l.webhook,
-        ]);
-        const status = await rotate(
-            fresh,
-            l.guild,
-            l.webhook,
-            l.current,
-            next,
-            false
-        );
+        const status = await fresh.locked(l.webhook, async (reader) => {
+            const probe = await rotate(
+                reader,
+                l.guild,
+                l.webhook,
+                l.current,
+                next,
+                false
+            );
+            if (probe === 'would_rotate') await save(ports, l, next, 'clear');
+            return probe;
+        });
         if (status === 'already')
             return await finish(ports, fresh, l, next, api);
-        if (status !== 'would_rotate')
-            return { outcome: 'uncertain', reason: 'unexpected_probe' };
-        await save(ports.query, l, next, 'clear');
-        return { outcome: 'cleared', reason: failure };
+        if (status === 'would_rotate')
+            return { outcome: 'cleared', reason: failure };
+        return { outcome: 'uncertain', reason: 'unexpected_probe' };
     } finally {
         await fresh.close();
     }
 }
 
+// Only server rejections that establish rollback. Transport, cancellation and
+// unknown completion codes must go through a fresh locked probe.
+const definiteRollback = new Set([
+    'BF010', // Webhook guard refusal
+    'BF011', // Guard or uniqueness refusal
+    '55P03', // Server lock timeout
+    '23502', // NOT NULL violation
+    '23503', // Foreign key violation
+    '23505', // Unique violation
+    '23514', // Check violation
+    '23P01', // Exclusion violation
+    'P0001', // Explicit function exception
+    '40001', // Serialization failure
+    '40P01', // Serialization abort or deadlock victim
+    '42501', // Permission denied
+    '42883', // Permission denied or missing function
+]);
+
 async function applyRotation(
     ports: RotationPorts,
-    db: FluxerDb,
-    l: Link,
+    db: RotationConnection,
+    l: Hook,
     next: string,
     api?: string
 ): Promise<Result> {
-    await save(ports.query, l, next, 'stage');
+    let staged = false;
     try {
-        const status = await rotate(
-            db,
-            l.guild,
-            l.webhook,
-            l.current,
-            next,
-            true
-        );
+        // Acquire before staging. Even a call delayed in transit belongs to
+        // this already locked transaction until commit or disconnect.
+        const status = await db.locked(l.webhook, async (reader) => {
+            await save(ports, l, next, 'stage');
+            staged = true;
+            return rotate(reader, l.guild, l.webhook, l.current, next, true);
+        });
         if (status === 'would_rotate')
             return recover(ports, l, next, api, 'unexpected_apply');
     } catch (error) {
+        if (!staged) throw error;
         const code = state(error);
-        if (
-            !code ||
-            !/^(BF01[01]|55P03|23...|P0001|40001|40P01|42501|42883)$/.test(code)
-        )
+        if (!code || !definiteRollback.has(code))
             return recover(ports, l, next, api, code ?? 'connection_lost');
-        await save(ports.query, l, next, 'clear');
+        await save(ports, l, next, 'clear');
         return { outcome: 'cleared', reason: code };
     }
     return finish(ports, db, l, next, api);
@@ -267,11 +216,13 @@ async function applyRotation(
 
 async function attempt(
     ports: RotationPorts,
-    db: FluxerDb,
-    l: Link,
+    db: RotationConnection,
+    l: Hook,
     options: Options,
     api?: string
 ): Promise<Result> {
+    if (l.conflict)
+        return { outcome: 'refused', reason: 'credential_conflict' };
     if (!l.guild) return { outcome: 'refused', reason: 'missing_guild' };
     if (!token.test(l.current))
         return { outcome: 'refused', reason: 'invalid_token' };
@@ -288,16 +239,38 @@ async function attempt(
     return applyRotation(ports, db, l, next, api);
 }
 
+function summary(l: Hook) {
+    return {
+        storage:
+            l.links && l.jobs
+                ? 'both'
+                : l.jobs
+                  ? 'history'
+                  : l.links
+                    ? 'link'
+                    : 'pending',
+        links: l.links,
+        jobs: l.jobs,
+        link: l.link,
+        channel: l.channel,
+        webhook: l.webhook,
+    };
+}
+
 async function report(
     ports: RotationPorts,
-    db: FluxerDb,
-    l: Link,
+    db: RotationConnection,
+    l: Hook,
     options: Options,
     problem: string | null,
     api?: string
 ) {
     const result = problem
-        ? { outcome: 'refused', reason: 'rotation_unavailable' }
+        ? {
+              outcome: 'refused',
+              reason: 'rotation_unavailable',
+              action: 'Check the bridge role and layout. Re-run deploy/fluxer-bridge.sql with -v webhook_rotation=on.',
+          }
         : await attempt(
               ports,
               db,
@@ -311,9 +284,7 @@ async function report(
 
     ports.write(
         JSON.stringify({
-            link: l.link,
-            channel: l.channel,
-            webhook: l.webhook,
+            ...summary(l),
             ...result,
         })
     );
@@ -333,8 +304,7 @@ export async function runRotation(
             return 1;
         }
         const links = await selected(ports.query, options);
-        if (!options.apply)
-            ports.write(JSON.stringify(await counts(ports.query, links)));
+        if (!options.apply) ports.write(JSON.stringify(counts(links)));
         if (!links.length) return 0;
         const db = ports.open();
         try {
@@ -349,7 +319,10 @@ export async function runRotation(
         return exit;
     } catch (error) {
         ports.write(
-            JSON.stringify({ reason: state(error) ?? 'database_failure' })
+            JSON.stringify({
+                reason: state(error) ?? 'database_failure',
+                action: 'Check database connectivity, bridge role grants and installer version 3 with -v webhook_rotation=on.',
+            })
         );
         return exit === 1 ? 1 : 2;
     }
