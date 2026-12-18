@@ -1,5 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { checkFluxerLayout } from '../../src/modules/fluxer-db/rewrite/preflight';
+import {
+    checkFluxerLayout,
+    parseRewrite,
+} from '../../src/modules/fluxer-db/rewrite/preflight';
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { DataTypes, QueryTypes, Sequelize } from 'sequelize';
@@ -323,7 +326,7 @@ async function rows(db: Sequelize, sql: string, bind: unknown[] = []) {
     });
 }
 
-function applyThreads() {
+function applyRewrite(mode: 'threads' | 'messages') {
     const db = new URL(url ?? '');
     const connection = (prefix: string, name: string) => ({
         [prefix + '_NAME']: name,
@@ -338,7 +341,7 @@ function applyThreads() {
             '--import',
             'tsx',
             'src/tools/historyRewrite.ts',
-            '--threads',
+            ...(mode === 'threads' ? ['--threads'] : []),
             '--apply',
         ],
         {
@@ -517,7 +520,7 @@ describe('thread rewrite on Postgres', { skip: !url }, () => {
         assert.equal(dry.movable, 2);
         assert.deepEqual(dry.skipped, { 'Channel override already exists': 1 });
         await Promise.all([bridgeDb.close(), fluxer.close()]);
-        const result = applyThreads();
+        const result = applyRewrite('threads');
         bridgeDb = new Sequelize(databaseUrl(url ?? '', BRIDGE), {
             logging: false,
         });
@@ -633,13 +636,48 @@ describe('thread rewrite on Postgres', { skip: !url }, () => {
         }
     });
 
+    for (const mode of ['threads', 'messages'] as const) {
+        it('refuses to apply ' + mode + ' with poll expiries', async () => {
+            await fluxer.query(
+                `INSERT INTO fluxer_kv (table_name, partition_key, row_key, row_data)
+                 VALUES ('poll_expiries', 'p', 'a', '{}')`
+            );
+            const result = applyRewrite(mode);
+            assert.equal(result.status, 1);
+            assert.match(result.stderr, /poll_expiries/);
+        });
+    }
+
+    it('detects newer records before moving IDs but permits bucket maintenance', async () => {
+        const move = parseRewrite(['--threads', '--apply']);
+        assert.equal(await checkFluxerLayout(fluxer, move), null);
+        await fluxer.query(
+            `INSERT INTO fluxer_kv (table_name, partition_key, row_key, row_data)
+             VALUES ('message_poll_votes', 'p', 'a', '{}'),
+                    ('message_poll_votes', 'p', 'b', '{}'),
+                    ('replies_by_referenced_message', 'p', 'c', '{}')`
+        );
+        await assert.rejects(
+            checkFluxerLayout(fluxer, move),
+            /message_poll_votes/
+        );
+        const warning = await checkFluxerLayout(fluxer, parseRewrite([]));
+        assert.match(warning ?? '', /replies_by_referenced_message/);
+        assert.equal(warning?.match(/message_poll_votes/g)?.length, 1);
+        const buckets = parseRewrite(['--buckets', '--apply']);
+        assert.equal(await checkFluxerLayout(fluxer, buckets), null);
+    });
+
     it('refuses unknown Fluxer layouts', async () => {
-        await checkFluxerLayout(fluxer);
-        await assert.rejects(checkFluxerLayout(bridgeDb), /Unsupported Fluxer/);
+        await checkFluxerLayout(fluxer, parseRewrite([]));
+        await assert.rejects(
+            checkFluxerLayout(bridgeDb, parseRewrite([])),
+            /Unsupported Fluxer/
+        );
         await fluxer.query('ALTER TABLE fluxer_kv ADD COLUMN unexpected text');
         try {
             await assert.rejects(
-                checkFluxerLayout(fluxer),
+                checkFluxerLayout(fluxer, parseRewrite([])),
                 /Unsupported Fluxer/
             );
         } finally {

@@ -41,6 +41,8 @@ Operators can review [upgrade and recovery steps](docs/operations.md#upgrade-to-
 
 ### Fixed
 
+- [Offline history repair](docs/offline-history-repair.md) now refuses ID moves when it finds newer Fluxer records it cannot move. Previews warn and search bucket maintenance remains available.
+- Corrected the [monitoring guide](docs/operations.md#metrics). With add-ons enabled, history and archive counts can include stored records for a disabled feature.
 - Apply the same availability checks, rollback and database-first unlink order to dashboard actions and chat commands.
 - Return the required-fields response for missing or non-object link requests.
 - Check both channels before creating webhooks. If linking or autolinking fails, try to remove only the webhooks created for that pair.

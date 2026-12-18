@@ -15,6 +15,24 @@ export const STORAGE = {
     primaryKey: 'PRIMARY KEY (table_name, row_key)',
 } as const;
 
+// fluxer-api@2026.1218.161315, fluxer_api/src/api/Tables.ts:804-889,
+// 949-974, 1004-1007 and 1418. ID moves leave these records behind.
+export const UNMOVED_MESSAGE_TABLES = [
+    'replies_by_referenced_message',
+    'message_reaction_counts',
+    'message_reaction_count_state',
+    'message_reaction_emojis',
+    'message_poll_votes',
+    'message_poll_vote_counts',
+    'message_poll_state',
+    'poll_votes_by_user',
+    'poll_expiries',
+    'saved_message_items',
+    'mention_fanouts',
+    'mention_fanout_audience',
+    'favorite_items',
+] as const;
+
 // Bridge-owned version of deploy/fluxer-bridge.sql storage_contract.
 export const MIN_INSTALLER_VERSION = 2;
 
