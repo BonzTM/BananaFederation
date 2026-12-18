@@ -12,16 +12,30 @@ export class FluxerSupervisor {
     private fluxerRestartAttempts = 0;
     private fluxerRestartState: 'idle' | 'restarting' | 'backoff' = 'idle';
 
+    private retry?: ReturnType<typeof globalThis.setTimeout>;
     constructor(
         private readonly healthCheckService: HealthCheckService,
         private readonly startFluxerClient: () => Promise<FluxerClient>,
         private readonly destroy: (
             client: FluxerClient | null
         ) => Promise<void> | undefined,
-        private readonly setTimeout: typeof globalThis.setTimeout
+        private readonly setTimeout: typeof globalThis.setTimeout,
+        private readonly stopping: () => boolean
     ) {}
 
+    private async login() {
+        try {
+            this.fluxerClientRef.current = await this.startFluxerClient();
+            this.healthCheckService.resetFluxerDownCount();
+        } catch (err) {
+            // The SDK clears its REST token when gateway login fails.
+            this.healthCheckService.setFluxerClient(null);
+            throw err;
+        }
+    }
+
     private async doFluxerRestart() {
+        if (this.stopping()) return;
         this.fluxerRestartState = 'restarting';
         this.fluxerRestartAttempts++;
         logger.warn(
@@ -31,6 +45,7 @@ export class FluxerSupervisor {
         try {
             await this.destroy(this.fluxerClientRef.current);
             this.fluxerClientRef.current = null;
+            this.healthCheckService.setFluxerClient(null);
         } catch {
             logger.error(
                 '[Fluxer] Cannot confirm shutdown. Deferring restart.'
@@ -39,8 +54,9 @@ export class FluxerSupervisor {
             return;
         }
         await new Promise((r) => this.setTimeout(r, 3_000));
+        if (this.stopping()) return;
         try {
-            this.fluxerClientRef.current = await this.startFluxerClient();
+            await this.login();
             logger.info(
                 `[Fluxer] Client restarted successfully (attempt #${this.fluxerRestartAttempts})`
             );
@@ -60,21 +76,45 @@ export class FluxerSupervisor {
         logger.warn(
             `[Fluxer] Entering ${FLUXER_BACKOFF_MS / 60_000}-minute backoff before next restart`
         );
-        this.setTimeout(() => {
-            this.fluxerRestartState = 'idle';
-            this.doFluxerRestart().catch((err) =>
+        const retry = this.setTimeout(() => {
+            this.retryAfterBackoff(retry).catch((err) =>
                 logger.error('[Fluxer] Restart after backoff failed:', err)
             );
         }, FLUXER_BACKOFF_MS);
+        this.retry = retry;
+    }
+
+    private async retryAfterBackoff(
+        retry: ReturnType<typeof globalThis.setTimeout>
+    ) {
+        if (this.stopping() || this.retry !== retry) return;
+        const healthy =
+            this.fluxerClientRef.current &&
+            (await this.healthCheckService.fluxerHealthyNow());
+        if (this.stopping() || this.retry !== retry) return;
+        this.retry = undefined;
+        this.fluxerRestartState = 'idle';
+        if (healthy) {
+            this.resetAttempts();
+            return;
+        }
+        await this.doFluxerRestart();
     }
 
     resetAttempts() {
+        if (this.retry) {
+            // Only a live client can cancel a pending login.
+            if (!this.fluxerClientRef.current) return;
+            clearTimeout(this.retry);
+            this.retry = undefined;
+            this.fluxerRestartState = 'idle';
+        }
         this.fluxerRestartAttempts = 0;
     }
 
     watch() {
         this.healthCheckService.setOnFluxerDown((count) => {
-            if (this.fluxerRestartState !== 'idle') return;
+            if (this.stopping() || this.fluxerRestartState !== 'idle') return;
             if (count < FLUXER_DOWN_THRESHOLD) return;
             if (this.fluxerRestartAttempts >= FLUXER_MAX_RESTARTS) {
                 this.enterFluxerBackoff();
@@ -88,7 +128,7 @@ export class FluxerSupervisor {
 
     connectFluxer = async () => {
         try {
-            this.fluxerClientRef.current = await this.startFluxerClient();
+            await this.login();
         } catch (err) {
             logger.error('[Fluxer] Initial connection failed:', err);
             this.enterFluxerBackoff();

@@ -1,4 +1,5 @@
 import type { GuildRequests } from '../modules/links/commands/guildRequests';
+import { bulkDelete, type DeleteCandidates } from './bulkDelete';
 import * as guard from '../core/platforms/fluxerApiGuard';
 import type { FidelityRef } from '../modules/relay';
 import { applyEdit, createTypingRelay } from '../modules/relay';
@@ -64,6 +65,7 @@ import {
 } from '../core/platforms/fluxerClient';
 
 type Services = {
+    deleteCandidates: DeleteCandidates;
     fidelityRef: Readonly<FidelityRef>;
     guildRequests: GuildRequests;
     linkService: LinkService;
@@ -219,51 +221,52 @@ function registerLifecycle(client: Client, { healthCheckService }: Services) {
     });
 }
 
-function registerDelete(
-    client: Client,
-    { catchUp, queueService, linkService, discordEntityResolver }: Services
-) {
-    client.on(Events.MessageDelete, async (message: PartialMessage) =>
-        orderedChange(catchUp?.fluxer, message.channelId, logger, async () => {
-            if (
-                await queueService?.beforeChange(
-                    'fluxer_to_discord',
-                    message.id,
-                    linkService
-                )
-            )
-                return;
-            const messageLink =
-                await linkService.getMessageLinkByFluxerMessageId(message.id);
-            if (!messageLink) return;
-
-            const channelLink = await linkService.getChannelLinkById(
-                messageLink.channelLinkId
-            );
-            if (!channelLink) return;
-
-            const guildLink = await linkService.getGuildLinkById(
-                channelLink.guildLinkId
-            );
-            if (!guildLink) return;
-
-            const msg = await discordEntityResolver.fetchMessage(
-                guildLink.discordGuildId,
-                channelLink.discordChannelId,
-                messageLink.discordMessageId
-            );
-            if (!msg) {
-                logger.error(
-                    'Could not find linked Discord message to delete for Fluxer message ID:',
-                    message.id
-                );
-                return;
-            }
-
-            await msg.delete();
-            await linkService.deleteMessageLink(messageLink.id);
-        })
+function registerDelete(client: Client, services: Services) {
+    const remove = (id: string) => deleteCopy(id, services);
+    client.on(Events.MessageDelete, (message: PartialMessage) =>
+        orderedChange(services.catchUp?.fluxer, message.channelId, logger, () =>
+            remove(message.id)
+        )
     );
+    client.on(Events.MessageDeleteBulk, ({ channelId, ids }) =>
+        bulkDelete('fluxer', channelId, ids, services, remove)
+    );
+}
+
+async function deleteCopy(
+    id: string,
+    { queueService, linkService, discordEntityResolver }: Services
+) {
+    if (await queueService?.beforeChange('fluxer_to_discord', id, linkService))
+        return;
+    const messageLink = await linkService.getMessageLinkByFluxerMessageId(id);
+    if (!messageLink) return;
+
+    const channelLink = await linkService.getChannelLinkById(
+        messageLink.channelLinkId
+    );
+    if (!channelLink) return;
+
+    const guildLink = await linkService.getGuildLinkById(
+        channelLink.guildLinkId
+    );
+    if (!guildLink) return;
+
+    const msg = await discordEntityResolver.fetchMessage(
+        guildLink.discordGuildId,
+        channelLink.discordChannelId,
+        messageLink.discordMessageId
+    );
+    if (!msg) {
+        logger.error(
+            'Could not find linked Discord message to delete for Fluxer message ID:',
+            id
+        );
+        return;
+    }
+
+    await msg.delete();
+    await linkService.deleteMessageLink(messageLink.id);
 }
 
 function registerUpdate(
@@ -394,7 +397,11 @@ function registerCreate(
                 return;
         }
 
-        if (isCommandString(message.content, COMMAND_PREFIX)) {
+        if (
+            message.guildId &&
+            !message.author.bot &&
+            isCommandString(message.content, COMMAND_PREFIX)
+        ) {
             await handleCommand(message);
         }
 

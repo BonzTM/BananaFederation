@@ -1,4 +1,5 @@
 import type { GuildRequests } from '../modules/links/commands/guildRequests';
+import { bulkDelete, type DeleteCandidates } from './bulkDelete';
 import type { FidelityRef } from '../modules/relay';
 import { applyEdit, createTypingRelay } from '../modules/relay';
 import {
@@ -58,6 +59,7 @@ import { orderedChange, type CatchUpHooks } from '../modules/relay';
 import { connectDiscordClient } from '../core/platforms/discordClient';
 
 type Services = {
+    deleteCandidates: DeleteCandidates;
     fidelityRef: Readonly<FidelityRef>;
     guildRequests: GuildRequests;
     linkService: LinkService;
@@ -235,55 +237,59 @@ function registerLifecycle(
     });
 }
 
-function registerDelete(
-    client: Client,
-    { catchUp, queueService, linkService, fluxerEntityResolver }: Services
-) {
-    client.on(Events.MessageDelete, async (message) =>
-        orderedChange(catchUp?.discord, message.channelId, logger, async () => {
-            if (!message.inGuild()) return;
-
-            if (
-                await queueService?.beforeChange(
-                    'discord_to_fluxer',
-                    message.id,
-                    linkService
-                )
-            )
-                return;
-            const messageLink =
-                await linkService.getMessageLinkByDiscordMessageId(message.id);
-            if (!messageLink) return;
-
-            const channelLink = await linkService.getChannelLinkById(
-                messageLink.channelLinkId
-            );
-            if (!channelLink) return;
-
-            const guildLink = await linkService.getGuildLinkById(
-                channelLink.guildLinkId
-            );
-            if (!guildLink) return;
-
-            if (guard.isFluxerApiBlocked()) return;
-
-            const msg = await fluxerEntityResolver.fetchMessage(
-                guildLink.fluxerGuildId,
-                channelLink.fluxerChannelId,
-                messageLink.fluxerMessageId
-            );
-            if (!msg) {
-                logger.error(
-                    'Could not find linked Fluxer message to delete for Discord message ID:',
-                    message.id
-                );
-                return;
+function registerDelete(client: Client, services: Services) {
+    const remove = (id: string) => deleteCopy(id, services);
+    client.on(Events.MessageDelete, (message) =>
+        orderedChange(
+            services.catchUp?.discord,
+            message.channelId,
+            logger,
+            async () => {
+                if (message.inGuild()) await remove(message.id);
             }
-
-            await msg.delete();
-            await linkService.deleteMessageLink(messageLink.id);
-        })
+        )
     );
+    client.on(Events.MessageBulkDelete, (messages, channel) =>
+        bulkDelete('discord', channel.id, messages, services, remove)
+    );
+}
+
+async function deleteCopy(
+    id: string,
+    { queueService, linkService, fluxerEntityResolver }: Services
+) {
+    if (await queueService?.beforeChange('discord_to_fluxer', id, linkService))
+        return;
+    const messageLink = await linkService.getMessageLinkByDiscordMessageId(id);
+    if (!messageLink) return;
+
+    const channelLink = await linkService.getChannelLinkById(
+        messageLink.channelLinkId
+    );
+    if (!channelLink) return;
+
+    const guildLink = await linkService.getGuildLinkById(
+        channelLink.guildLinkId
+    );
+    if (!guildLink) return;
+
+    if (guard.isFluxerApiBlocked()) return;
+
+    const msg = await fluxerEntityResolver.fetchMessage(
+        guildLink.fluxerGuildId,
+        channelLink.fluxerChannelId,
+        messageLink.fluxerMessageId
+    );
+    if (!msg) {
+        logger.error(
+            'Could not find linked Fluxer message to delete for Discord message ID:',
+            id
+        );
+        return;
+    }
+
+    await msg.delete();
+    await linkService.deleteMessageLink(messageLink.id);
 }
 
 function registerUpdate(

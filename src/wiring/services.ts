@@ -1,4 +1,5 @@
 import { GuildRequests } from '../modules/links/commands/guildRequests';
+import { deleteCandidates } from '../modules/relay/catchUp/store';
 import sequelize from '../core/db/sequelize';
 import type { FidelityRef } from '../modules/relay';
 import { CachedChannelLinkRepository } from '../modules/links';
@@ -91,6 +92,7 @@ export function createServices() {
     );
     return {
         guildRequests: new GuildRequests(Date.now),
+        deleteCandidates: deleteCandidates.bind(null, sequelize),
         linkService,
         webhookService,
         healthCheckService,

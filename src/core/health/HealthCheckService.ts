@@ -10,6 +10,7 @@ import { responseJson } from './responseJson';
 import MetricsService from './MetricsService';
 
 interface HealthLogger {
+    debug?(text: string): void;
     info(text: string): void;
     warn(text: string): void;
     error(text: string): void;
@@ -41,6 +42,8 @@ export default class HealthCheckService {
     private fluxerAt = 0;
     private checkingDiscord = false;
     private checkingFluxer = false;
+    private fluxerProbe?: Promise<HealthStatus>;
+    private nextRestWarning = 0;
     private fluxerConsecutiveDowns = 0;
     private onFluxerDown: ((count: number) => void) | null = null;
 
@@ -63,24 +66,27 @@ export default class HealthCheckService {
         this.discordClient = client;
     }
 
-    public setFluxerClient(client: FluxerClient) {
+    public setFluxerClient(client: FluxerClient | null) {
+        if (client === this.fluxerClient) return;
         this.fluxerClient?.off(Events.ShardDisconnect, this.disconnect);
         this.fluxerClient?.off(Events.ShardResumed, this.resume);
         this.fluxerClient?.off(Events.ShardReady, this.resume);
         this.disconnected.clear();
         this.fluxerAt = 0;
+        if (this.fluxerPushUrl) this.fluxerProbe = undefined;
         this.fluxerClient = client;
+        if (!client) return;
         client.on(Events.ShardDisconnect, this.disconnect);
         client.on(Events.ShardResumed, this.resume);
         client.on(Events.ShardReady, this.resume);
     }
 
+    private gatewayReady() {
+        return this.disconnected.size === 0 && !!this.fluxerClient?.isReady();
+    }
+
     private fluxerConnected() {
-        return (
-            this.disconnected.size === 0 &&
-            !!this.fluxerClient?.isReady() &&
-            !isFluxerApiBlocked()
-        );
+        return this.gatewayReady() && !isFluxerApiBlocked();
     }
 
     // isReady alone can stay true across a Fluxer shard disconnect.
@@ -139,8 +145,24 @@ export default class HealthCheckService {
         }
     }
 
-    private async checkFluxerHealth(): Promise<HealthStatus> {
-        if (!this.fluxerClient)
+    public async fluxerHealthyNow() {
+        if (!this.fluxerPushUrl) return this.gatewayReady();
+        return (await this.checkFluxerHealth()).healthy;
+    }
+
+    // A backoff timer can expire during the periodic check.
+    private checkFluxerHealth() {
+        if (this.fluxerProbe) return this.fluxerProbe;
+        const probe = this.probeFluxer().finally(() => {
+            if (this.fluxerProbe === probe) this.fluxerProbe = undefined;
+        });
+        this.fluxerProbe = probe;
+        return probe;
+    }
+
+    private async probeFluxer(): Promise<HealthStatus> {
+        const client = this.fluxerClient;
+        if (!client)
             return { healthy: false, message: 'Fluxer client not initialized' };
         if (isFluxerApiBlocked())
             return {
@@ -148,28 +170,32 @@ export default class HealthCheckService {
                 message: 'Fluxer API blocked this IP — backing off',
             };
         try {
-            await this.fluxerClient.fetchApplication();
-            markFluxerApiOk();
-            const isReady = this.fluxerConnected();
-            if (!isReady) {
-                return {
-                    healthy: false,
-                    message: 'Fluxer client is not ready',
-                };
-            }
-            return { healthy: true };
+            await client.fetchApplication();
+            if (client === this.fluxerClient) markFluxerApiOk();
         } catch (err) {
-            if (isFluxerApiBlockError(err)) {
-                const cooldownMin = Math.round(markFluxerApiBlocked() / 60_000);
-                this.logger.warn(
-                    `Fluxer API blocked this IP — pausing Fluxer API calls for ~${cooldownMin} min`
-                );
-            }
-            return {
-                healthy: false,
-                message: 'Fluxer health check failed',
-            };
+            if (client !== this.fluxerClient) return { healthy: false };
+            this.reportRestFailure(err);
+            return { healthy: false, message: 'Fluxer health check failed' };
         }
+        const healthy = this.fluxerConnected();
+        return healthy
+            ? { healthy }
+            : { healthy, message: 'Fluxer client is not ready' };
+    }
+
+    private reportRestFailure(err: unknown) {
+        let warning =
+            'Fluxer application API check failed while the gateway is connected';
+        if (isFluxerApiBlockError(err)) {
+            const cooldownMin = Math.round(markFluxerApiBlocked() / 60_000);
+            warning = `Fluxer API blocked this IP — pausing Fluxer API calls for ~${cooldownMin} min`;
+        } else if (this.fluxerPushUrl || !this.gatewayReady()) return;
+        if (!this.fluxerPushUrl) {
+            const now = Date.now();
+            if (now < this.nextRestWarning) return;
+            this.nextRestWarning = now + 10 * 60_000;
+        }
+        this.logger.warn(warning);
     }
 
     private async pushHealthStatus(
@@ -281,7 +307,7 @@ export default class HealthCheckService {
     }
 
     public async pushFluxerHealthStatus(): Promise<void> {
-        if (!this.fluxerPushUrl || this.checkingFluxer) return;
+        if (this.checkingFluxer) return;
         this.checkingFluxer = true;
         try {
             await this.checkFluxer(this.fluxerPushUrl);
@@ -292,30 +318,67 @@ export default class HealthCheckService {
         }
     }
 
-    private async checkFluxer(url: string) {
+    private recordFluxerStatus({ healthy, message }: HealthStatus) {
+        this.fluxerConsecutiveDowns = healthy
+            ? 0
+            : this.fluxerConsecutiveDowns + 1;
+        const status = healthy
+            ? 'Fluxer health status: UP'
+            : 'Fluxer health status: DOWN';
+        if (!this.fluxerPushUrl) {
+            if (
+                this.lastFluxerHealthy !== null &&
+                healthy !== this.lastFluxerHealthy
+            )
+                this.logger.info(status);
+            else this.logger.debug?.(status);
+        } else if (healthy) this.logger.info(status);
+        else
+            this.logger.warn(
+                `${status}${message ? ' - ' + message : ''} (consecutive: ${this.fluxerConsecutiveDowns})`
+            );
+        if (!healthy && !isFluxerApiBlocked())
+            this.onFluxerDown?.(this.fluxerConsecutiveDowns);
+    }
+
+    // A slow REST request must not delay gateway sampling or queue more probes.
+    private async sampleGateway(
+        client: FluxerClient | null,
+        start: number
+    ): Promise<HealthStatus> {
+        if (client && !this.fluxerProbe && !isFluxerApiBlocked()) {
+            void this.checkFluxerHealth()
+                .then(() => {
+                    if (client === this.fluxerClient)
+                        this.metricsService?.healthPingMs.set(
+                            { bot: 'fluxer' },
+                            Date.now() - start
+                        );
+                })
+                .catch(() =>
+                    this.logger.error('Fluxer application probe failed')
+                );
+        }
+        return { healthy: this.gatewayReady() };
+    }
+
+    private async checkFluxer(url: string | null) {
         const client = this.fluxerClient;
         const start = Date.now();
-        const healthStatus = await this.checkFluxerHealth();
+        const healthStatus = url
+            ? await this.checkFluxerHealth()
+            : await this.sampleGateway(client, start);
         if (this.fluxerClient !== client) return;
         const ping = Date.now() - start;
 
-        if (healthStatus.healthy) {
-            this.fluxerConsecutiveDowns = 0;
-            this.logger.info(`Fluxer health status: UP`);
-        } else {
-            this.fluxerConsecutiveDowns++;
-            this.logger.warn(
-                `Fluxer health status: DOWN${healthStatus.message ? ` - ${healthStatus.message}` : ''} (consecutive: ${this.fluxerConsecutiveDowns})`
-            );
-            if (!isFluxerApiBlocked()) {
-                this.onFluxerDown?.(this.fluxerConsecutiveDowns);
-            }
-        }
+        this.recordFluxerStatus(healthStatus);
         const previous = this.lastFluxerHealthy;
         this.lastFluxerHealthy = healthStatus.healthy;
         this.fluxerAt = start;
-        this.metricsService?.healthPingMs.set({ bot: 'fluxer' }, ping);
-        await this.pushHealthStatus(url, healthStatus, ping);
+        if (url) {
+            this.metricsService?.healthPingMs.set({ bot: 'fluxer' }, ping);
+            await this.pushHealthStatus(url, healthStatus, ping);
+        }
         if (this.fluxerClient !== client) return;
 
         // Trigger queue drain on recovery
@@ -323,6 +386,6 @@ export default class HealthCheckService {
             this.logger.info('Fluxer recovered — triggering queue drain');
             this.onFluxerRecovered?.();
         }
-        this.updateDiscordPresence(healthStatus.healthy);
+        if (url) this.updateDiscordPresence(healthStatus.healthy);
     }
 }

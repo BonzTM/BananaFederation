@@ -1,3 +1,6 @@
+import { EventEmitter } from 'node:events';
+import { createIdentityModule } from '../../src/modules/identity/module';
+import { PostgresIdentityStore } from '../../src/modules/identity/store';
 import * as sdk from '@fluxerjs/core';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -71,7 +74,7 @@ describe('Fluxer gateway', () => {
         assert.deepEqual(f.discovery.calls, [['example.invalid', options]]);
     });
 
-    it('runs commands from other bots and DMs but only deletes guild invocations', async (t) => {
+    it('ignores bridge commands from bots and DMs', async (t) => {
         const f = await start(t, platform);
         const bot = {
             ...msg('!b help'),
@@ -81,11 +84,8 @@ describe('Fluxer gateway', () => {
         const dm = { ...msg('!b help'), guildId: null };
         await f.client.send('messageCreate', bot);
         await f.client.send('messageCreate', dm);
-        assert.deepEqual(f.help.calls, [
-            [bot, 'help'],
-            [dm, 'help'],
-        ]);
-        assert.deepEqual(bot.delete.calls, [[]]);
+        assert.deepEqual(f.help.calls, []);
+        assert.deepEqual(bot.delete.calls, []);
         assert.deepEqual(dm.delete.calls, []);
         assert.deepEqual(f.relay.calls, []);
     });
@@ -125,4 +125,31 @@ describe('Fluxer gateway', () => {
             '[relay] Could not apply a change in channel room',
         ]);
     });
+});
+
+it('delivers a Fluxer link DM to identity while ignoring prefixed DM commands', async (t) => {
+    const f = await start(t, platform);
+    const sendDm = recorder(undefined);
+    const store = PostgresIdentityStore.prototype;
+    t.mock.method(store, 'pairFor', async () => null);
+    t.mock.method(store, 'failuresSince', async () => 0);
+    const save = t.mock.method(store, 'saveCode', async () => {});
+    const identity = createIdentityModule({
+        discordClient: new EventEmitter(),
+        fluxerClientRef: { current: f.client },
+        ports: { sendDm },
+        commandPrefix: '!b ',
+    } as never);
+    await identity.start({
+        logger: f.logger,
+        boundary: { handler: (_: string, task: string, fn: unknown) => fn },
+    } as never);
+    t.after(() => identity.stop());
+    await f.client.send('messageCreate', { ...msg('link'), guildId: null });
+    assert.equal(save.mock.callCount(), 1);
+    assert.deepEqual(sendDm.calls[0].slice(0, 2), ['fluxer', 'user']);
+    assert.match(String(sendDm.calls[0][2]), /Your code is/);
+    await f.client.send('messageCreate', { ...msg('!b help'), guildId: null });
+    assert.deepEqual(f.help.calls, []);
+    assert.equal(sendDm.calls.length, 1);
 });

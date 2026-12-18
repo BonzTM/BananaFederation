@@ -12,6 +12,10 @@ Let the old bridge drain its queue. Stop it and back up the file. For a fresh st
 
 The bridge reads [settings](../src/core/config/config.ts) once at startup. Invalid values stop startup. The bridge lists all problems together, including invalid switches and limits for disabled features. Use `true`, `1`, `yes`, `false`, `0` or `no` for switches. Case does not matter. Remove surrounding spaces. Restart after changing settings.
 
+Leave `BF_FLUXER_HEALTH_URL` empty unless you want to send status updates to an uptime monitor. The bridge reconnects automatically after repeated gateway failures. Setting the URL makes repeated Fluxer REST failures trigger a reconnect too.
+
+Run bridge commands from a human account in a server channel. When account linking is enabled, DM the bot `link` without the command prefix.
+
 ### Typing indicators
 
 Set `BF_RELAY_TYPING=true` and restart to relay typing in both directions. The default is `false`.

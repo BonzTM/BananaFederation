@@ -9,7 +9,10 @@ import { after, before, describe, it } from 'node:test';
 import { Sequelize } from 'sequelize';
 import { runModuleMigrations } from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
-import { SqlCatchUpStore } from '../../src/modules/relay/catchUp/store';
+import {
+    deleteCandidates,
+    SqlCatchUpStore,
+} from '../../src/modules/relay/catchUp/store';
 import { createRecordingLogger } from '../support/fakes';
 import { idAt, NOW } from '../modules/relay/catch-up-fakes';
 import {
@@ -68,6 +71,17 @@ describe('SqlCatchUpStore on Postgres', { skip: !url }, () => {
     });
 
     after(() => db.close());
+    it('selects only linked or queued bulk delete sources in the requested direction', async () => {
+        const ids = ['9', '8', 'd-queued', 'missing'];
+        assert.deepEqual(
+            await deleteCandidates(db, 'discord', ids),
+            new Set(['9', 'd-queued'])
+        );
+        assert.deepEqual(
+            await deleteCandidates(db, 'fluxer', ids),
+            new Set(['8'])
+        );
+    });
 
     it('reports the migrated add-on ledger and a unique queue', async () => {
         const result = await migrationPreflight(db);

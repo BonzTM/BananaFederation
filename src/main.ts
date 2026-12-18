@@ -42,7 +42,7 @@ function fluxerArguments(services: Services) {
     };
 }
 
-function superviseFluxer(services: Services) {
+function superviseFluxer(services: Services, stopping: () => boolean) {
     const { healthCheckService, queueService, webhookService, linkService } =
         services;
     const fluxerArgs = fluxerArguments(services);
@@ -50,7 +50,8 @@ function superviseFluxer(services: Services) {
         healthCheckService,
         () => startFluxerClient(fluxerArgs),
         (client) => client?.destroy(),
-        setTimeout
+        setTimeout,
+        stopping
     );
     healthCheckService.setOnDiscordRecovered(() => {
         queueService
@@ -144,7 +145,10 @@ const main = async () => {
 
     logBuild();
     const services = createServices();
-    const { fluxerClientRef, connectFluxer } = superviseFluxer(services);
+    let stopping = () => false;
+    const { fluxerClientRef, connectFluxer } = superviseFluxer(services, () =>
+        stopping()
+    );
     logInvites();
     const [discordClient] = await connectClients(
         bootstrap,
@@ -161,6 +165,8 @@ const main = async () => {
         discordEntityResolver: services.discordEntityResolver,
         fluxerEntityResolver: services.fluxerEntityResolver,
     });
+
+    if (addons) stopping = addons.stopping;
 
     monitorRelay(
         services.metricsService.health,

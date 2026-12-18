@@ -41,29 +41,36 @@ type Listener = (...args: unknown[]) => unknown;
 export class Gateway {
     readonly user = { id: 'self', tag: 'bridge' };
     readonly registrations: string[] = [];
-    private listeners = new Map<string, Listener>();
+    private listeners = new Map<string, Set<Listener>>();
     token?: string;
     constructor(readonly options: unknown) {}
     on(name: string, fn: Listener) {
         this.registrations.push('on ' + name);
-        this.listeners.set(name, fn);
+        const listeners = this.listeners.get(name) ?? new Set<Listener>();
+        listeners.add(fn);
+        this.listeners.set(name, listeners);
+        return this;
+    }
+    off(name: string, fn: Listener) {
+        this.listeners.get(name)?.delete(fn);
         return this;
     }
     once(name: string, fn: Listener) {
         this.registrations.push('once ' + name);
-        this.listeners.set(name, (...args) => {
-            this.listeners.delete(name);
+        const once = (...args: unknown[]) => {
+            this.off(name, once);
             return fn(...args);
-        });
+        };
+        this.listeners.set(name, new Set([once]));
         return this;
     }
     async login(token: string) {
         this.token = token;
     }
     async send(name: string, ...args: unknown[]) {
-        const listener = this.listeners.get(name);
-        assert.ok(listener, name);
-        await listener(...args);
+        const listeners = this.listeners.get(name);
+        assert.ok(listeners?.size, name);
+        await Promise.all([...listeners].map((listener) => listener(...args)));
     }
 }
 

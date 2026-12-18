@@ -107,17 +107,21 @@ The log level is `info` in production and `debug` elsewhere. The error file rece
 
 ### Fluxer recovery
 
-Without `BF_FLUXER_HEALTH_URL`, the supervisor never restarts a running Fluxer client.
-With it, a gateway disconnect fails each [30-second check](../src/core/health/HealthCheckService.ts) and counts toward the threshold.
-A blocked Fluxer API suppresses the down callback.
+On ready and [every 30 seconds](../src/wiring/moduleRuntime.ts), the [health service](../src/core/health/HealthCheckService.ts) checks the Fluxer application API, client readiness and shard connections.
+Without `BF_FLUXER_HEALTH_URL`, only an unready client or a disconnected shard counts toward restart.
+Gateway sampling continues every 30 seconds while one REST probe runs in the background. A REST failure alone leaves the gateway running. The service warns at most once every ten minutes, logs periodic status at debug and logs transitions at info.
+With the URL configured, either a REST failure or a gateway failure counts. The service pushes that combined status to the monitor.
+Health checks detach from destroyed clients and failed logins and follow the replacement client.
+An API block suppresses the down callback. Without a push URL, a connected gateway stays healthy for restart decisions. Gateway failures still accumulate during the block. The next failed check after expiry can trigger a restart.
 
 The [supervisor](../src/core/platforms/fluxerSupervisor.ts) acts on a down count of at least five while idle.
-It resets the count, destroys the old client, clears the reference and waits three seconds before login.
+It resets the count, destroys the old client, clears the reference and waits three seconds before login. Successful login resets the count again so failures during login do not count against the new session.
 If destruction fails, it keeps the old reference and retries destruction after the wait described below.
 
 - Initial login, destruction or restart failure starts a fixed 20-minute wait.
 - After three restart attempts without recovery, the next qualifying down count starts the same wait.
-- Health recovery resets attempts and requests a queue drain toward Fluxer.
+- Health recovery cancels the timer, resets attempts and requests a queue drain toward Fluxer.
+- A retry checks the current client again before destroying it. Shutdown blocks retries, including login during the three-second gap.
 
 [fluxerSupervisor.test.ts](../test/core/platforms/fluxerSupervisor.test.ts) covers these cases and the separate drain toward Discord.
 
@@ -169,6 +173,9 @@ An edit can replace a pending payload without resetting its age. A delete remove
 A pending receipt gets linked first.
 
 For a linked copy, an edit renders again and edits the destination webhook message.
+For bulk deletes, Discord's `MessageBulkDelete` and Fluxer's `MessageDeleteBulk` enter the same channel gate.
+The relay checks up to [100 message IDs](https://docs.discord.com/developers/resources/message#bulk-delete-messages) in one query after earlier copies finish. It warns once per oversized batch with the number of excess IDs it ignored.
+It runs the single-delete handler serially for each linked or queued ID. One failed delete leaves later IDs eligible.
 The delete handlers fetch the destination message, delete it and then remove its message link.
 
 ### Delivery failures
@@ -198,6 +205,7 @@ See [queue inspection](operations.md#queue-inspection) before attempting recover
 [Discord](../src/wiring/discordEvents.ts) and [Fluxer](../src/wiring/fluxerEvents.ts) register `help`, `stats`, `link`, `unlink`, `list` and `autolink`.
 The [default prefix](../src/core/commands/commandPrefix.ts) is `!b ` including the space. [Configuration](../src/core/config/config.ts) accepts `BF_COMMAND_PREFIX` to override it.
 
+Both clients ignore bridge commands from bots and in DMs. The identity module listens separately for unprefixed account-linking DMs.
 Chat checks your permissions only in the server where you type the command.
 On both platforms, [link and unlink](../src/modules/links/commands/) require Manage Guild for servers and Manage Webhooks for channels.
 

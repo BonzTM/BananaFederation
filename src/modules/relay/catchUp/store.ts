@@ -156,3 +156,19 @@ export class SqlCatchUpStore implements CatchUpStore {
         );
     }
 }
+
+// Include unsent copies and receipts even when no link exists yet.
+export async function deleteCandidates(
+    db: Sequelize,
+    side: Side,
+    ids: string[]
+) {
+    const column = COLUMN[side];
+    const rows = await db.query<{ id: string }>(
+        `SELECT ${column} AS id FROM message_links WHERE ${column} = ANY($1::text[])
+         UNION SELECT "sourceMessageId" AS id FROM queued_messages
+         WHERE direction = $2 AND "sourceMessageId" = ANY($1::text[])`,
+        { bind: [ids, DIRECTION[side]], type: QueryTypes.SELECT }
+    );
+    return new Set(rows.map((row) => row.id));
+}

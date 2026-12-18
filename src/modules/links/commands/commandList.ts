@@ -161,7 +161,7 @@ export const getHelpMessage = (platform: CommandPlatform): string => {
 **Available Commands:**
 ${commandList.map((cmd) => getHelpLine(cmd)).join('\n')}
 
-Use \`${COMMAND_PREFIX}<command>\` to execute a command.
+Use \`${COMMAND_PREFIX}<command>\` in a server channel. The bridge ignores commands from bots and in DMs.
 
 -# BananaFederation · Contact this server’s operator for support, data access or deletion requests.
     `;

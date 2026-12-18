@@ -118,6 +118,7 @@ function resolver(fluxer = false) {
 function services() {
     return {
         linkService: links(),
+        deleteCandidates: recorder(new Set(['1', '3', '4'])),
         webhookService: {
             ...clients(),
             getFluxerWebhook: recorder('flux-hook'),
@@ -307,12 +308,13 @@ export function eventCases(platform: Platform) {
     liveRenderingCase(platform);
     commandCases(platform);
     changeCases(platform);
-    it('registers only the five gateway handlers and shares the logged-in client', async (t) => {
+    it('registers only the six gateway handlers and shares the logged-in client', async (t) => {
         const f = await start(t, platform);
         assert.deepEqual(f.client.registrations, [
             'once ' + platform.ready,
             'on error',
             'on messageDelete',
+            'on messageDeleteBulk',
             'on messageUpdate',
             'on messageCreate',
         ]);
@@ -430,6 +432,89 @@ function commandCases(platform: Platform) {
 }
 function changeCases(platform: Platform) {
     const { side, direction, message, destination } = platform;
+    it('filters invalid bulk IDs and warns once with the number over the limit', async (t) => {
+        const f = await start(t, platform);
+        const ids = [
+            '0',
+            'bad',
+            '18446744073709551616',
+            ...Array.from({ length: 100 }, (_, i) => String(i + 1)),
+        ];
+        const bulk =
+            side === 'discord'
+                ? new Map(ids.map((id) => [id, { ...message(), id }]))
+                : { channelId: 'room', ids };
+        await f.client.send('messageDeleteBulk', bulk, { id: 'room' });
+        assert.deepEqual(f.deleteCandidates.calls, [[side, ids.slice(3, 100)]]);
+        const warnings = f.logger.entries.filter((e) => e.level === 'warn');
+        assert.equal(warnings.length, 1);
+        assert.match(warnings[0].message, /\b3\b/);
+    });
+
+    it('falls back to serial single deletes if the bulk lookup fails', async (t) => {
+        const f = await start(t, platform);
+        f.deleteCandidates.fail();
+        const ids = ['1', '2', '3'];
+        const bulk =
+            side === 'discord'
+                ? new Map(ids.map((id) => [id, { ...message(), id }]))
+                : { channelId: 'room', ids };
+        const order: string[] = [];
+        t.mock.method(
+            f.queueService,
+            'beforeChange',
+            async (_: string, id: string) => {
+                order.push(id);
+                return id === '2';
+            }
+        );
+        t.mock.method(f.linkService, 'deleteMessageLink', async () => {
+            order.push('unlink');
+        });
+        await f.client.send('messageDeleteBulk', bulk, { id: 'room' });
+        assert.deepEqual(order, ['1', 'unlink', '2', '3', 'unlink']);
+        assert.equal(f[platform.destinationResolver].remove.calls.length, 2);
+        assert.match(f.logs()[0], /bulk delete/i);
+    });
+
+    it('routes bulk deletes through gated single deletes and isolates failures', async (t) => {
+        const f = await start(t, platform, { gated: true });
+        const ids = Array.from({ length: 101 }, (_, i) => String(i + 1));
+        const resolver = f[platform.destinationResolver];
+        resolver.remove.fail();
+        let release!: () => void;
+        const hold = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const scan = f.gate.exclusive(side, 'room', () => hold);
+        const bulk =
+            side === 'discord'
+                ? new Map(ids.map((id) => [id, { ...message(), id }]))
+                : { channelId: 'room', ids };
+        const deletion = f.client.send('messageDeleteBulk', bulk, {
+            id: 'room',
+        });
+        await Promise.resolve();
+        assert.equal(f.deleteCandidates.calls.length, 0);
+        release();
+        await Promise.all([scan, deletion]);
+        assert.deepEqual(f.deleteCandidates.calls, [[side, ids.slice(0, 100)]]);
+        assert.deepEqual(
+            f.queueService.beforeChange.calls,
+            ['1', '3', '4'].map((id) => [direction, id, f.linkService])
+        );
+        assert.deepEqual(f.linkService[platform.messageLookup].calls, [
+            ['1'],
+            ['3'],
+            ['4'],
+        ]);
+        assert.equal(resolver.remove.calls.length, 3);
+        assert.deepEqual(f.linkService.deleteMessageLink.calls, [
+            ['pair'],
+            ['pair'],
+        ]);
+    });
+
     it('holds live copies and deletes behind catch-up only in the affected channel', async (t) => {
         const f = await start(t, platform, { gated: true });
         const m = message();
@@ -583,6 +668,7 @@ function typingCases(platform: Platform) {
             'once ' + platform.ready,
             'on error',
             'on messageDelete',
+            'on messageDeleteBulk',
             'on messageUpdate',
             'on messageCreate',
             'on typingStart',

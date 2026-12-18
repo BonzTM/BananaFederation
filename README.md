@@ -14,7 +14,7 @@ You can start with one pair of channels, then bring over your Discord server str
 
 ## What it does
 
-- Relay messages both ways, including replies, attachments, edits and deletions.
+- Relay messages both ways, including replies, attachments, edits, single deletes and bulk deletes.
 - Optionally relay typing indicators both ways. They show the bridge bot’s name instead of the person’s name.
 - Catch up on missed messages in linked channels after downtime, going back 24 hours by default.
 - Check bridge health at `/livez` and `/readyz` and collect Prometheus metrics at `/metrics`.

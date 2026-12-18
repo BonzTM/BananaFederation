@@ -79,6 +79,7 @@ describe('Discord gateway', () => {
             'once clientReady',
             'on error',
             'on messageDelete',
+            'on messageDeleteBulk',
             'on messageUpdate',
             'on messageCreate',
         ]);

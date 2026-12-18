@@ -174,3 +174,77 @@ it('serializes active probes, expires old observations and drains once after rec
     assert.ok(health.gateways(Date.now()).fluxer);
     assert.equal(health.gateways(Date.now() + 90000).fluxer, false);
 });
+
+it('shares the application probe between a retry and a periodic check', async (t) => {
+    const { default: Health } =
+        await import('../../../src/core/health/HealthCheckService');
+    const health = new Health(null, null, createRecordingLogger());
+    const fetchApplication = t.mock.fn(async () => {});
+    health.setFluxerClient(
+        Object.assign(new EventEmitter(), {
+            isReady: () => true,
+            fetchApplication,
+        }) as unknown as Fluxer
+    );
+    const [, healthy] = await Promise.all([
+        health.pushFluxerHealthStatus(),
+        health.fluxerHealthyNow(),
+    ]);
+    assert.ok(healthy);
+    assert.equal(fetchApplication.mock.callCount(), 1);
+    await health.pushFluxerHealthStatus();
+    assert.equal(fetchApplication.mock.callCount(), 2);
+});
+
+it('logs periodic gateway health at debug and both transitions at info without a URL', async (t) => {
+    const { default: Health } =
+        await import('../../../src/core/health/HealthCheckService');
+    const logger = { ...createRecordingLogger(), debug: t.mock.fn() };
+    const health = new Health(null, null, logger);
+    const client = Object.assign(new EventEmitter(), {
+        isReady: () => true,
+        fetchApplication: async () => {},
+    });
+    health.setFluxerClient(client as unknown as Fluxer);
+    await health.pushFluxerHealthStatus();
+    await health.pushFluxerHealthStatus();
+    assert.ok(logger.debug.mock.callCount() > 0);
+    client.emit(Events.ShardDisconnect, 0);
+    await health.pushFluxerHealthStatus();
+    client.emit(Events.ShardResumed, 0);
+    await health.pushFluxerHealthStatus();
+    assert.deepEqual(
+        logger.entries
+            .filter(
+                (e) =>
+                    e.level === 'info' &&
+                    e.message.startsWith('Fluxer health status')
+            )
+            .map((e) => e.message),
+        ['Fluxer health status: DOWN', 'Fluxer health status: UP']
+    );
+});
+
+it('suppresses gateway restart callbacks during an API block without a push URL', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'] });
+    const { default: Health } =
+        await import('../../../src/core/health/HealthCheckService');
+    const logger = createRecordingLogger();
+    const health = new Health(null, null, logger);
+    const down = t.mock.fn();
+    health.setOnFluxerDown(down);
+    const client = Object.assign(new EventEmitter(), {
+        isReady: () => true,
+        fetchApplication: async () => {
+            throw { code: 'IP_BANNED' };
+        },
+    });
+    health.setFluxerClient(client as unknown as Fluxer);
+    await health.pushFluxerHealthStatus();
+    t.mock.timers.tick(300000);
+    await health.pushFluxerHealthStatus();
+    client.emit(Events.ShardDisconnect, 0);
+    for (let i = 0; i < 5; i++) await health.pushFluxerHealthStatus();
+    assert.equal(down.mock.callCount(), 0);
+    assert.equal(logger.entries.filter((e) => e.level === 'warn').length, 1);
+});
