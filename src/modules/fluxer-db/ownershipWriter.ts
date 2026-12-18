@@ -27,7 +27,7 @@ export async function ownershipProblem(db: Pick<FluxerDb, 'rows'>) {
     return z.tuple([z.object({ available: z.literal(true) })]).safeParse(rows)
         .success
         ? null
-        : 'give_messages_to_member missing or EXECUTE denied. Re-run deploy/fluxer-bridge.sql.';
+        : 'give_messages_to_member missing or EXECUTE denied. Re-run deploy/fluxer-bridge.sql with -v message_ownership=on.';
 }
 
 function remoteError(error: unknown): never {

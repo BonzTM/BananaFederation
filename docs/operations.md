@@ -84,15 +84,25 @@ The [importer](../src/modules/history/importer.ts) retries automatically after a
 ## Enhanced Fluxer access
 
 **Warning.** These are operator procedures for an approved maintenance window. They change Fluxer-side access. They are separate from normal application migrations.
+Installer version 2 grants five functions by default. Each run without `-v message_ownership=on` removes the ownership function for **all registered guilds**. Read the [ownership warning](#message-ownership) before opting in. Use the same option on every run to retain access.
 
 1. Create a dedicated unprivileged `bananafederation_bridge` login. Give it no table access, ownership or role memberships. Keep its password in a runtime secret.
-2. As the Fluxer owner, run [fluxer-bridge.sql](../deploy/fluxer-bridge.sql) once per linked guild against the Fluxer database. Replace the example IDs below. Find the guild's `id` in Fluxer's `GET /users/@me/guilds` response. Use the `id` from `GET /users/@me` authenticated as the bridge bot for `bot_id`.
+2. Extract the installer into a private directory on the Docker host. The SQL must come from the same image that will run. Replace `<new-image>` with its immutable digest or local image ID. Stop if either command fails.
+
+   ~~~sh
+   sql_dir=$(mktemp -d)
+   docker run --rm --network none --entrypoint cat <new-image> /app/deploy/fluxer-bridge.sql > "$sql_dir/fluxer-bridge.sql"
+   ~~~
+
+   Alternatively, set `sql_dir` to the absolute path of `deploy/` in a clean checkout of the exact commit used to build the image.
+
+3. In the same shell, as the Fluxer owner, run [fluxer-bridge.sql](../deploy/fluxer-bridge.sql) once per linked guild against the Fluxer database. Replace the example IDs below. Find the guild's `id` in Fluxer's `GET /users/@me/guilds` response. Use the `id` from `GET /users/@me` authenticated as the bridge bot for `bot_id`.
 
 ~~~sh
-psql -X -v guild_id=111111 -v bot_id=222222 -f deploy/fluxer-bridge.sql
+psql -X -v guild_id=111111 -v bot_id=222222 -f "$sql_dir/fluxer-bridge.sql"
 ~~~
 
-Inside a registered guild the bridge role can change the display name of any webhook-authored message without a user author, give webhook-owned threads to the registered bot and lower a channel's search floor. Version 2 also permits [message ownership](#message-ownership).
+Inside a registered guild the bridge role can change the display name of any webhook-authored message without a user author, give webhook-owned threads to the registered bot and lower a channel's search floor.
 
 Rerunning updates that guild's bot and preserves other guilds. New channels, threads and hooks need no registration. Name sync skips unregistered guilds and retries automatically. After restoring Fluxer's database from a dump, rerun the script for each linked guild and restart the bridge.
 
@@ -358,7 +368,7 @@ The dashboard and chat share [channel linking](../src/modules/links/linkChannel.
 
 ## Message ownership
 
-**Warning.** Installer v2 grants the bridge login the ability to assign any eligible bot webhook copy to any human member of the registered guild.
+**Warning.** Running installer v2 with `-v message_ownership=on` grants the bridge login the ability to assign any eligible bot webhook copy to any human member of the registered guild.
 The bridge host holds webhook tokens and can post arbitrary text. With this capability, an attacker who compromises the host can make that text appear under a real member's name and avatar in that server.
 Fluxer's rows do not record the Discord author. The database cannot verify authorship. This is why ownership is off by default.
 Protect the login even when the switch is off. Use a dedicated bot and webhook credentials.
@@ -366,7 +376,7 @@ A member can edit or delete transferred messages. Fluxer's “delete my messages
 Deleting a bridged copy can delete the Discord original where deletes are mirrored.
 Inform existing linked members before enabling this. They receive no new confirmation.
 
-1. Re-run [the installer](../deploy/fluxer-bridge.sql) as Fluxer owner for each guild using [enhanced Fluxer access](#enhanced-fluxer-access). Check that `SELECT installer_version FROM bananafederation.storage_contract()` returns 2.
+1. [Extract the installer from the image that will run](#enhanced-fluxer-access). As Fluxer owner, repeat the psql command for each guild with `-v message_ownership=on` before `-f`. Only lowercase `on` is valid. Keep the original role, guild and bot arguments. Version 2 describes the layout in both modes.
 2. Set `BF_ADDONS_MODE=dry-run` and `BF_ADDONS_ALLOW_APPLY=false`. An existing per-link apply approval can otherwise allow writes.
 3. Enable `BF_ADDONS_ENABLED`, `BF_ADDON_IDENTITY`, `BF_ADDON_NAME_SYNC` and `BF_ADDON_MESSAGE_OWNERSHIP`. Configure the dedicated Fluxer login. Restart the bridge.
 4. Check the Discord-led link's kill switch and mode. Read the per-batch `[ownership] preview eligible=` counts. Check completed previews with `SELECT status, count(*), sum(eligible) FROM addon_ownership_jobs GROUP BY status` on the bridge. Repeated previews revisit copies. Do not sum repeated logs.
@@ -390,18 +400,19 @@ The ownership function limits each lock wait to three seconds. Preview takes no 
 Neither action reverses transfers. Back up the current functions, grants and guild registrations before changing the installer.
 
 1. Set `BF_ADDON_MESSAGE_OWNERSHIP=false`. Restart the bridge. Allow any in-flight batch to finish.
-2. To withdraw the capability entirely, run the following as the Fluxer owner on the Fluxer database.
+2. [Extract the installer from the image that will run](#enhanced-fluxer-access). As Fluxer owner, repeat the psql command with the original role, guild and bot arguments. Omit `message_ownership` to remove the function. Do not pass `off`.
+
+For immediate withdrawal without reinstalling, run this as the Fluxer owner on the Fluxer database.
 
 ~~~sql
 DROP FUNCTION bananafederation.give_messages_to_member(text, text, text[], text[], boolean);
 ~~~
 
-If ownership is enabled while the function is absent, the bridge warns once and skips transfers. Name maintenance continues on a compatible layout.
-Re-running the current installer grants the capability again.
+If ownership is enabled while the function is absent, the bridge warns once per unchanged problem and skips transfers. Name, thread and search maintenance continue on a compatible layout.
 
-**Warning.** The previous installer cannot replace the v2 return type of `storage_contract()`. Stop the bridge before removing that function.
+**Warning.** The BananaFederation v1 installer cannot replace the v2 return type of `storage_contract()`. Stop the bridge before removing that function.
 To return to v1, withdraw ownership as above. As the Fluxer owner, run `DROP FUNCTION bananafederation.storage_contract();` without `CASCADE`.
-Run the previous installer with the original role, guild and bot parameters for each registration.
+Run the BananaFederation v1 installer with the original role, guild and bot parameters for each registration.
 Verify that `SELECT installer_version FROM bananafederation.storage_contract()` returns 1. Restart with ownership disabled.
 
 ### Manual reversal

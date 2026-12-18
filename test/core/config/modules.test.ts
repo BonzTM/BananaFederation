@@ -91,11 +91,11 @@ describe('add-on configuration', () => {
         const result = parse({
             ...ON,
             BF_ADDONS_EXCLUDE_CHANNELS:
-                '126729786981744640, 450000000000000001',
+                '450000000000000002, 450000000000000001',
         });
         assert.deepEqual(
             result.ok && [...result.config.MODULES.excludedChannels],
-            ['126729786981744640', '450000000000000001']
+            ['450000000000000002', '450000000000000001']
         );
         assert.equal(
             parse({

@@ -364,7 +364,7 @@ Keeping these assumptions together limits what needs review when Fluxer changes 
 
 **Warning.** Never give the running bridge the Fluxer owner's credentials.
 [Setup SQL](../deploy/fluxer-bridge.sql) expects a separately provisioned login, default `bananafederation_bridge`.
-The owner registers each guild and bot. The login gets schema usage and execution of six functions.
+The owner registers each guild and bot. The login gets schema usage and execution of five functions by default. Only `-v message_ownership=on` adds the sixth, `give_messages_to_member`.
 
 | Function in `bananafederation` | Purpose                                                                                        |
 | ------------------------------ | ---------------------------------------------------------------------------------------------- |
@@ -424,7 +424,7 @@ Select a case with `node --import tsx --test --test-name-pattern='pattern' <file
 `task dev:install` installs dependencies. `task prod:build` builds the server and dashboard.
 The Taskfiles define no test targets.
 
-**Warning.** Integration tests drop databases. Use a disposable PostgreSQL 16 instance.
+**Warning.** Integration tests drop databases. Use a disposable PostgreSQL 16 instance. The installer tests require the PostgreSQL client (`psql`) on PATH.
 
 1. Set `BF_TEST_POSTGRES_URL` to the disposable instance.
 2. Run `corepack pnpm run test:integration`.

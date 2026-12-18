@@ -24,7 +24,9 @@ COPY --from=production /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/dashboard/dist ./dashboard/dist
 COPY package.json LICENSE PROVENANCE.md ./
+COPY deploy/fluxer-bridge.sql deploy/migrate-from-bifrost.sql ./deploy/
 RUN chmod 0644 package.json LICENSE PROVENANCE.md \
+    && chmod 0444 deploy/*.sql && chmod 0555 deploy \
     && mkdir -p /config && chown 1000:1000 /config
 USER 1000:1000
 

@@ -25,6 +25,9 @@ function checkFile(path) {
             ''
         );
     }
+    if (['.dockerignore', 'Dockerfile', 'test/rehearsal/image.sh'].includes(path)) {
+        value = value.replace(/deploy\/migrate-from-bifr[o]st\.sql\b/g, '');
+    }
     if (path === 'test/integration/name-sync.test.ts') {
         value = value.replace(/\bbifr[o]st(?:_bridge)?\b/g, '');
     }

@@ -6,6 +6,8 @@
 !tsconfig.json
 !LICENSE
 !PROVENANCE.md
+!deploy/fluxer-bridge.sql
+!deploy/migrate-from-bifrost.sql
 !src/
 !src/**/*.ts
 !dashboard/

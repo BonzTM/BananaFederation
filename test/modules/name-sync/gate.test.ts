@@ -303,7 +303,9 @@ for (const version of [1, 2]) {
                 logger.entries.filter(
                     (e) =>
                         e.level === 'warn' &&
-                        /re-run deploy\/fluxer-bridge.sql/i.test(e.message)
+                        /re-run deploy\/fluxer-bridge.sql/i.test(e.message) &&
+                        (version === 1 ||
+                            e.message.includes('-v message_ownership=on'))
                 ).length,
                 1
             );

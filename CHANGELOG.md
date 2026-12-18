@@ -14,10 +14,11 @@
 - A workflow publishes checked Linux amd64 container images to the GitHub Container Registry. A push to `main` publishes `edge` and a commit tag. A release publishes its version.
 - An index on message links by channel link. An interrupted build is repaired at the next start.
 - Optional message ownership on self-hosted Fluxer. After a member links their accounts, the copies the bridge posted for them become their own messages, and new copies follow. Set `BF_ADDON_MESSAGE_OWNERSHIP=true`. It previews in dry-run mode, honours opt-outs and the kill switch, and keeps a ledger.
-- Fluxer installer version 2, with one scoped function for message ownership. Re-run `deploy/fluxer-bridge.sql` before enabling the feature. Name sync keeps working with version 1.
+- Fluxer installer version 2, with one scoped function for message ownership. Name sync keeps working with version 1.
 
 ### Changed
 
+- The runtime image includes the matching Fluxer installer and schema migration in `/app/deploy/`. The image rehearsal checks both files against the source.
 - `BF_DB_DIALECT` now defaults to PostgreSQL, and `sqlite` stops startup.
 - Start the independent version series at 0.1.0. There is no published release yet.
 - Use `bananafederation` for the default database, metrics prefix, application schema in the optional Fluxer integration and Compose project names. Use `bananafederation_user` for the application database and `bananafederation_bridge` for enhanced Fluxer access. Keep the `BF_*` configuration prefix.
@@ -47,6 +48,7 @@
 
 ### Security
 
+- Require `-v message_ownership=on` to grant message ownership. Running `deploy/fluxer-bridge.sql` without it removes the function for all registered guilds.
 - Hide link existence from unauthorized dashboard users. Restrict the owner check to the stats route.
 - Validate invite guild IDs and keep internal link errors out of dashboard responses.
 - Prevent cross-server unlink requests from revealing or deleting another server’s links or webhooks.

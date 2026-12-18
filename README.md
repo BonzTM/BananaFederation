@@ -29,7 +29,7 @@ You can start with one pair of channels, then bring over your Discord server str
 - Let members link accounts to sync Discord nicknames, mapped roles, bans and timeouts to Fluxer.
 - Manage server and channel links from a web dashboard.
 - On self-hosted Fluxer, use database access to keep Discord display names current on bridged messages.
-- Optionally [give linked members ownership](docs/operations.md#message-ownership) of past and future Discord copies on self-hosted Fluxer.
+- Optionally [give linked members ownership](docs/operations.md#message-ownership) of past and future Discord copies on self-hosted Fluxer. This requires the installer option `-v message_ownership=on` and the bridge switch.
 - On self-hosted Fluxer, use the offline database tool to restore original Discord timestamps on imported messages. [Thread moves](docs/design/history-rewrite.md#threads---threads) preserve user overrides and report skipped threads.
 
 ## Get started
@@ -75,6 +75,7 @@ builds the bridge and dashboard, and checks product names.
 Use `pnpm test` for unit, wiring and architecture tests or `pnpm run build` to compile the bridge.
 
 **Warning** — Integration tests drop databases. Use a disposable PostgreSQL 16 instance.
+The [installer tests](docs/architecture.md#testing) require the PostgreSQL client (`psql`) on PATH.
 Set `BF_TEST_POSTGRES_URL` for `pnpm run test:integration` and check that no tests were skipped.
 
 ### Build an isolated candidate

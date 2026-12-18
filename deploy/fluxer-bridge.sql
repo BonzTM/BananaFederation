@@ -14,6 +14,16 @@
 \else
     \set bridge_role bananafederation_bridge
 \endif
+-- This grant affects every registered guild. Omit the option to withdraw it.
+\if :{?message_ownership}
+    SELECT :'message_ownership' COLLATE "C" = 'on' AS install_ownership \gset
+    \if :install_ownership
+    \else
+        DO $$ BEGIN RAISE EXCEPTION 'message_ownership must be on. Supply -v message_ownership=on or omit it.'; END $$;
+    \endif
+\else
+    \set install_ownership false
+\endif
 BEGIN;
 SELECT pg_catalog.set_config('bananafederation.bridge_role', :'bridge_role', true);
 CREATE SCHEMA IF NOT EXISTS bananafederation;
@@ -275,6 +285,7 @@ $$;
 REVOKE ALL ON FUNCTION bananafederation.lower_created_buckets(jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION bananafederation.lower_created_buckets(jsonb) TO :"bridge_role";
 
+\if :install_ownership
 -- Fluxer Tables.ts and PostgresKvQueryExecutor.keyFromColumns. Construct
 -- compact key parts directly: jsonb::text changes field order and spacing.
 CREATE FUNCTION bananafederation.give_messages_to_member(
@@ -377,5 +388,6 @@ $$;
 
 REVOKE ALL ON FUNCTION bananafederation.give_messages_to_member(text, text, text[], text[], boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION bananafederation.give_messages_to_member(text, text, text[], text[], boolean) TO :"bridge_role";
+\endif
 
 COMMIT;

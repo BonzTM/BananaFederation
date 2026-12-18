@@ -1,5 +1,6 @@
 import { ownershipCases, ownershipLifecycle } from './ownership-cases';
 import { storageProblem } from '../../src/modules/fluxer-db/layout';
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
@@ -51,10 +52,54 @@ function bridgeFunctions(role = 'bananafederation_bridge'): string {
     const sql = readFileSync('deploy/fluxer-bridge.sql', 'utf8');
     return sql
         .slice(sql.indexOf('BEGIN;'))
+        .replace(/\\if :install_ownership[\s\S]*?\\endif/, '')
         .replace(/:'bridge_role'/g, `'${role}'`)
         .replace(/:"bridge_role"/g, `"${role}"`)
         .replace(":'guild_id'", "'100'")
         .replace(":'bot_id'", "'1564000000000000004'");
+}
+
+function install(ownership?: string) {
+    const db = new URL(url ?? '');
+    const result = spawnSync(
+        'psql',
+        [
+            '-X',
+            '-w',
+            '-v',
+            'guild_id=100',
+            '-v',
+            'bot_id=1564000000000000004',
+            ...(ownership === undefined
+                ? []
+                : ['-v', 'message_ownership=' + ownership]),
+            '-f',
+            'deploy/fluxer-bridge.sql',
+        ],
+        {
+            encoding: 'utf8',
+            timeout: 30000,
+            env: {
+                ...process.env,
+                PGHOST: db.hostname,
+                PGPORT: db.port || '5432',
+                PGUSER: decodeURIComponent(db.username),
+                PGPASSWORD: decodeURIComponent(db.password),
+                PGDATABASE: FLUXER,
+            },
+        }
+    );
+    if (
+        result.error &&
+        'code' in result.error &&
+        result.error.code === 'ENOENT'
+    ) {
+        throw new Error(
+            'Installer tests require the PostgreSQL client (psql) on PATH.'
+        );
+    }
+    if (result.error) throw result.error;
+    if (result.status !== 0) throw new Error(result.stderr);
 }
 
 describe('name sync on Postgres', { skip: !url }, () => {
@@ -133,18 +178,21 @@ describe('name sync on Postgres', { skip: !url }, () => {
                 sort_id bigint,
                 PRIMARY KEY (table_name, row_key)
             )`);
-        await fluxer.query(bridgeFunctions());
+        install();
     });
 
-    ownershipCases(() => fluxer);
-    it('limits all six definer functions to the owner and bridge with a fixed search path', async () => {
+    async function checkFunctions(ownership: boolean) {
+        const [contract] = await fluxer.query(
+            'SELECT installer_version FROM bananafederation.storage_contract()'
+        );
+        assert.deepEqual(contract, [{ installer_version: 2 }]);
         const functions = await fluxer.query<{
             name: string;
             definer: boolean;
             settings: string[];
             grants: string[];
         }>(
-            `SELECT p.proname AS name, p.prosecdef AS definer, p.proconfig AS settings,
+            `SELECT p.proname AS name, p.prosecdef AND p.proowner = current_user::regrole AS definer, p.proconfig AS settings,
                    ARRAY(SELECT CASE WHEN a.grantee = p.proowner THEN 'owner'
                                      WHEN a.grantee = 'bananafederation_bridge'::regrole THEN 'bridge'
                                      ELSE 'unexpected' END
@@ -157,7 +205,7 @@ describe('name sync on Postgres', { skip: !url }, () => {
         assert.deepEqual(
             functions.map((fn) => fn.name),
             [
-                'give_messages_to_member',
+                ...(ownership ? ['give_messages_to_member'] : []),
                 'give_webhook_threads',
                 'guild_allowed',
                 'lower_created_buckets',
@@ -179,6 +227,50 @@ describe('name sync on Postgres', { skip: !url }, () => {
             );
             assert.deepEqual(fn.grants, ['bridge', 'owner'], fn.name);
         }
+    }
+
+    async function checkDefault() {
+        await checkFunctions(false);
+        await assert.rejects(
+            fluxer.transaction(async (transaction) => {
+                await fluxer.query('SET LOCAL ROLE bananafederation_bridge', {
+                    transaction,
+                });
+                await fluxer.query(
+                    "SELECT * FROM bananafederation.give_messages_to_member('100','123','{}'::text[],'{}'::text[],false)",
+                    { transaction }
+                );
+            }),
+            (error: unknown) =>
+                error instanceof Error &&
+                'original' in error &&
+                error.original instanceof Error &&
+                'code' in error.original &&
+                error.original.code === '42883'
+        );
+    }
+
+    it('limits definer functions to the owner and bridge and withdraws ownership by default', async () => {
+        await checkDefault();
+        install('on');
+        await checkFunctions(true);
+        const snapshot = () =>
+            fluxer.query(
+                "SELECT oid, proacl FROM pg_proc WHERE pronamespace = 'bananafederation'::regnamespace ORDER BY oid",
+                { type: QueryTypes.SELECT }
+            );
+        const before = await snapshot();
+        for (const value of ['off', 'true', 'ON', '', 'unknown']) {
+            assert.throws(() => install(value), /message_ownership must be on/);
+            assert.deepEqual(await snapshot(), before);
+        }
+        install();
+        await checkDefault();
+    });
+
+    describe('with ownership enabled', () => {
+        before(() => install('on'));
+        ownershipCases(() => fluxer);
     });
 
     for (const [change, expected] of [
@@ -332,7 +424,7 @@ describe('name sync on Postgres', { skip: !url }, () => {
             CREATE FUNCTION bananafederation.give_webhook_threads(text) RETURNS int LANGUAGE sql AS 'SELECT 0';
             INSERT INTO bananafederation.allowed_guilds VALUES ('999','123');
         `);
-        await fluxer.query(bridgeFunctions());
+        install();
         const [result] = await fluxer.query(
             `
             SELECT to_regclass('bananafederation.allowed_targets') AS targets,

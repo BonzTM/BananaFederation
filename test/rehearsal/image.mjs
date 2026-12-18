@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
-// The runtime image contains only the compiled CommonJS application.
+// Load the compiled CommonJS application from the runtime image.
 const load = createRequire(import.meta.url);
 
 assert.equal(process.getuid(), 1000);
