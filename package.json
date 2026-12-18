@@ -3,18 +3,18 @@
     "version": "0.1.0",
     "private": true,
     "description": "Self-hosted Discord and Fluxer bridge for community chat, history and synchronization.",
-    "main": "dist/index.js",
+    "main": "dist/main.js",
     "scripts": {
         "verify": "pnpm run format:check && pnpm run lint && pnpm run typecheck:test && pnpm test && pnpm --dir dashboard lint && pnpm audit && pnpm run build && pnpm --dir dashboard build && node .github/scripts/check-brand.mjs",
         "build": "tsc",
-        "start": "tsc && node dist/index.js",
+        "start": "tsc && node dist/main.js",
         "lint": "eslint src test --max-warnings 0",
         "lint:fix": "eslint src test --fix",
         "format": "prettier --write src test",
         "format:check": "prettier --check src test",
         "typecheck:test": "tsc -p tsconfig.test.json",
-        "test": "node --import tsx --test test/addons/*.test.ts test/guild-sync/*.test.ts test/history/*.test.ts test/identity/*.test.ts test/relay-extras/*.test.ts test/archive/*.test.ts test/fluxer-db/*.test.ts test/name-sync/*.test.ts test/history-rewrite/*.test.ts",
-        "test:integration": "node --import tsx --test test/integration/*.test.ts"
+        "test": "node --import tsx --test 'test/core/**/*.test.ts' 'test/modules/**/*.test.ts' 'test/wiring/*.test.ts' 'test/architecture/*.test.ts'",
+        "test:integration": "node --import tsx --test 'test/integration/*.test.ts'"
     },
     "repository": "github:BonzTM/BananaFederation",
     "license": "GPL-3.0-only",
@@ -35,9 +35,9 @@
         "pg-hstore": "^2.3.4",
         "prom-client": "^15.1.3",
         "sequelize": "^6.37.7",
-        "sqlite3": "^6.0.1",
         "umzug": "^3.8.3",
-        "winston": "^3.19.0"
+        "winston": "^3.19.0",
+        "zod": "4.6.7"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",

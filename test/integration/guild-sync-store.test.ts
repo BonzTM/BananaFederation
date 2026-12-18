@@ -3,23 +3,23 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { DataTypes, QueryTypes, Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/addons/db/migrator';
-import { TABLES, type ObjectKind } from '../../src/addons/db/schema';
-import { EMPTY_BODY } from '../../src/guild-sync/plan';
-import { stableJson } from '../../src/guild-sync/snapshot';
-import { latestIntent } from '../../src/guild-sync/adopt';
-import { PostgresParkedMessages } from '../../src/guild-sync/parkedMessages';
+import { runModuleMigrations } from '../../src/core/db/moduleMigrator';
+import { TABLES, type ObjectKind } from '../../src/core/db/schema';
+import { EMPTY_BODY } from '../../src/modules/guild-sync/plan';
+import { stableJson } from '../../src/core/mapping/snapshot';
+import { latestIntent } from '../../src/modules/guild-sync/adopt';
+import { PostgresParkedMessages } from '../../src/modules/threads/parkedMessages';
+import { HISTORY_LOCK_KEY } from '../../src/core/db/leaderLock';
 import {
-    HISTORY_LOCK_KEY,
     PLANS_KEPT_PER_LINK,
     PostgresGuildSyncStore,
     RESTORE_OP,
     THREAD_RESET_OP,
-} from '../../src/guild-sync/store';
-import { PostgresHistoryStore } from '../../src/history/store';
-import { PostgresIdentityStore } from '../../src/identity/store';
-import { createRecordingLogger } from '../addons/fakes';
-import { channel, discordGuild } from '../guild-sync/fixtures';
+} from '../../src/modules/guild-sync/store';
+import { PostgresHistoryStore } from '../../src/modules/history/store';
+import { PostgresIdentityStore } from '../../src/modules/identity/store';
+import { createRecordingLogger } from '../support/fakes';
+import { channel, discordGuild } from '../modules/guild-sync/fixtures';
 
 /**
  * Runs the guild-sync store against a real Postgres (BF_TEST_POSTGRES_URL).
@@ -54,7 +54,7 @@ describe('PostgresGuildSyncStore', { skip: !url }, () => {
             fluxerGuildId: { type: DataTypes.STRING },
             createdAt: { type: DataTypes.DATE, allowNull: false },
         });
-        await runAddonMigrations(db, createRecordingLogger());
+        await runModuleMigrations(db, createRecordingLogger());
         linkId = randomUUID();
         await db.query(
             `INSERT INTO guild_links (id, "discordGuildId", "fluxerGuildId", "createdAt") VALUES ($1, 'd', 'f', now())`,

@@ -4,7 +4,7 @@ import { LogOut, ShieldUser } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { useLogout, useMe } from '@/api/client';
-import type { Identity, MeResponse } from '../../../src/web/types';
+import type { Identity, MeResponse } from '../../../src/modules/web/types';
 import { PlatformLoginButton } from './PlatformLoginButton';
 import LoginPrompt from './LoginPrompt';
 

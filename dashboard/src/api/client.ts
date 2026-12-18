@@ -11,7 +11,7 @@ import type {
     GuildsResponse,
     InviteLinkResponse,
     MeResponse,
-} from '../../../src/web/types';
+} from '../../../src/modules/web/types';
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     const res = await fetch(`/api${path}`, {

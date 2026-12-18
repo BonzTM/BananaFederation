@@ -1,17 +1,21 @@
-import { checkFluxerLayout } from '../../src/history-rewrite/preflight';
+import { spawnSync } from 'node:child_process';
+import { checkFluxerLayout } from '../../src/modules/fluxer-db/rewrite/preflight';
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { DataTypes, QueryTypes, Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/addons/db/migrator';
-import { TABLES } from '../../src/addons/db/schema';
-import { bigintValue, bucketOf } from '../../src/fluxer-db/keys';
-import { keyFrom, primaryKey } from '../../src/history-rewrite/kvRows';
+import { runModuleMigrations } from '../../src/core/db/moduleMigrator';
+import { TABLES } from '../../src/core/db/schema';
+import { bigintValue, bucketOf } from '../../src/modules/fluxer-db/keys';
+import {
+    keyFrom,
+    primaryKey,
+} from '../../src/modules/fluxer-db/rewrite/kvRows';
 import {
     BridgeThreads,
     ThreadJob,
     threadFluxer,
-} from '../../src/history-rewrite/threadJob';
-import { createRecordingLogger } from '../addons/fakes';
+} from '../../src/modules/fluxer-db/rewrite/threadJob';
+import { createRecordingLogger } from '../support/fakes';
 
 /** Moving a forum post to its Discord ID, on Postgres. */
 const url = process.env.BF_TEST_POSTGRES_URL;
@@ -21,11 +25,11 @@ const EPOCH = BigInt(1_420_070_400_000);
 const idAt = (iso: string, n = 0) =>
     (((BigInt(Date.parse(iso)) - EPOCH) << BigInt(22)) + BigInt(n)).toString();
 
-const GUILD = '1564288093618438144';
-const PARENT = '1575323110188515328';
-const WEBHOOK = '1575407231271174147';
-const BOT = '1565044763378319360';
-const USER = '1564283596645072896';
+const GUILD = '1564000000000000003';
+const PARENT = '1575000000000000007';
+const WEBHOOK = '1575400000000000009';
+const BOT = '1564000000000000004';
+const USER = '1564000000000000002';
 const OLD = '1575348674089713664';
 const COPY_OLD = '1575348674089713700';
 const PIN_MSG = '1575348674089713800';
@@ -195,7 +199,7 @@ async function seedFluxer(db: Sequelize): Promise<void> {
             embeds: [{ color: 0x0b0d0e, author: { name: 'jake ↩️' } }],
             attachments: [
                 {
-                    attachment_id: big('1575325732261855235'),
+                    attachment_id: big('1575000000000000008'),
                     filename: 'a.png',
                 },
             ],
@@ -229,12 +233,12 @@ async function seedFluxer(db: Sequelize): Promise<void> {
     });
     await kv(db, 'attachment_lookup', {
         channel_id: big(OLD),
-        attachment_id: big('1575325732261855235'),
+        attachment_id: big('1575000000000000008'),
         filename: 'a.png',
         message_id: big(COPY_OLD),
     });
     await kv(db, 'attachment_decay_by_id', {
-        attachment_id: big('1575325732261855235'),
+        attachment_id: big('1575000000000000008'),
         channel_id: big(OLD),
         message_id: big(COPY_OLD),
         filename: 'a.png',
@@ -319,6 +323,37 @@ async function rows(db: Sequelize, sql: string, bind: unknown[] = []) {
     });
 }
 
+function applyThreads() {
+    const db = new URL(url ?? '');
+    const connection = (prefix: string, name: string) => ({
+        [prefix + '_NAME']: name,
+        [prefix + '_HOST']: db.hostname,
+        [prefix + '_PORT']: db.port || '5432',
+        [prefix + '_USER']: decodeURIComponent(db.username),
+        [prefix + '_PASS']: decodeURIComponent(db.password) || 'unused',
+    });
+    return spawnSync(
+        process.execPath,
+        [
+            '--import',
+            'tsx',
+            'src/tools/historyRewrite.ts',
+            '--threads',
+            '--apply',
+        ],
+        {
+            encoding: 'utf8',
+            timeout: 30000,
+            env: {
+                PATH: process.env.PATH,
+                BF_FLUXER_APP_ID: BOT,
+                ...connection('BF_DB', BRIDGE),
+                ...connection('BF_FLUXER_DB', FLUXER),
+            },
+        }
+    );
+}
+
 describe('thread rewrite on Postgres', { skip: !url }, () => {
     let fluxer: Sequelize;
     let bridgeDb: Sequelize;
@@ -354,7 +389,7 @@ describe('thread rewrite on Postgres', { skip: !url }, () => {
             `INSERT INTO channel_links (id,"guildLinkId","fluxerChannelId","fluxerWebhookId") VALUES(gen_random_uuid(),$1,$2,$3)`,
             { bind: [GUILD_LINK, PARENT, WEBHOOK] }
         );
-        await runAddonMigrations(bridgeDb, createRecordingLogger());
+        await runModuleMigrations(bridgeDb, createRecordingLogger());
     });
 
     beforeEach(async () => {
@@ -367,31 +402,236 @@ describe('thread rewrite on Postgres', { skip: !url }, () => {
         await bridgeDb.close();
     });
 
-    const job = (apply: boolean) =>
-        new ThreadJob({
-            bridge: new BridgeThreads(bridgeDb),
-            fluxer: threadFluxer(fluxer, (t) => ({
-                rows: <T extends object>(
-                    sql: string,
-                    bind: readonly unknown[]
-                ) =>
-                    fluxer.query<T>(sql, {
-                        bind: [...bind],
-                        type: QueryTypes.SELECT,
-                        transaction: t,
-                    }),
-                run: async (sql, bind) => {
-                    await fluxer.query(sql, {
-                        bind: [...bind],
-                        transaction: t,
-                    });
-                },
-            })),
+    const job = (apply: boolean, lost?: 'bridge' | 'fluxer') => {
+        const bridge = new BridgeThreads(bridgeDb);
+        const adapter = threadFluxer(fluxer, (t) => ({
+            rows: <T extends object>(sql: string, bind: readonly unknown[]) =>
+                fluxer.query<T>(sql, {
+                    bind: [...bind],
+                    type: QueryTypes.SELECT,
+                    transaction: t,
+                }),
+            run: async (sql, bind) => {
+                await fluxer.query(sql, {
+                    bind: [...bind],
+                    transaction: t,
+                });
+            },
+        }));
+        if (lost === 'bridge') {
+            const record = bridge.recordThread.bind(bridge);
+            bridge.recordThread = async (...args) => {
+                await record(...args);
+                throw new Error('Connection terminated unexpectedly');
+            };
+        }
+        if (lost === 'fluxer') {
+            const commit = adapter.transaction;
+            adapter.transaction = async (work) => {
+                await commit(work);
+                throw new Error('Connection terminated unexpectedly');
+            };
+        }
+        return new ThreadJob({
+            bridge,
+            fluxer: adapter,
+            fresh: (side) =>
+                new Sequelize(
+                    databaseUrl(url ?? '', side === 'bridge' ? BRIDGE : FLUXER),
+                    { logging: false }
+                ),
             botUserId: BOT,
             apply,
             log: () => {},
             now: () => new Date('2026-11-27T12:00:00Z'),
         });
+    };
+    for (const side of ['bridge', 'fluxer'] as const) {
+        it(
+            'resolves a lost ' +
+                side +
+                ' commit acknowledgement against stored rows',
+            async () => {
+                const report = await job(true, side).run();
+                assert.equal(report.stopped, true);
+                assert.equal(report.uncertain, 0);
+                assert.equal(report.moved, side === 'bridge' ? 0 : 1);
+                const id = side === 'bridge' ? OLD : NEW;
+                assert.deepEqual(
+                    await rows(
+                        bridgeDb,
+                        `SELECT "fluxerId" AS id FROM ${TABLES.objectMap} WHERE kind='thread'`
+                    ),
+                    [{ id }]
+                );
+                assert.deepEqual(
+                    await rows(
+                        fluxer,
+                        `SELECT row_data->'thread_id'->>'value' AS id FROM fluxer_kv WHERE table_name='thread_state'`
+                    ),
+                    [{ id }]
+                );
+            }
+        );
+    }
+
+    async function addThread(oldId: string, target: string) {
+        await kv(fluxer, 'thread_state', {
+            thread_id: big(oldId),
+            parent_id: big(PARENT),
+            guild_id: big(GUILD),
+        });
+        await bridgeDb.query(
+            `INSERT INTO ${TABLES.objectMap} (id,"guildLinkId",kind,"discordId","fluxerId",state,"missingCount","createdBySync","createdAt","updatedAt")
+            VALUES(gen_random_uuid(),$1,'thread',$2,$3,'active',0,true,now(),now())`,
+            { bind: [GUILD_LINK, target, oldId] }
+        );
+    }
+
+    const first = '1575348674089713662';
+    const firstTarget = idAt('2017-01-01T00:00:00Z');
+    const blocked = '1575348674089713663';
+    const target = idAt('2018-01-01T00:00:00Z');
+    const override = {
+        muted: true,
+        collapsed: false,
+        message_notifications: null,
+        mute_config: null,
+        unread_badges: null,
+    };
+    const entries = (id: string) => [
+        [big(blocked), override],
+        [big(target), override],
+        [big(id), override],
+    ];
+
+    it('previews and applies the same threads across a blocked move', async () => {
+        await addThread(first, firstTarget);
+        await addThread(blocked, target);
+        await kv(fluxer, 'user_guild_settings', {
+            user_id: big(USER),
+            guild_id: big(GUILD),
+            channel_overrides: { __fluxer_type: 'map', value: entries(OLD) },
+        });
+        const dry = await job(false).run();
+        assert.equal(dry.movable, 2);
+        assert.deepEqual(dry.skipped, { 'Channel override already exists': 1 });
+        await Promise.all([bridgeDb.close(), fluxer.close()]);
+        const result = applyThreads();
+        bridgeDb = new Sequelize(databaseUrl(url ?? '', BRIDGE), {
+            logging: false,
+        });
+        fluxer = new Sequelize(databaseUrl(url ?? '', FLUXER), {
+            logging: false,
+        });
+        assert.equal(result.status, 1);
+        assert.match(
+            result.stdout,
+            new RegExp(blocked + '.*Channel override already exists')
+        );
+        assert.match(result.stdout, /"movable": 2/);
+        assert.match(result.stdout, /"moved": 2/);
+        assert.match(
+            result.stderr,
+            new RegExp('OLD_THREAD_IDS ' + first + ',' + OLD)
+        );
+        const settings = await rows(
+            fluxer,
+            `SELECT row_data->'channel_overrides'->'value' AS entries FROM fluxer_kv WHERE table_name='user_guild_settings'`
+        );
+        assert.deepEqual(settings, [{ entries: entries(NEW) }]);
+        const states = await rows(
+            fluxer,
+            `SELECT row_data->'thread_id'->>'value' AS id FROM fluxer_kv WHERE table_name='thread_state'`
+        );
+        assert.deepEqual(
+            new Set(states.map((r) => r.id)),
+            new Set([firstTarget, blocked, NEW])
+        );
+    });
+
+    it('rolls back deleted rows and excludes files on a write-only failure', async () => {
+        await fluxer.query(
+            `ALTER TABLE fluxer_kv ADD CONSTRAINT reject_move CHECK (table_name <> 'thread_state' OR row_data->'thread_id'->>'value' <> '${NEW}')`
+        );
+        try {
+            const snapshot = () =>
+                rows(
+                    fluxer,
+                    'SELECT * FROM fluxer_kv ORDER BY table_name,row_key'
+                );
+            const before = await snapshot();
+            const apply = job(true);
+            const report = await apply.run();
+            assert.equal(report.movable, 1);
+            assert.equal(report.moved, 0);
+            assert.equal(report.messages, 0);
+            assert.deepEqual(apply.fileMoves, []);
+            assert.equal(Object.keys(report.skipped).length, 1);
+            assert.deepEqual(await snapshot(), before);
+            assert.equal((await job(false).run()).movable, 1);
+        } finally {
+            await fluxer.query(
+                'ALTER TABLE fluxer_kv DROP CONSTRAINT reject_move'
+            );
+        }
+    });
+
+    it('rolls back Fluxer when recording the bridge move fails', async () => {
+        await bridgeDb.query(
+            `ALTER TABLE ${TABLES.objectMap} ADD CONSTRAINT reject_mapping CHECK ("fluxerId" <> '${NEW}')`
+        );
+        try {
+            const snapshot = () =>
+                rows(
+                    fluxer,
+                    'SELECT * FROM fluxer_kv ORDER BY table_name,row_key'
+                );
+            const before = await snapshot();
+            const report = await job(true).run();
+            assert.equal(report.moved, 0);
+            assert.equal(Object.keys(report.skipped).length, 1);
+            assert.deepEqual(await snapshot(), before);
+            assert.equal((await job(false).run()).copies, 1);
+        } finally {
+            await bridgeDb.query(
+                `ALTER TABLE ${TABLES.objectMap} DROP CONSTRAINT reject_mapping`
+            );
+        }
+    });
+
+    it('restores the original bridge records after a deferred Fluxer commit failure', async () => {
+        await bridgeDb.query(
+            `UPDATE ${TABLES.historyMessages} SET "contentHash"='previous'`
+        );
+        await bridgeDb.query(
+            `INSERT INTO ${TABLES.threadMessages} ("guildLinkId","discordThreadId","fluxerThreadId","discordMessageId","fluxerMessageId","createdAt") VALUES ($1,$2,$3,$4,$5,now())`,
+            { bind: [GUILD_LINK, NEW, OLD, COPY_NEW, COPY_OLD] }
+        );
+        const snapshot = () =>
+            Promise.all(
+                [
+                    TABLES.historyMessages,
+                    TABLES.objectMap,
+                    TABLES.historyJobs,
+                    TABLES.threadMessages,
+                ].map((table) => rows(bridgeDb, `SELECT * FROM ${table}`))
+            );
+        const before = await snapshot();
+        await fluxer.query(`CREATE FUNCTION reject_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'commit rejected'; END $$;
+            CREATE CONSTRAINT TRIGGER reject_commit AFTER INSERT ON fluxer_kv DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reject_commit()`);
+        try {
+            const report = await job(true).run();
+            assert.equal(report.reversalFailures, 0);
+            assert.equal(report.skipped['commit rejected'], 1);
+            assert.deepEqual(await snapshot(), before);
+            assert.equal((await job(false).run()).movable, 1);
+        } finally {
+            await fluxer.query(
+                'DROP TRIGGER reject_commit ON fluxer_kv; DROP FUNCTION reject_commit()'
+            );
+        }
+    });
 
     it('refuses unknown Fluxer layouts', async () => {
         await checkFluxerLayout(fluxer);
@@ -416,8 +656,8 @@ describe('thread rewrite on Postgres', { skip: !url }, () => {
         );
         assert.deepEqual(dry.fileMoves, [
             {
-                from: `attachments/${OLD}/1575325732261855235/a.png`,
-                to: `attachments/${NEW}/1575325732261855235/a.png`,
+                from: `attachments/${OLD}/1575000000000000008/a.png`,
+                to: `attachments/${NEW}/1575000000000000008/a.png`,
             },
         ]);
         const left = await rows(
@@ -567,7 +807,9 @@ describe('thread rewrite on Postgres', { skip: !url }, () => {
         await bridgeDb.query(
             `UPDATE ${TABLES.historyMessages} SET "webhookId"='123'`
         );
-        await assert.rejects(job(true).run(), /Unverified thread copy/);
+        assert.deepEqual((await job(true).run()).skipped, {
+            'Unverified thread copy': 1,
+        });
     });
 
     it('finds nothing left to move on a second run', async () => {

@@ -8,16 +8,38 @@ function oldName(text) {
 }
 
 function checkFile(path) {
-    assert.ok(!oldName(path), 'Unexpected product name in path');
+    const migration =
+        /^(deploy\/migrate-from-bifr[o]st\.sql|docs\/migrating-from-bifr[o]st\.md)$/.test(
+            path
+        );
+    assert.ok(migration || !oldName(path), 'Unexpected product name in path');
     const file = lstatSync(path);
     if (file.isDirectory()) return;
     assert.ok(file.isFile() && file.size <= 8388608, path);
-    if (path === 'PROVENANCE.md') return;
+    if (migration || path === 'PROVENANCE.md') return;
     let value = readFileSync(path, 'utf8');
-    if (path === 'test/identity/roleSync.test.ts') {
-        // The regression test verifies a historical ban stays in place.
+    // Allow attribution and links to the migration guide.
+    if (path === 'README.md' || path === 'docs/installation.md') {
         value = value.replace(
-            /'Banned on Discord \(Bifr[oö]st linked account\)'/u,
+            /Bifr[ö]st|migrating-from-bifr[o]st\.md|KartoffelChipss\/bifr[o]st/gu,
+            ''
+        );
+    }
+    if (['.dockerignore', 'Dockerfile', 'test/rehearsal/image.sh'].includes(path)) {
+        value = value.replace(/deploy\/migrate-from-bifr[o]st\.sql\b/g, '');
+    }
+    if (path === 'test/integration/name-sync.test.ts') {
+        value = value.replace(/\bbifr[o]st(?:_bridge)?\b/g, '');
+    }
+    if (
+        [
+            'src/modules/identity/moderation.ts',
+            'dist/modules/identity/moderation.js',
+            'test/modules/identity/roleSync.test.ts',
+        ].includes(path)
+    ) {
+        value = value.replace(
+            /Banned on Discord \(Bifr[ö]st linked account\)/u,
             ''
         );
     }
@@ -34,7 +56,7 @@ const tracked = execFileSync('git', ['ls-files', '-z'], {
 const built = globSync(['dist/**/*', 'dashboard/dist/**/*']);
 assert.ok(tracked.includes('package.json') && tracked.includes('LICENSE'));
 assert.ok(
-    built.includes('dist/index.js') &&
+    built.includes('dist/main.js') &&
         built.includes('dashboard/dist/index.html')
 );
 assert.ok(oldName('BiFrO\u0308St') && !oldName('BananaFederation'));

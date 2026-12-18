@@ -7,9 +7,9 @@ tasks:
             - pnpm install
 
     bot:
-        desc: Run the bot with hot-reload (tsx watch)
+        desc: Apply pending database migrations and run the bot with hot-reload (tsx watch)
         cmds:
-            - pnpm exec tsx watch src/index.ts
+            - pnpm exec tsx watch src/main.ts
 
     dashboard:
         desc: Run the dashboard's Vite dev server

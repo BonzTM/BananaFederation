@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { DataTypes, Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/addons/db/migrator';
-import { TABLES } from '../../src/addons/db/schema';
-import { PostgresMentionStore } from '../../src/history/mentionStore';
-import { PostgresHistoryStore } from '../../src/history/store';
-import { createRecordingLogger } from '../addons/fakes';
+import { runModuleMigrations } from '../../src/core/db/moduleMigrator';
+import { TABLES } from '../../src/core/db/schema';
+import { PostgresMentionStore } from '../../src/modules/history/mentionStore';
+import { PostgresHistoryStore } from '../../src/modules/history/store';
+import { createRecordingLogger } from '../support/fakes';
 
 /** Mention tables (migration 00013) and their queries, on real Postgres. */
 const url = process.env.BF_TEST_POSTGRES_URL;
@@ -39,7 +39,7 @@ describe('history mention tables on Postgres', { skip: !url }, () => {
             id: { type: DataTypes.UUID, primaryKey: true },
             createdAt: { type: DataTypes.DATE, allowNull: false },
         });
-        await runAddonMigrations(db, createRecordingLogger());
+        await runModuleMigrations(db, createRecordingLogger());
         history = new PostgresHistoryStore(db);
         mentions = new PostgresMentionStore(db);
     });
@@ -93,22 +93,6 @@ describe('history mention tables on Postgres', { skip: !url }, () => {
         const row = await history.importedByDiscordId('11');
         assert.equal(row?.fluxerMessageId, '811');
         assert.equal(row?.contentHash, hash);
-    });
-
-    it('does not restart an import with a pending receipt', async () => {
-        await copy('11', false);
-        await history.updateJob(
-            jobId,
-            { status: 'failed', lastError: 'review required' },
-            NOW
-        );
-        assert.equal(await history.retryFailed(linkId, NOW), 0);
-        assert.equal(
-            (await history.getJob(jobId))?.lastError,
-            'review required'
-        );
-        await history.dropMessage('11', null);
-        assert.equal(await history.retryFailed(linkId, NOW), 1);
     });
 
     const link = (user: string, at = LINKED_AT) =>

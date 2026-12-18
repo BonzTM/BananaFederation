@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import type { Sequelize } from 'sequelize';
-import { createAddonUmzug } from '../../src/addons/db/migrator';
-import { TABLES } from '../../src/addons/db/schema';
-import { ArchiveReview } from '../../src/archive/review';
-import { ArchiveReviewStore } from '../../src/archive/reviewStore';
-import { completeMessage } from '../../src/archive/parse';
-import type { PostgresArchiveStore } from '../../src/archive/store';
-import { KeyedQueue } from '../../src/relay-extras/queue';
-import { attachment, progress, rawMessage } from '../archive/fakes';
-import { createRecordingLogger } from '../addons/fakes';
+import { createModuleUmzug } from '../../src/core/db/moduleMigrator';
+import { TABLES } from '../../src/core/db/schema';
+import { ArchiveReview } from '../../src/modules/archive/review';
+import { ArchiveReviewStore } from '../../src/modules/archive/reviewStore';
+import { completeMessage } from '../../src/modules/archive/parse';
+import type { PostgresArchiveStore } from '../../src/modules/archive/store';
+import { KeyedQueue } from '../../src/core/util/keyedQueue';
+import { attachment, progress, rawMessage } from '../modules/archive/fakes';
+import { createRecordingLogger } from '../support/fakes';
 
 const now = new Date('2026-12-15T12:00:00Z');
 const target = progress({ kind: 'thread', parentId: '199' });
@@ -129,7 +129,7 @@ export function archiveReviewCases(get: () => Fixture) {
             { next: '9', messages: [message('9', '30')], removed: [] },
             now
         );
-        const migration = createAddonUmzug(db);
+        const migration = createModuleUmzug(db);
         const before = await store.totals();
         const [removed] = await migration.down({
             migrations: ['00019-archive-review'],

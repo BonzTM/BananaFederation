@@ -1,0 +1,646 @@
+import { randomUUID } from 'node:crypto';
+import { hostname } from 'node:os';
+import { Events, type Client as DiscordClient } from 'discord.js';
+import type { Client as FluxerClient } from '@fluxerjs/core';
+import type { Sequelize } from 'sequelize';
+import type { FeatureModule, ModuleContext } from '../../core/modules/host';
+import type { ModuleLogger } from '../../core/modules/isolation';
+import type { CatchUpConfig } from '../../core/config/catchUp';
+import { DiscordAssetSource } from './assets';
+import {
+    resolveMode,
+    runCycle,
+    type CycleDeps,
+    type CycleOutcome,
+} from './cycle';
+import type { LinkedGuild } from '../../core/mapping/guildLink';
+import { CycleBackoff, guardCycle } from './cycleGuard';
+import { StoredFailureLedger, type FailureLedger } from './failures';
+import { PostgresFailureCountStore } from './failureStore';
+import {
+    PostgresParkedMessages,
+    ThreadMirror,
+    type ThreadMirrorPorts,
+    type ThreadRelayStore,
+    listenToDiscordThreads,
+    listenToFluxerThreadSettings,
+    listenToFluxerThreads,
+    PostgresThreadRecovery,
+    startThreadCatchUp,
+    ThreadRelay,
+    type ThreadRelayPorts,
+} from '../threads';
+import { excludedLinks, type ChannelLinker, type ThreadSource } from '../relay';
+import { NoticeBoard } from './notices';
+import { discordNoticeSender, discordStatusMessenger } from './notifier';
+import { DiscordGuildReader } from './readers/discord';
+import { FluxerGuildReader } from './readers/fluxer';
+import { DEFAULT_SCHEDULE, SyncScheduler } from './scheduler';
+import type { JobTotals } from './status';
+import { PostgresGuildSyncStore, type GuildSyncStore } from './store';
+import { StatusBoard } from './statusBoard';
+import type { StatusSignal } from './statusSignal';
+import { followFluxerClient } from '../../core/platforms/followFluxerClient';
+import { ThreadResetRunner, type ThreadResetPort } from './threadResetJob';
+import { DiscordThreadWriter } from './writers/discord';
+import { FluxerGuildWriter, type FluxerWebhookSend } from './writers/fluxer';
+
+export const MODULE_NAME = 'guild-sync';
+
+/** Upper bound on guild links one run walks through. */
+export const MAX_LINKS_PER_RUN = 50;
+
+/** Snapshots are kept 30 days (design: Data model). */
+const SNAPSHOT_RETENTION_MS = 30 * 24 * 60 * 60_000;
+
+/** Discord events that schedule a cycle (design: Triggers). */
+const SOURCE_EVENTS = [
+    Events.ChannelCreate,
+    Events.ChannelUpdate,
+    Events.ChannelDelete,
+    Events.GuildRoleCreate,
+    Events.GuildRoleUpdate,
+    Events.GuildRoleDelete,
+    Events.GuildEmojiCreate,
+    Events.GuildEmojiUpdate,
+    Events.GuildEmojiDelete,
+    Events.GuildStickerCreate,
+    Events.GuildStickerUpdate,
+    Events.GuildStickerDelete,
+    Events.GuildUpdate,
+    Events.ThreadCreate,
+    Events.ThreadUpdate,
+    Events.ThreadDelete,
+] as const;
+
+export interface GuildSyncDeps {
+    readonly discordClient: DiscordClient;
+    readonly fluxerClientRef: { readonly current: FluxerClient | null };
+    readonly listGuildLinks: () => Promise<readonly LinkedGuild[]>;
+    /** True for a Discord channel the relay bridges. */
+    readonly isChannelLinked: (discordChannelId: string) => Promise<boolean>;
+    readonly commandPrefix: string;
+    readonly sequelize: Sequelize;
+    readonly links: ChannelLinker & {
+        readonly sendViaFluxerWebhook: FluxerWebhookSend;
+    };
+    readonly threadPorts: ThreadSource & ThreadRelayPorts & ThreadMirrorPorts;
+    readonly linkedMembers: () => () => Promise<ReadonlyMap<string, string>>;
+    readonly historyReady: () => (
+        linkId: string
+    ) => Promise<ReadonlySet<string>>;
+    readonly historyThreads: () => (
+        linkId: string
+    ) => Promise<ReadonlySet<string>>;
+    readonly historyTotals: () => (id: string) => Promise<JobTotals>;
+    readonly threadImporting: (id: string) => Promise<boolean>;
+    readonly isArchiveThread: (id: string) => Promise<boolean>;
+    /** History import is on: text channels wait for it, replies are held. */
+    readonly historyEnabled: boolean;
+    /** Discord channel or category IDs never synced. */
+    readonly excludedChannels: ReadonlySet<string>;
+    /** Account linking is on: member overwrites follow linked members. */
+    readonly identityEnabled?: boolean;
+    /** History passes and admin commands ask for a status update here. */
+    readonly statusSignal?: StatusSignal;
+    /** `sync reset-threads` reaches guild-sync's reset runner here. */
+    readonly threadReset?: ThreadResetPort;
+    /** BF_RELAY_CATCH_UP*: threads catch up after a restart too. */
+    readonly catchUp?: CatchUpConfig;
+}
+
+/** The links one run walks through, bounded by MAX_LINKS_PER_RUN. */
+async function linksToSync(
+    deps: GuildSyncDeps,
+    cycleDeps: CycleDeps
+): Promise<readonly LinkedGuild[]> {
+    const links = await deps.listGuildLinks();
+    if (links.length > MAX_LINKS_PER_RUN) {
+        cycleDeps.logger.warn(
+            `[guild-sync] ${links.length} guild links; syncing the first ${MAX_LINKS_PER_RUN}`
+        );
+    }
+    return links.slice(0, MAX_LINKS_PER_RUN);
+}
+
+/** What a link's cycle did; null when it failed. */
+export type CycleObserver = (
+    guildLinkId: string,
+    outcome: CycleOutcome | null
+) => void;
+
+/**
+ * Runs one cycle per linked guild while holding the leader lock. Returns
+ * true when an applied plan left ops for the next cycle. A link whose
+ * cycle fails backs off alone; the other links still run (cycleGuard.ts).
+ * `observe` hears every link's result, for the status message.
+ */
+export async function runAll(
+    store: GuildSyncStore,
+    deps: GuildSyncDeps,
+    cycleDeps: CycleDeps,
+    holder: string,
+    backoff: CycleBackoff,
+    observe: CycleObserver = () => {}
+): Promise<boolean> {
+    let more = false;
+    const guard = { backoff, now: cycleDeps.now, logger: cycleDeps.logger };
+    const result = await store.withLeaderLock(holder, async (held) => {
+        for (const link of await linksToSync(deps, cycleDeps)) {
+            const outcome = await guardCycle(`link ${link.id}`, guard, () =>
+                runCycle(link, { ...cycleDeps, stillLeader: held, holder })
+            );
+            observe(link.id, outcome.ok ? outcome.value : null);
+            if (!outcome.ok) continue;
+            if (outcome.value.status === 'planned' && outcome.value.more) {
+                more = true;
+            }
+        }
+        const now = cycleDeps.now().getTime();
+        await store.pruneSnapshots(new Date(now - SNAPSHOT_RETENTION_MS));
+        await store.prunePlans(new Date(now - SNAPSHOT_RETENTION_MS));
+        await store.pruneTombstoned(cycleDeps.now());
+    });
+    if (!result.ran) {
+        cycleDeps.logger.info(
+            '[guild-sync] Another instance holds the leader lock'
+        );
+    }
+    return more;
+}
+
+const pause = (ms: number) =>
+    new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** What a cycle needs: the store, both platforms and the clock. */
+function buildCycleDeps(
+    deps: GuildSyncDeps,
+    context: ModuleContext,
+    store: GuildSyncStore,
+    failures: FailureLedger
+): CycleDeps {
+    return {
+        store,
+        readers: {
+            discord: new DiscordGuildReader(deps.discordClient),
+            fluxer: new FluxerGuildReader(deps.fluxerClientRef),
+        },
+        writers: {
+            fluxer: new FluxerGuildWriter(
+                deps.fluxerClientRef,
+                deps.links.sendViaFluxerWebhook,
+                (message) => context.logger.warn(message)
+            ),
+        },
+        // Thread settings sync both ways: Fluxer edits are written back.
+        threadWriters: {
+            discord: new DiscordThreadWriter(deps.discordClient, (message) =>
+                context.logger.warn(message)
+            ),
+        },
+        assets: {
+            discord: new DiscordAssetSource(deps.discordClient),
+        },
+        links: deps.links,
+        excludedChannels: deps.excludedChannels,
+        historyReady: deps.historyEnabled ? deps.historyReady() : undefined,
+        historyThreads: deps.historyEnabled ? deps.historyThreads() : undefined,
+        threadSources: { discord: deps.threadPorts },
+        notices: new NoticeBoard(
+            discordNoticeSender(deps.discordClient, deps.isChannelLinked),
+            context.logger
+        ),
+        commandPrefix: deps.commandPrefix,
+        processMode: () => context.mode.mode,
+        allowApply: context.allowApply,
+        pause,
+        logger: context.logger,
+        now: () => new Date(),
+        newId: randomUUID,
+        failures,
+        lookups: new Map(),
+        linkedMembers: deps.identityEnabled ? deps.linkedMembers() : undefined,
+    };
+}
+
+/** The live status message board for every link (statusBoard.ts). */
+function createStatusBoard(
+    deps: GuildSyncDeps,
+    context: ModuleContext,
+    store: GuildSyncStore
+): StatusBoard {
+    const history = deps.historyEnabled ? deps.historyTotals() : undefined;
+    return new StatusBoard({
+        store,
+        messenger: discordStatusMessenger(
+            deps.discordClient,
+            deps.isChannelLinked
+        ),
+        historyTotals: history,
+        processMode: () => context.mode.mode,
+        allowApply: context.allowApply,
+        commandPrefix: deps.commandPrefix,
+        now: () => new Date(),
+        logger: context.logger,
+    });
+}
+
+/** How long stopping waits for thread relay work in flight. */
+export const RELAY_STOP_TIMEOUT_MS = 5_000;
+
+/**
+ * Whether the thread mirror may create a Discord thread for a link.
+ * Creating one is a structure write: apply mode only, and only while
+ * Discord is the source, so the new thread is a source object.
+ */
+export function mirrorMayWrite(
+    store: Pick<GuildSyncStore, 'loadSettings'>,
+    context: Pick<ModuleContext, 'mode' | 'allowApply'>
+): (guildLinkId: string) => Promise<boolean> {
+    return async (linkId) => {
+        const settings = await store.loadSettings(linkId);
+        if (settings.direction !== 'discord-to-fluxer') return false;
+        const mode = resolveMode(
+            context.mode.mode,
+            settings,
+            context.allowApply
+        );
+        return mode.mode === 'apply';
+    };
+}
+
+/** How often a channel whose category cannot be read is logged again. */
+export const CATEGORY_WARN_INTERVAL_MS = 60 * 60_000;
+
+/** Upper bound on channels remembered as logged; past it, all are forgotten. */
+export const MAX_CATEGORY_WARNINGS = 1_000;
+
+/**
+ * True when `key` was not let through in the last `intervalMs`, and
+ * remembers that it now was. Bounded by MAX_CATEGORY_WARNINGS keys.
+ */
+function oncePerInterval(intervalMs: number, now: () => Date) {
+    const last = new Map<string, number>();
+    return (key: string): boolean => {
+        const at = now().getTime();
+        const before = last.get(key);
+        if (before !== undefined && at - before < intervalMs) return false;
+        if (last.size >= MAX_CATEGORY_WARNINGS) last.clear();
+        last.set(key, at);
+        return true;
+    };
+}
+
+/**
+ * The category of a Discord channel, or null. A channel that cannot be
+ * fetched has no category, so its link is excluded only when the channel
+ * itself is listed; the failure is logged once per channel per interval.
+ */
+export function discordCategory(
+    client: Pick<DiscordClient, 'channels'>,
+    logger: ModuleLogger,
+    now: () => Date = () => new Date()
+) {
+    const shouldWarn = oncePerInterval(CATEGORY_WARN_INTERVAL_MS, now);
+    return async (channelId: string): Promise<string | null> => {
+        try {
+            const channel =
+                client.channels.cache.get(channelId) ??
+                (await client.channels.fetch(channelId));
+            return channel && 'parentId' in channel ? channel.parentId : null;
+        } catch (error) {
+            if (shouldWarn(channelId)) {
+                const detail = error instanceof Error ? error.message : error;
+                logger.warn(
+                    `[guild-sync] Could not read the category of Discord channel ${channelId}; only an exclusion of the channel itself applies to it: ${String(detail)}`
+                );
+            }
+            return null;
+        }
+    };
+}
+
+function createThreadRelay(
+    deps: GuildSyncDeps,
+    context: ModuleContext,
+    store: PostgresGuildSyncStore,
+    recovery: PostgresThreadRecovery
+) {
+    const mirror = new ThreadMirror({
+        store,
+        ports: deps.threadPorts,
+        mayWrite: mirrorMayWrite(store, context),
+        // A private thread's copy gets its members' linked accounts.
+        linkedAccounts: deps.identityEnabled ? deps.linkedMembers() : undefined,
+        now: () => new Date(),
+        logger: context.logger,
+    });
+    return new ThreadRelay({
+        delivery: recovery,
+        store,
+        links: deps.links,
+        ports: deps.threadPorts,
+        active: () => context.mode.mode !== 'read-only',
+        importing: deps.historyEnabled ? deps.threadImporting : undefined,
+        isArchiveThread: deps.historyEnabled ? deps.isArchiveThread : undefined,
+        mirror: (link, event, raw) => mirror.mirror(link, event, raw),
+        // Held replies survive a restart (addon_parked_messages).
+        parked: new PostgresParkedMessages(deps.sequelize),
+        // Excluded channels are never bridged, even while a link remains.
+        excluded: excludedLinks(
+            deps.excludedChannels,
+            discordCategory(deps.discordClient, context.logger)
+        ),
+        now: () => new Date(),
+        logger: context.logger,
+    });
+}
+
+/** Starts the relay for messages inside threads. Returns its stop function. */
+function startThreadRelay(
+    deps: GuildSyncDeps,
+    context: ModuleContext,
+    store: PostgresGuildSyncStore
+): { relay: ThreadRelay; stop: () => Promise<void> } {
+    const recovery = new PostgresThreadRecovery(deps.sequelize);
+    const relay = createThreadRelay(deps, context, store, recovery);
+    let stopped = false;
+    const wrap = <A extends unknown[]>(
+        task: string,
+        fn: (...args: A) => Promise<void> | void
+    ) => context.boundary.handler(MODULE_NAME, task, fn);
+    const stopDiscord = listenToDiscordThreads(
+        deps.discordClient,
+        relay,
+        wrap,
+        deps.commandPrefix
+    );
+    const stopFluxer = followFluxerClient(deps.fluxerClientRef, (client) =>
+        listenToFluxerThreads(client, relay, wrap, deps.commandPrefix)
+    );
+    if (deps.catchUp) {
+        void startThreadCatchUp({
+            recovery,
+            active: () => !stopped && context.mode.mode !== 'read-only',
+            config: deps.catchUp,
+            relay,
+            store,
+            discordClient: deps.discordClient,
+            fluxerClientRef: deps.fluxerClientRef,
+            listGuildLinks: deps.listGuildLinks,
+            commandPrefix: deps.commandPrefix,
+            isolate: (pass) =>
+                context.boundary.run(MODULE_NAME, 'thread-catch-up', pass),
+            logger: context.logger,
+        });
+    }
+    return {
+        relay,
+        stop: async () => {
+            stopped = true;
+            stopDiscord();
+            stopFluxer();
+            const idle = await relay.stop(RELAY_STOP_TIMEOUT_MS);
+            if (!idle) {
+                context.logger.warn(
+                    `[guild-sync] Thread relay work still running after ${RELAY_STOP_TIMEOUT_MS} ms; stopping anyway`
+                );
+            }
+        },
+    };
+}
+
+/**
+ * Schedules a cycle when a synced Fluxer thread's settings change, so the
+ * edit is written back to Discord soon (threadSettings.ts). Follows the
+ * Fluxer client as the relay's listeners do. Returns its stop function.
+ */
+function watchFluxerThreadSettings(
+    deps: GuildSyncDeps,
+    context: ModuleContext,
+    store: Pick<ThreadRelayStore, 'findThreadPair'>,
+    notify: () => void
+): () => void {
+    const wrap = <A extends unknown[]>(
+        task: string,
+        fn: (...args: A) => Promise<void> | void
+    ) => context.boundary.handler(MODULE_NAME, task, fn);
+    const isSynced = async (id: string) =>
+        (await store.findThreadPair('fluxer', id)) !== null;
+    return followFluxerClient(deps.fluxerClientRef, (client) =>
+        listenToFluxerThreadSettings(client, isSynced, notify, wrap)
+    );
+}
+
+/**
+ * Attaches the runner for `sync reset-threads`. Returns its stop function.
+ * `after` hears when a reset ended, for the status and the next cycle.
+ */
+function startThreadResets(
+    deps: GuildSyncDeps,
+    context: ModuleContext,
+    cycleDeps: CycleDeps,
+    holder: string,
+    after: (guildLinkId: string) => void
+): () => Promise<void> {
+    const writer = cycleDeps.writers.fluxer;
+    if (!deps.threadReset || !writer) return async () => {};
+    const runner = new ThreadResetRunner({
+        store: cycleDeps.store,
+        writer,
+        notices: cycleDeps.notices,
+        processMode: cycleDeps.processMode,
+        allowApply: cycleDeps.allowApply,
+        holder: `${holder}:thread-reset`,
+        isolate: (run) =>
+            context.boundary.run(MODULE_NAME, 'thread-reset', run),
+        changed: after,
+        pause,
+        now: cycleDeps.now,
+        newId: cycleDeps.newId,
+        logger: context.logger,
+    });
+    const detach = deps.threadReset.attach(runner);
+    return async () => {
+        detach();
+        if (!(await runner.stop())) {
+            context.logger.warn(
+                '[guild-sync] A thread reset was still running; it stops after its current thread'
+            );
+        }
+    };
+}
+
+interface SyncState {
+    scheduler: SyncScheduler | null;
+    listener: ((...args: unknown[]) => void) | null;
+    stopRelay: (() => Promise<void>) | null;
+    status: StatusBoard | null;
+    stopListening: (() => void) | null;
+    stopResets: (() => Promise<void>) | null;
+    stopFluxerSettings: (() => void) | null;
+}
+
+function createCycleScheduler(
+    context: ModuleContext,
+    cycleDeps: CycleDeps,
+    store: PostgresGuildSyncStore,
+    deps: GuildSyncDeps,
+    holder: string,
+    observe: CycleObserver,
+    threads: ReturnType<typeof startThreadRelay>
+) {
+    const backoff = new CycleBackoff();
+    const guard = {
+        backoff,
+        now: cycleDeps.now,
+        logger: context.logger,
+    };
+    // Declared first: a cycle that leaves work asks for the next one.
+    // Only an OwnershipLostError reaches the boundary and trips
+    // read-only; other errors back off (cycleGuard.ts).
+    const active: SyncScheduler = new SyncScheduler(async () => {
+        const result = await context.boundary.run(
+            MODULE_NAME,
+            'cycle',
+            async () => {
+                const run = await guardCycle('run', guard, () =>
+                    runAll(store, deps, cycleDeps, holder, backoff, observe)
+                );
+                // A cycle may have created threads that held messages.
+                await threads.relay.flush();
+                return run.ok && run.value;
+            }
+        );
+        if (result.ok && result.value) active.notify();
+    }, DEFAULT_SCHEDULE);
+    return active;
+}
+
+function attachSyncListeners(
+    state: SyncState,
+    deps: GuildSyncDeps,
+    context: ModuleContext,
+    cycleDeps: CycleDeps,
+    holder: string,
+    board: StatusBoard,
+    active: SyncScheduler,
+    store: PostgresGuildSyncStore
+) {
+    state.stopResets = startThreadResets(
+        deps,
+        context,
+        cycleDeps,
+        holder,
+        (id) => {
+            board.request(id);
+            active.notify();
+        }
+    );
+    state.listener = context.boundary.handler(MODULE_NAME, 'event', () =>
+        active.notify()
+    );
+    for (const event of SOURCE_EVENTS)
+        deps.discordClient.on(event, state.listener);
+    state.stopFluxerSettings = watchFluxerThreadSettings(
+        deps,
+        context,
+        store,
+        () => active.notify()
+    );
+}
+
+function startGuildSync(
+    state: SyncState,
+    deps: GuildSyncDeps,
+    context: ModuleContext,
+    store: PostgresGuildSyncStore,
+    failures: FailureLedger
+) {
+    const cycleDeps = buildCycleDeps(deps, context, store, failures);
+    const holder = `${hostname()}:${process.pid}`;
+    const threads = startThreadRelay(deps, context, store);
+    state.stopRelay = threads.stop;
+    const board = createStatusBoard(deps, context, store);
+    state.status = board;
+    state.stopListening =
+        deps.statusSignal?.listen((id) => board.request(id)) ?? null;
+    const observe = (id: string, outcome: CycleOutcome | null) =>
+        board.recordCycle(id, outcome);
+    const active = createCycleScheduler(
+        context,
+        cycleDeps,
+        store,
+        deps,
+        holder,
+        observe,
+        threads
+    );
+    attachSyncListeners(
+        state,
+        deps,
+        context,
+        cycleDeps,
+        holder,
+        board,
+        active,
+        store
+    );
+    state.scheduler = active;
+    active.start();
+}
+
+/**
+ * The guild-sync add-on. Every cycle saves a plan and logs its summary. A
+ * plan is applied only when the environment allows apply and an admin set
+ * the link to apply. Structure is written only to Fluxer. Messages inside
+ * synced threads are relayed both ways, and so are thread settings.
+ */
+export function createGuildSyncModule(deps: GuildSyncDeps): FeatureModule {
+    const state: SyncState = {
+        scheduler: null,
+        listener: null,
+        stopRelay: null,
+        status: null,
+        stopListening: null,
+        stopResets: null,
+        stopFluxerSettings: null,
+    };
+    return {
+        name: MODULE_NAME,
+        async start(context: ModuleContext) {
+            const store = new PostgresGuildSyncStore(deps.sequelize);
+            const failures = new StoredFailureLedger(
+                new PostgresFailureCountStore(deps.sequelize),
+                (message) => context.logger.warn(`[guild-sync] ${message}`)
+            );
+            await failures.load();
+            startGuildSync(state, deps, context, store, failures);
+        },
+        async stop() {
+            if (state.listener) {
+                for (const event of SOURCE_EVENTS)
+                    deps.discordClient.off(event, state.listener);
+            }
+            state.listener = null;
+            state.stopFluxerSettings?.();
+            state.stopFluxerSettings = null;
+            state.stopListening?.();
+            state.stopListening = null;
+            const relayStopped = state.stopRelay?.();
+            state.stopRelay = null;
+            const resetsStopped = state.stopResets?.();
+            state.stopResets = null;
+            // All wait together, within the host's stop deadline. The
+            // status board clears its timers at once.
+            await Promise.all([
+                relayStopped,
+                resetsStopped,
+                state.scheduler?.stop(),
+                state.status?.stop(),
+            ]);
+            state.scheduler = null;
+            state.status = null;
+        },
+    };
+}

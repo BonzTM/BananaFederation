@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { DataTypes, Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/addons/db/migrator';
+import { runModuleMigrations } from '../../src/core/db/moduleMigrator';
 import {
     PostgresParkedMessages,
     type ParkedMessage,
-} from '../../src/guild-sync/parkedMessages';
-import { createRecordingLogger } from '../addons/fakes';
+} from '../../src/modules/threads/parkedMessages';
+import { createRecordingLogger } from '../support/fakes';
 
 /**
  * Runs the parked-message store against a real Postgres
@@ -49,7 +49,7 @@ describe('PostgresParkedMessages', { skip: !url }, () => {
             id: { type: DataTypes.UUID, primaryKey: true },
             createdAt: { type: DataTypes.DATE, allowNull: false },
         });
-        await runAddonMigrations(db, createRecordingLogger());
+        await runModuleMigrations(db, createRecordingLogger());
     });
 
     after(() => db.close());

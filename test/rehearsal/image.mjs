@@ -1,11 +1,11 @@
-// Run through test/rehearsal/image.sh with no network and a disposable /config.
+// Run through test/rehearsal/image.sh on internal networks with disposable PostgreSQL.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
-// The runtime image contains only the compiled CommonJS application.
+// Load the compiled CommonJS application from the runtime image.
 const load = createRequire(import.meta.url);
 
 assert.equal(process.getuid(), 1000);
@@ -20,11 +20,10 @@ for (const file of ['LICENSE', 'PROVENANCE.md', 'dashboard/dist/logo.svg']) {
 }
 
 Object.assign(process.env, {
-    BF_DB_DIALECT: 'sqlite',
     BF_DISCORD_TOKEN: 'fixture',
     BF_FLUXER_TOKEN: 'fixture',
-    BF_DISCORD_APP_ID: '123',
-    BF_FLUXER_APP_ID: '456',
+    BF_DISCORD_APP_ID: '111111111111111111',
+    BF_FLUXER_APP_ID: '222222222222222222',
     BF_SESSION_SECRET: randomBytes(32).toString('hex'),
     BF_WEB_PUBLIC_URL: 'https://bridge.invalid',
     BF_WEB_TRUST_PROXY: 'loopback',
@@ -42,7 +41,7 @@ async function request(port, path, status = 200) {
 }
 
 async function dashboard() {
-    const { createWebApp } = load('./dist/web/app');
+    const { createWebApp } = load('./dist/modules/web/app');
     const app = await createWebApp({ fluxerClientRef: { current: null } });
     const server = app.listen(0, '127.0.0.1');
     try {
@@ -89,8 +88,8 @@ async function dashboard() {
 }
 
 async function probes(db) {
-    const Metrics = load('./dist/services/MetricsService').default;
-    const { databaseAvailable } = load('./dist/services/RelayHealth');
+    const Metrics = load('./dist/core/health/MetricsService').default;
+    const { databaseAvailable } = load('./dist/core/health/RelayHealth');
     const metrics = new Metrics(9091);
     await request(9091, 'livez', 204);
     await request(9091, 'readyz', 503);
@@ -105,13 +104,13 @@ async function probes(db) {
 }
 
 async function verify() {
-    const db = load('./dist/db/sequelize').default;
+    const db = load('./dist/core/db/sequelize').default;
     try {
-        const migrations = load('./dist/db/migrator');
+        const migrations = load('./dist/core/db/migrator');
         await migrations.initDatabase();
         await migrations.initDatabase();
         assert.deepEqual(await migrations.default.pending(), []);
-        assert.ok(existsSync('/config/bananafederation.sqlite'));
+        assert.equal(db.getDialect(), 'postgres');
         await dashboard();
         await probes(db);
     } finally {

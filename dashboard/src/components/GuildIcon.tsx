@@ -1,4 +1,4 @@
-import type { GuildSummary } from '../../../src/web/types';
+import type { GuildSummary } from '../../../src/modules/web/types';
 import { cn } from '../lib/utils';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 

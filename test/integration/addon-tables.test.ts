@@ -4,11 +4,12 @@ import { after, before, describe, it } from 'node:test';
 import { DataTypes, Sequelize } from 'sequelize';
 import { SequelizeStorage } from 'umzug';
 import {
-    createAddonUmzug,
-    runAddonMigrations,
-} from '../../src/addons/db/migrator';
-import { TABLES } from '../../src/addons/db/schema';
-import { createRecordingLogger } from '../addons/fakes';
+    createModuleUmzug,
+    initModuleDatabase,
+    runModuleMigrations,
+} from '../../src/core/db/moduleMigrator';
+import { TABLES } from '../../src/core/db/schema';
+import { createRecordingLogger } from '../support/fakes';
 
 /**
  * Runs the add-on migrations against a real Postgres. Set
@@ -37,6 +38,7 @@ const MIGRATIONS = [
     '00018-thread-recovery',
     '00019-archive-review',
     '00020-history-outcomes',
+    '00021-ownership',
 ];
 
 describe('add-on tables on Postgres', { skip: !url }, () => {
@@ -54,7 +56,7 @@ describe('add-on tables on Postgres', { skip: !url }, () => {
             createdAt: { type: DataTypes.DATE, allowNull: false },
         });
         // The relay's migrator registers its storage model on the same
-        // instance at startup (src/db/migrator.ts). Mirror that here.
+        // instance at startup (src/core/db/migrator.ts). Mirror that here.
         await new SequelizeStorage({ sequelize: db }).executed();
         guildLinkId = randomUUID();
         await db.query(
@@ -65,10 +67,32 @@ describe('add-on tables on Postgres', { skip: !url }, () => {
 
     after(() => db.close());
 
+    it('does nothing while add-ons are off', async () => {
+        const tables = await db.getQueryInterface().showAllTables();
+        const state = await initModuleDatabase(
+            {
+                enabled: false,
+                guildSync: false,
+                history: false,
+                identity: false,
+                initialMode: 'dry-run',
+                allowApply: false,
+                excludedChannels: new Set(),
+            },
+            db,
+            createRecordingLogger()
+        );
+        assert.equal(state, 'off');
+        assert.deepEqual(
+            (await db.getQueryInterface().showAllTables()).sort(),
+            tables.sort()
+        );
+    });
+
     it('applies the baseline once', async () => {
         const logger = createRecordingLogger();
-        assert.deepEqual(await runAddonMigrations(db, logger), MIGRATIONS);
-        assert.deepEqual(await runAddonMigrations(db, logger), []);
+        assert.deepEqual(await runModuleMigrations(db, logger), MIGRATIONS);
+        assert.deepEqual(await runModuleMigrations(db, logger), []);
         const tables = await db.getQueryInterface().showAllTables();
         for (const table of Object.values(TABLES)) {
             assert.ok(tables.includes(table), `${table} exists`);
@@ -177,7 +201,7 @@ describe('add-on tables on Postgres', { skip: !url }, () => {
     });
 
     it('reverts cleanly', async () => {
-        await createAddonUmzug(db).down({ to: 0 });
+        await createModuleUmzug(db).down({ to: 0 });
         const tables = await db.getQueryInterface().showAllTables();
         for (const table of Object.values(TABLES)) {
             assert.ok(!tables.includes(table), `${table} dropped`);
@@ -213,7 +237,7 @@ describe('add-on baseline after a failure', { skip: !url }, () => {
     after(() => db.close());
 
     it('rolls back every table and records nothing', async () => {
-        await assert.rejects(runAddonMigrations(db, createRecordingLogger()));
+        await assert.rejects(runModuleMigrations(db, createRecordingLogger()));
         const tables = await db.getQueryInterface().showAllTables();
         assert.ok(!tables.includes(TABLES.objectMap));
         const [applied] = await db.query('SELECT name FROM addon_migrations');
@@ -223,7 +247,7 @@ describe('add-on baseline after a failure', { skip: !url }, () => {
     it('applies cleanly on the next start', async () => {
         await db.query(`DROP TABLE ${TABLES.leaderLock}`);
         assert.deepEqual(
-            await runAddonMigrations(db, createRecordingLogger()),
+            await runModuleMigrations(db, createRecordingLogger()),
             MIGRATIONS
         );
     });

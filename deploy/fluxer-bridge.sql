@@ -1,39 +1,156 @@
 -- Install as a trusted Fluxer owner. Provision a dedicated, unprivileged
--- bananafederation_bridge login separately. Never pass passwords through this script.
+-- login separately. Set -v bridge_role=LOGIN to override bananafederation_bridge.
+-- Never pass passwords through this script.
 \set ON_ERROR_STOP on
+\if :{?guild_id}
+\else
+    DO $$ BEGIN RAISE EXCEPTION 'Missing guild_id. Supply -v guild_id=... -v bot_id=...'; END $$;
+\endif
+\if :{?bot_id}
+\else
+    DO $$ BEGIN RAISE EXCEPTION 'Missing bot_id. Supply -v guild_id=... -v bot_id=...'; END $$;
+\endif
+\if :{?bridge_role}
+\else
+    \set bridge_role bananafederation_bridge
+\endif
+-- This grant affects every registered guild. Omit the option to withdraw it.
+\if :{?message_ownership}
+    SELECT :'message_ownership' COLLATE "C" = 'on' AS install_ownership \gset
+    \if :install_ownership
+    \else
+        DO $$ BEGIN RAISE EXCEPTION 'message_ownership must be on. Supply -v message_ownership=on or omit it.'; END $$;
+    \endif
+\else
+    \set install_ownership false
+\endif
 BEGIN;
+SELECT pg_catalog.set_config('bananafederation.bridge_role', :'bridge_role', true);
 CREATE SCHEMA IF NOT EXISTS bananafederation;
 REVOKE ALL ON SCHEMA bananafederation FROM PUBLIC;
-GRANT USAGE ON SCHEMA bananafederation TO bananafederation_bridge;
+GRANT USAGE ON SCHEMA bananafederation TO :"bridge_role";
 
--- Only the owner manages these exact grants. Empty means deny.
--- One record per channel or thread and webhook. Optional permissions are
--- independent. A search floor is the oldest authorized bucket.
-CREATE TABLE IF NOT EXISTS bananafederation.allowed_targets (
-    guild_id text NOT NULL CHECK (guild_id ~ '^[0-9]{1,20}$'),
-    channel_id text NOT NULL CHECK (channel_id ~ '^[0-9]{1,20}$'),
-    hook_id text NOT NULL CHECK (hook_id ~ '^[0-9]{1,20}$'),
-    rename boolean NOT NULL DEFAULT false,
-    bot_id text CHECK (bot_id ~ '^[0-9]{1,20}$'),
-    oldest_bucket integer CHECK (oldest_bucket >= 0),
-    PRIMARY KEY (channel_id, hook_id)
+-- The owner registers each guild once. An empty table denies all writes.
+CREATE TABLE IF NOT EXISTS bananafederation.allowed_guilds (
+    guild_id text PRIMARY KEY CHECK (guild_id ~ '^[0-9]{1,20}$'),
+    bot_id text NOT NULL CHECK (bot_id ~ '^[0-9]{1,20}$')
 );
-REVOKE ALL ON bananafederation.allowed_targets FROM PUBLIC, bananafederation_bridge;
+REVOKE ALL ON bananafederation.allowed_guilds FROM PUBLIC, :"bridge_role";
 
 -- Refuse an installation that would let the caller bypass the functions.
 DO $$
+DECLARE
+    bridge_name text := current_setting('bananafederation.bridge_role');
+    bridge_oid oid := quote_ident(bridge_name)::regrole;
 BEGIN
-    IF has_table_privilege('bananafederation_bridge', 'public.fluxer_kv', 'INSERT,UPDATE,DELETE,TRUNCATE')
-        OR has_table_privilege('bananafederation_bridge', 'bananafederation.allowed_targets', 'INSERT,UPDATE,DELETE,TRUNCATE')
-        OR has_schema_privilege('bananafederation_bridge', 'bananafederation', 'CREATE') THEN
-        RAISE EXCEPTION 'bananafederation_bridge must be an unprivileged dedicated role';
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles
+               WHERE oid = bridge_oid
+                 AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)) THEN
+        RAISE EXCEPTION 'Bridge role % has privileged role attributes', bridge_name;
+    ELSIF EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members
+                  WHERE member = bridge_oid) THEN
+        RAISE EXCEPTION 'Bridge role % must not be a member of another role', bridge_name;
+    ELSIF EXISTS (SELECT 1 FROM pg_catalog.pg_class
+                  WHERE relowner = bridge_oid
+                    AND oid IN ('bananafederation.allowed_guilds'::regclass,
+                                'public.fluxer_kv'::regclass)) THEN
+        RAISE EXCEPTION 'Bridge role % must not own allowed_guilds or fluxer_kv', bridge_name;
+    ELSIF has_table_privilege(bridge_oid, 'public.fluxer_kv', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(bridge_oid, 'public.fluxer_kv', 'SELECT,INSERT,UPDATE,REFERENCES') THEN
+        RAISE EXCEPTION 'Bridge role % has direct access to public.fluxer_kv', bridge_name;
+    ELSIF has_table_privilege(bridge_oid, 'bananafederation.allowed_guilds', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(bridge_oid, 'bananafederation.allowed_guilds', 'SELECT,INSERT,UPDATE,REFERENCES') THEN
+        RAISE EXCEPTION 'Bridge role % has direct access to allowed_guilds', bridge_name;
+    ELSIF has_schema_privilege(bridge_oid, 'bananafederation', 'CREATE') THEN
+        RAISE EXCEPTION 'Bridge role % can create objects in bananafederation', bridge_name;
     END IF;
 END;
 $$;
 
--- Remove the previous unscoped entry points in the same transaction.
+INSERT INTO bananafederation.allowed_guilds (guild_id, bot_id)
+VALUES (:'guild_id', :'bot_id')
+ON CONFLICT (guild_id) DO UPDATE SET bot_id = EXCLUDED.bot_id;
+
+-- Remove previous signatures and grants in this schema only.
 DROP FUNCTION IF EXISTS bananafederation.give_webhook_threads(text);
 DROP FUNCTION IF EXISTS bananafederation.set_webhook_names(text[], text);
+DROP FUNCTION IF EXISTS bananafederation.set_webhook_names(text[], text, text[]);
+DROP FUNCTION IF EXISTS bananafederation.give_webhook_threads(text, text, text[], text[]);
+DROP FUNCTION IF EXISTS bananafederation.lower_created_buckets(jsonb);
+DROP TABLE IF EXISTS bananafederation.allowed_targets;
+
+DROP FUNCTION IF EXISTS bananafederation.give_messages_to_member(text, text, text[], text[], boolean);
+DROP FUNCTION IF EXISTS bananafederation.guild_allowed(text, text);
+DROP FUNCTION IF EXISTS bananafederation.storage_contract();
+
+-- Bump installer_version when the bridge requires a new installation.
+CREATE OR REPLACE FUNCTION bananafederation.storage_contract()
+RETURNS TABLE (installer_version integer, column_types jsonb, primary_key text, ownership_layout jsonb)
+LANGUAGE sql STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+    SELECT 2 AS installer_version,
+        (SELECT jsonb_object_agg(attname, format_type(atttypid, atttypmod))
+         FROM pg_attribute WHERE attrelid = to_regclass('public.fluxer_kv')
+         AND attnum > 0 AND NOT attisdropped),
+        (SELECT pg_get_constraintdef(oid) FROM pg_constraint
+         WHERE conrelid = to_regclass('public.fluxer_kv') AND contype = 'p'),
+        '{
+  "users": [
+    "user_id",
+    "bot",
+    "system"
+  ],
+  "guild_members": [
+    "guild_id",
+    "user_id"
+  ],
+  "webhooks": [
+    "webhook_id",
+    "webhook_token",
+    "guild_id",
+    "creator_id"
+  ],
+  "channels": [
+    "channel_id",
+    "soft_deleted",
+    "guild_id"
+  ],
+  "messages": [
+    "channel_id",
+    "bucket",
+    "message_id",
+    "author_id",
+    "webhook_id",
+    "webhook_name",
+    "webhook_avatar_hash"
+  ],
+  "messages_by_author_id_v2": [
+    "author_id",
+    "message_id",
+    "channel_id"
+  ]
+}'::jsonb;
+$$;
+
+REVOKE ALL ON FUNCTION bananafederation.storage_contract() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION bananafederation.storage_contract() TO :"bridge_role";
+
+-- A pass can verify a guild and bot without reading the scope table directly.
+CREATE OR REPLACE FUNCTION bananafederation.guild_allowed(p_guild text, p_bot text)
+RETURNS boolean
+LANGUAGE sql STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+    SELECT EXISTS (SELECT 1 FROM bananafederation.allowed_guilds
+                   WHERE guild_id = p_guild AND bot_id = p_bot);
+$$;
+
+REVOKE ALL ON FUNCTION bananafederation.guild_allowed(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION bananafederation.guild_allowed(text, text) TO :"bridge_role";
+
 -- Sets webhook_name on up to 500 messages, given by their fluxer_kv row
 -- keys. Only rows that are webhook messages with no user author change.
 -- Returns how many rows changed.
@@ -53,27 +170,30 @@ BEGIN
         OR char_length(p_name) > 80 THEN
         RAISE EXCEPTION 'set_webhook_names needs a name of 1 to 80 characters';
     END IF;
-    UPDATE public.fluxer_kv
+    UPDATE public.fluxer_kv m
     SET row_data = row_data || jsonb_build_object('webhook_name', p_name),
         updated_at = now()
     FROM unnest(p_keys, p_hooks) AS owned(k, hook)
     WHERE table_name = 'messages'
       AND row_key = owned.k
-      AND EXISTS (SELECT 1 FROM bananafederation.allowed_targets a
-                  WHERE a.channel_id = row_data -> 'channel_id' ->> 'value'
-                  AND a.hook_id = owned.hook AND a.rename)
       AND owned.hook ~ '^[0-9]{1,20}$'
       AND row_data -> 'webhook_id' ->> 'value' = owned.hook
       AND jsonb_typeof(row_data -> 'webhook_id') = 'object'
       AND COALESCE(jsonb_typeof(row_data -> 'author_id'), 'null') = 'null'
-      AND row_data ->> 'webhook_name' IS DISTINCT FROM p_name;
+      AND row_data ->> 'webhook_name' IS DISTINCT FROM p_name
+      AND (SELECT c.row_data -> 'guild_id' ->> 'value'
+           FROM public.fluxer_kv c
+           WHERE c.table_name = 'channels'
+             AND c.row_key = '{"__fluxer_type":"bigint","value":"'
+                 || (m.row_data -> 'channel_id' ->> 'value') || '"}' || chr(31) || 'false')
+          IN (SELECT guild_id FROM bananafederation.allowed_guilds);
     GET DIAGNOSTICS changed = ROW_COUNT;
     RETURN changed;
 END;
 $$;
 
 REVOKE ALL ON FUNCTION bananafederation.set_webhook_names(text[], text, text[]) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION bananafederation.set_webhook_names(text[], text, text[]) TO bananafederation_bridge;
+GRANT EXECUTE ON FUNCTION bananafederation.set_webhook_names(text[], text, text[]) TO :"bridge_role";
 
 -- Gives threads a webhook owns to p_owner (the bot's user ID). Guild-sync
 -- creates forum posts through a webhook, and Fluxer then shows the OP tag
@@ -103,12 +223,12 @@ BEGIN
         updated_at = now()
     WHERE c.table_name = 'channels'
       AND c.row_data -> 'guild_id' ->> 'value' = p_guild
-      AND c.row_data -> 'channel_id' ->> 'value' = ANY(p_threads)
+      AND c.row_key IN (
+          SELECT '{"__fluxer_type":"bigint","value":"' || id || '"}' || chr(31) || 'false'
+          FROM unnest(p_threads) AS threads(id) WHERE id ~ '^[0-9]{1,20}$')
       AND c.row_data -> 'owner_id' ->> 'value' = ANY(p_hooks)
-      AND EXISTS (SELECT 1 FROM bananafederation.allowed_targets a
-                  WHERE a.guild_id = p_guild AND a.bot_id = p_owner
-                  AND a.channel_id = c.row_data -> 'channel_id' ->> 'value'
-                  AND a.hook_id = c.row_data -> 'owner_id' ->> 'value')
+      AND EXISTS (SELECT 1 FROM bananafederation.allowed_guilds a
+                  WHERE a.guild_id = p_guild AND a.bot_id = p_owner)
       AND (c.row_data ->> 'type') IN ('10', '11', '12')
       AND c.row_data -> 'owner_id' ->> 'value' IN (
           SELECT w.row_data -> 'webhook_id' ->> 'value'
@@ -119,7 +239,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION bananafederation.give_webhook_threads(text, text, text[], text[]) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION bananafederation.give_webhook_threads(text, text, text[], text[]) TO bananafederation_bridge;
+GRANT EXECUTE ON FUNCTION bananafederation.give_webhook_threads(text, text, text[], text[]) TO :"bridge_role";
 
 -- Sets channel_state.created_bucket to at most the given bucket, for up to
 -- 1000 channels. Fluxer's search rebuild never lists messages below a
@@ -150,8 +270,11 @@ BEGIN
       AND b.channel_id ~ '^[0-9]{1,20}$'
       AND b.bucket >= 0
       AND s.row_data -> 'channel_id' ->> 'value' = b.channel_id
-      AND EXISTS (SELECT 1 FROM bananafederation.allowed_targets a
-                  WHERE a.channel_id = b.channel_id AND b.bucket >= a.oldest_bucket)
+      AND (SELECT c.row_data -> 'guild_id' ->> 'value'
+           FROM public.fluxer_kv c
+           WHERE c.table_name = 'channels'
+             AND c.row_key = '{"__fluxer_type":"bigint","value":"' || b.channel_id || '"}' || chr(31) || 'false')
+          IN (SELECT guild_id FROM bananafederation.allowed_guilds)
       AND s.row_key = '{"__fluxer_type":"bigint","value":"' || b.channel_id || '"}'
       AND COALESCE((s.row_data ->> 'created_bucket')::integer, 2147483647) > b.bucket;
     GET DIAGNOSTICS changed = ROW_COUNT;
@@ -160,6 +283,111 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION bananafederation.lower_created_buckets(jsonb) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION bananafederation.lower_created_buckets(jsonb) TO bananafederation_bridge;
+GRANT EXECUTE ON FUNCTION bananafederation.lower_created_buckets(jsonb) TO :"bridge_role";
+
+\if :install_ownership
+-- Fluxer Tables.ts and PostgresKvQueryExecutor.keyFromColumns. Construct
+-- compact key parts directly: jsonb::text changes field order and spacing.
+CREATE FUNCTION bananafederation.give_messages_to_member(
+    p_guild text, p_user text, p_channels text[], p_messages text[], p_apply boolean)
+RETURNS TABLE(message_id text, outcome text)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+SET lock_timeout = '3s'
+AS $$
+DECLARE
+    digits CONSTANT text := '^[0-9]{1,19}$';
+    prefix CONSTANT text := '{"__fluxer_type":"bigint","value":"';
+    g text := prefix || p_guild || '"}';
+    u text := prefix || p_user || '"}';
+    bot text;
+    pair record;
+    c text;
+    m text;
+    k text;
+    author_key text;
+    data jsonb;
+BEGIN
+    IF p_guild IS NULL OR p_user IS NULL OR p_guild !~ digits OR p_user !~ digits
+       OR p_channels IS NULL OR p_messages IS NULL OR p_apply IS NULL
+       OR cardinality(p_channels) <> cardinality(p_messages)
+       OR cardinality(p_channels) > 500 THEN
+        RAISE EXCEPTION 'Invalid ownership request';
+    END IF;
+    IF p_apply THEN
+        SELECT bot_id INTO bot FROM bananafederation.allowed_guilds WHERE guild_id = p_guild FOR SHARE;
+    ELSE
+        SELECT bot_id INTO bot FROM bananafederation.allowed_guilds WHERE guild_id = p_guild;
+    END IF;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Guild not registered'; END IF;
+    IF p_user = bot OR NOT EXISTS (
+        SELECT FROM public.fluxer_kv
+        WHERE table_name = 'users' AND row_key = u
+          AND (expires_at IS NULL OR expires_at > now())
+          AND coalesce(row_data->>'bot', 'false') = 'false'
+          AND coalesce(row_data->>'system', 'false') = 'false'
+    ) THEN RAISE EXCEPTION 'Invalid ownership target'; END IF;
+    IF NOT EXISTS (
+        SELECT FROM public.fluxer_kv WHERE table_name = 'guild_members'
+          AND row_key = g || chr(31) || u AND (expires_at IS NULL OR expires_at > now())
+    ) THEN RAISE EXCEPTION 'Invalid ownership target' USING ERRCODE = 'BF001'; END IF;
+
+    FOR pair IN SELECT * FROM unnest(p_channels, p_messages) AS ids(ch, msg)
+                WHERE ch ~ digits AND msg ~ digits ORDER BY ch, msg LOOP
+        CONTINUE WHEN pair.ch::numeric > 9223372036854775807 OR pair.msg::numeric > 9223372036854775807;
+        c := prefix || pair.ch || '"}';
+        m := prefix || pair.msg || '"}';
+        k := c || chr(31) || ((pair.msg::bigint >> 22) / 864000000)::text || chr(31) || m;
+        IF p_apply THEN
+            SELECT row_data INTO data FROM public.fluxer_kv
+            WHERE table_name = 'messages' AND row_key = k
+              AND (expires_at IS NULL OR expires_at > now()) FOR UPDATE;
+        ELSE
+            SELECT row_data INTO data FROM public.fluxer_kv
+            WHERE table_name = 'messages' AND row_key = k
+              AND (expires_at IS NULL OR expires_at > now());
+        END IF;
+        CONTINUE WHEN NOT FOUND OR data->'message_id' IS DISTINCT FROM m::jsonb
+            OR data->'channel_id' IS DISTINCT FROM c::jsonb
+            OR jsonb_typeof(data->'webhook_id') IS DISTINCT FROM 'object'
+            OR (coalesce(data->'author_id','null'::jsonb) NOT IN ('null'::jsonb,u::jsonb));
+
+        -- Threads have active channel rows too. Webhook keys include a
+        -- token, so match the stored ID without taking tokens from callers.
+        CONTINUE WHEN NOT EXISTS (
+            SELECT FROM public.fluxer_kv WHERE table_name = 'channels'
+              AND row_key = c || chr(31) || 'false' AND row_data->'guild_id' = g::jsonb
+              AND (expires_at IS NULL OR expires_at > now())
+        ) OR NOT EXISTS (
+            SELECT FROM public.fluxer_kv WHERE table_name = 'webhooks'
+              AND row_data->'webhook_id' = data->'webhook_id'
+              AND row_data->'guild_id' = g::jsonb
+              AND row_data->'creator_id' = (prefix || bot || '"}')::jsonb
+              AND (expires_at IS NULL OR expires_at > now())
+        );
+
+        message_id := pair.msg;
+        outcome := CASE WHEN data->'author_id' = u::jsonb THEN 'already'
+                        WHEN p_apply THEN 'given' ELSE 'eligible' END;
+        IF p_apply THEN
+            IF outcome = 'given' THEN
+                UPDATE public.fluxer_kv SET row_data = row_data || jsonb_build_object('author_id', u::jsonb),
+                    updated_at = now() WHERE table_name = 'messages' AND row_key = k;
+            END IF;
+            author_key := u || chr(31) || m;
+            INSERT INTO public.fluxer_kv(table_name, partition_key, row_key, row_data, updated_at)
+            VALUES ('messages_by_author_id_v2', author_key, author_key,
+                jsonb_build_object('author_id', u::jsonb, 'channel_id', c::jsonb, 'message_id', m::jsonb), now())
+            ON CONFLICT (table_name, row_key) DO NOTHING;
+        END IF;
+        RETURN NEXT;
+    END LOOP;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION bananafederation.give_messages_to_member(text, text, text[], text[], boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION bananafederation.give_messages_to_member(text, text, text[], text[], boolean) TO :"bridge_role";
+\endif
 
 COMMIT;

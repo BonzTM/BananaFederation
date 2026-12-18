@@ -1,0 +1,100 @@
+# Publishing on main runs independently of verification. edge is an unreleased build of main.
+# Before deploying it, confirm verification passed for the same commit. Pin the tag and digest.
+name: Publish BananaFederation image
+
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Build and load the local image
+        run: |
+          set -euo pipefail
+          version="$(jq -er .version package.json)"
+          created="$(git show -s --format=%cI HEAD)"
+          # The only deployment runs on linux/amd64.
+          docker build --iidfile "$RUNNER_TEMP/image" --platform linux/amd64 \
+            --build-arg GIT_COMMIT="$GITHUB_SHA" \
+            --build-arg BUILD_DATE="$created" \
+            --build-arg APP_VERSION="$version" \
+            --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label org.opencontainers.image.revision="$GITHUB_SHA" \
+            --label org.opencontainers.image.version="$version" .
+
+      - name: Exercise the image offline
+        run: |
+          set -euo pipefail
+          docker pull postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+          image="$(cat "$RUNNER_TEMP/image")"
+          # image.sh runs check-image-credentials.sh before the Compose exercise.
+          bash test/rehearsal/image.sh "$image"
+
+      - name: Sign in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Publish the checked image and report deployment references
+        env:
+          PRERELEASE: ${{ github.event.release.prerelease }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          trap 'docker logout ghcr.io' EXIT
+          image="$(< "$RUNNER_TEMP/image")"
+          repository="ghcr.io/${GITHUB_REPOSITORY,,}"
+          revision="sha-${GITHUB_SHA:0:7}"
+          case "$GITHUB_EVENT_NAME" in
+            push) tags=("$revision" edge) ;;
+            workflow_dispatch) tags=("$revision") ;;
+            release)
+              version="${RELEASE_TAG#v}"
+              if [[ ! "$version" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]; then
+                echo 'Invalid Docker release tag' >&2
+                exit 1
+              fi
+              case "$version" in
+                edge|latest|sha-*)
+                  echo 'Reserved release version. Avoid edge, latest and the sha- prefix.' >&2
+                  exit 1
+                  ;;
+              esac
+              tags=("$version")
+              if [[ "$PRERELEASE" == false ]]; then
+                tags+=(latest)
+              fi
+              ;;
+            *) exit 1 ;;
+          esac
+
+          for tag in "${tags[@]}"; do
+            ref="$repository:$tag"
+            docker tag "$image" "$ref"
+            docker push "$ref" | tee "$RUNNER_TEMP/push.log"
+            digest="$(awk '/digest: sha256:/ {print $3}' "$RUNNER_TEMP/push.log")"
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            printf '    %s@%s\n' "$ref" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          done

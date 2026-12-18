@@ -2,26 +2,30 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { Sequelize } from 'sequelize';
 import { SequelizeStorage, Umzug } from 'umzug';
-import { runAddonMigrations } from '../../src/addons/db/migrator';
-import { PostgresArchiveStore } from '../../src/archive/store';
-import { DiskFileStore } from '../../src/archive/files';
-import { parseRawMessage } from '../../src/archive/parse';
-import { PostgresHistoryStore } from '../../src/history/store';
-import { createRecordingLogger } from '../addons/fakes';
-import { attachment, rawMessage } from '../archive/fakes';
+import {
+    MODULE_MIGRATION_NAMES,
+    runModuleMigrations,
+} from '../../src/core/db/moduleMigrator';
+import { PostgresArchiveStore } from '../../src/modules/archive/store';
+import { DiskFileStore } from '../../src/modules/archive/files';
+import { parseRawMessage } from '../../src/modules/archive/parse';
+import { PostgresHistoryStore } from '../../src/modules/history/store';
+import { createRecordingLogger } from '../support/fakes';
+import { attachment, rawMessage } from '../modules/archive/fakes';
 
 const now = new Date('2026-12-15T00:00:00Z');
 
 async function migrate(db: Sequelize) {
     const runner = new Umzug({
-        migrations: { glob: 'dist/db/migrations/*.js' },
+        migrations: { glob: 'dist/core/db/migrations/*.js' },
         context: db.getQueryInterface(),
         storage: new SequelizeStorage({ sequelize: db }),
         logger: undefined,
     });
-    assert.equal((await runner.up()).length, 3);
-    const added = await runAddonMigrations(db, createRecordingLogger());
+    assert.equal((await runner.up()).length, 4);
+    const added = await runModuleMigrations(db, createRecordingLogger());
     assert.ok(added.includes('00020-history-outcomes'));
+    assert.deepEqual(added, MODULE_MIGRATION_NAMES);
 }
 
 function row(i: number) {

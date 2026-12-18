@@ -1,17 +1,11 @@
 import assert from 'node:assert/strict';
 import { type Sequelize } from 'sequelize';
-import { createAddonUmzug } from '../../src/addons/db/migrator';
-import { TABLES as T } from '../../src/addons/db/schema';
-import { PostgresHistoryStore } from '../../src/history/store';
-import { inventory } from '../../src/relay-extras/copyReview/store';
-import { scanDestination } from '../../src/relay-extras/copyReview/scan';
-
-const scope = {
-    kind: 'history' as const,
-    discord: '200',
-    fluxer: '400',
-    after: null,
-};
+import {
+    MODULE_MIGRATION_NAMES,
+    createModuleUmzug,
+} from '../../src/core/db/moduleMigrator';
+import { TABLES as T } from '../../src/core/db/schema';
+import { PostgresHistoryStore } from '../../src/modules/history/store';
 const migration = '00020-history-outcomes';
 
 // Dates, IDs and content are synthetic. CI uses the small fixture by default.
@@ -27,27 +21,10 @@ async function legacyRows(db: Sequelize, job: string, rows: number) {
     await db.query(`ANALYZE ${T.historyMessages}; ANALYZE ${T.historyJobs}`);
 }
 
-async function review(db: Sequelize) {
-    const start = performance.now();
-    const page = await inventory(db, scope);
-    assert.equal(page.entries.length, 25);
-    assert.equal(page.next, '10000025');
-    const fetched = performance.now();
-    const scan = await scanDestination(db, scope, null, async () => ({
-        status: 'found',
-        message: [{ id: '20000001', channel_id: '400', webhook_id: '700' }],
-    }));
-    assert.equal(scan.entries[0].status, 'history');
-    return {
-        inventoryMs: fetched - start,
-        scanMs: performance.now() - fetched,
-    };
-}
-
 // Bound the exclusive lock interval from submission of ALTER to commit acknowledgement.
 // Do not capture statement text or parameters in the diagnostics.
 async function upgrade(db: Sequelize) {
-    const runner = createAddonUmzug(db);
+    const runner = createModuleUmzug(db);
     const start = performance.now();
     let began = 0,
         alter = 0,
@@ -66,7 +43,9 @@ async function upgrade(db: Sequelize) {
         const applied = await runner.up();
         assert.deepEqual(
             applied.map((m) => m.name),
-            [migration]
+            MODULE_MIGRATION_NAMES.slice(
+                MODULE_MIGRATION_NAMES.indexOf(migration)
+            )
         );
         assert.ok(alter >= start && committed >= alter);
         return {
@@ -85,7 +64,7 @@ async function verifyRows(db: Sequelize, rows: number) {
         "fluxerMessageId"::integer="discordMessageId"::integer+10000000
         AND "contentHash"=repeat('e',64))::integer AS intact FROM ${T.historyMessages}`);
     assert.deepEqual(counts, [{ total: rows, intact: rows }]);
-    assert.deepEqual(await createAddonUmzug(db).up(), []);
+    assert.deepEqual(await createModuleUmzug(db).up(), []);
     await assert.rejects(
         db.query(`UPDATE ${T.historyMessages} SET "deliveryOutcome"='{}'::jsonb
         WHERE "discordMessageId"='10000001'`),
@@ -95,18 +74,16 @@ async function verifyRows(db: Sequelize, rows: number) {
 
 export async function rehearse(db: Sequelize, job: string) {
     const rows = process.env.BF_TEST_HISTORY_SCALE === '1' ? 500000 : 100;
-    const runner = createAddonUmzug(db);
+    const runner = createModuleUmzug(db);
     await runner.down({ to: migration });
     await legacyRows(db, job, rows);
-    await review(db);
     const timings = await upgrade(db);
     await verifyRows(db, rows);
     const store = new PostgresHistoryStore(db);
     const start = performance.now();
     assert.equal(await store.unfinishedMessage(job), null);
-    const noHoldMs = performance.now() - start;
-    const metrics = await review(db);
-    return { rows, ...timings, noHoldMs, ...metrics };
+    const lookupMs = performance.now() - start;
+    return { rows, ...timings, lookupMs };
 }
 
 // Fail after the DDL transaction commits, before validation and before the
@@ -125,7 +102,7 @@ async function interrupt(db: Sequelize) {
     });
     try {
         await assert.rejects(
-            createAddonUmzug(db).up(),
+            createModuleUmzug(db).up(),
             /simulated startup interruption/
         );
     } finally {
@@ -141,7 +118,7 @@ async function checkValidation(db: Sequelize, expected: boolean) {
 }
 
 export async function resumeUpgrade(db: Sequelize, job: string) {
-    const runner = createAddonUmzug(db);
+    const runner = createModuleUmzug(db);
     await runner.down({ to: migration });
     await db.query(
         `INSERT INTO ${T.historyMessages}
@@ -164,13 +141,11 @@ export async function resumeUpgrade(db: Sequelize, job: string) {
         const applied = await runner.up();
         assert.deepEqual(
             applied.map((m) => m.name),
-            [migration]
+            MODULE_MIGRATION_NAMES.slice(
+                MODULE_MIGRATION_NAMES.indexOf(migration)
+            )
         );
     });
     await checkValidation(db, true);
     assert.deepEqual(await runner.up(), []);
-    const page = await inventory(db, scope);
-    assert.equal(page.entries.length, 1);
-    assert.equal(page.entries[0].delivery, 'unknown');
-    assert.equal(page.entries[0].evidence, undefined);
 }

@@ -1,6 +1,6 @@
 # Design: two-way thread settings
 
-Status: built in `src/guild-sync/threadSettings.ts`.
+Status: built in `src/modules/threads/threadSettings.ts`.
 
 ## Scope
 

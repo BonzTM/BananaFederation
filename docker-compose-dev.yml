@@ -6,11 +6,50 @@ services:
       file: docker-compose.yml
       service: bananafederation
     image: bananafederation:development
+    pull_policy: build
     build:
       context: .
     restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment:
-      BF_DB_DIALECT: sqlite
+      BF_DB_HOST: postgres
+      BF_DB_PORT: "5432"
+      BF_DB_NAME: bananafederation
+      BF_DB_USER: bananafederation_user
+      BF_DB_PASS_FILE: ""
+      BF_DB_PASS: &bridge_password fake-development-bridge
       BF_ADDONS_ENABLED: "false"
+    networks: [default, database]
+
+  postgres:
+    image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    restart: "no"
+    environment:
+      POSTGRES_DB: bananafederation
+      POSTGRES_PASSWORD: fake-development-admin
+    configs:
+      - source: development_password
+        target: /run/secrets/bridge_password
+    volumes:
+      - bananafederation_postgres:/var/lib/postgresql/data
+      - ./deploy/init-postgres.sql:/docker-entrypoint-initdb.d/01-bridge.sql:ro
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bananafederation_user", "-d", "bananafederation"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+networks:
+  database:
+    internal: true
+
 volumes:
   bananafederation_config:
+  bananafederation_postgres:
+
+configs:
+  development_password:
+    content: *bridge_password

@@ -1,13 +1,14 @@
-import { ThreadRelay } from '../../src/guild-sync/threadRelay';
-import { FakeLinker } from '../guild-sync/fake-store';
-import { createRecordingLogger } from '../addons/fakes';
-import { reviewThreads } from '../../src/relay-extras/queueReview';
+import { TABLES } from '../../src/core/db/schema';
+import { ThreadRelay } from '../../src/modules/threads/threadRelay';
+import { FakeLinker } from '../modules/guild-sync/fake-store';
+import { createRecordingLogger } from '../support/fakes';
+import { reviewThreads } from '../../src/modules/relay/queueReview';
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import type { Sequelize } from 'sequelize';
-import { down } from '../../src/addons/db/migrations/00018-thread-recovery';
-import type { PostgresGuildSyncStore } from '../../src/guild-sync/store';
-import { PostgresThreadRecovery } from '../../src/guild-sync/threadRecovery';
+import { down } from '../../src/core/db/moduleMigrations/00018-thread-recovery';
+import type { PostgresGuildSyncStore } from '../../src/modules/guild-sync/store';
+import { PostgresThreadRecovery } from '../../src/modules/threads/threadRecovery';
 
 interface Fixture {
     db: Sequelize;
@@ -48,61 +49,90 @@ export function threadRecoveryCases(get: () => Fixture) {
         await assert.rejects(restart.advance(scan, 'bogus'));
     });
 
-    it('allows one concurrent thread send and stores the reverse mapping', async () => {
-        const { store } = get();
+    activeUpload(get);
+    crashRecovery(get);
+    cleanupFailure(get);
+    receiptRecovery(get);
+    invalidReceipt(get);
+    liveRetry(get);
+    concurrentSubmissions(get);
+}
+
+function activeUpload(get: () => Fixture) {
+    it('protects an active upload past the crash cutoff across relay instances', async () => {
+        const { db, store } = get();
         const { pair, recovery } = await mapping(get(), '7302', '8302');
+        const reply = {
+            from: 'fluxer' as const,
+            pair,
+            sourceId: '8102',
+            now: new Date(0),
+        };
         let calls = 0;
-        const submit = () =>
-            recovery.deliver({
-                from: 'fluxer',
-                pair,
-                sourceId: '8102',
-                now: new Date(),
-                send: async () => {
-                    calls++;
-                    return '7102';
-                },
-            });
-        const results = await Promise.allSettled([submit(), submit()]);
+        await recovery.deliver({
+            ...reply,
+            send: async () => {
+                calls++;
+                await assert.rejects(
+                    new PostgresThreadRecovery(db).deliver({
+                        ...reply,
+                        now: new Date(600_000),
+                        send: async () => {
+                            calls++;
+                            return '7103';
+                        },
+                    }),
+                    /in progress/
+                );
+                return '7102';
+            },
+        });
         assert.equal(calls, 1);
-        assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
         assert.equal(
             (await store.findThreadMessage('discord', '7102'))?.fluxerMessageId,
             '8102'
         );
     });
+}
 
-    it('retains unknown outcomes across restarts and refuses a rollback', async () => {
-        const { db } = get();
+function crashRecovery(get: () => Fixture) {
+    it('immediately reclaims a reservation from the prior writer and blocks rollback while reserved', async () => {
+        const { db, store } = get();
         const { pair, recovery } = await mapping(get(), '7303', '8303');
+        const scan = await recovery.cursor('discord', pair.discordId);
+        assert.ok(scan);
+        await db.query(
+            `INSERT INTO ${TABLES.threadDeliveries}
+             (id,"mapId","guildLinkId","discordId","fluxerId",side,"messageId","createdAt")
+             VALUES (gen_random_uuid(),$1,$2,'7303','8303','discord','7103',$3)`,
+            { bind: [scan.mapId, pair.guildLinkId, new Date(0)] }
+        );
         let calls = 0;
         const request = {
             from: 'discord' as const,
             pair,
             sourceId: '7103',
-            now: new Date(),
+            now: new Date(2_000),
             send: async () => {
                 calls++;
-                throw new Error('lost response');
+                return '8103';
             },
         };
-        await assert.rejects(recovery.deliver(request), /lost response/);
-        await assert.rejects(
-            new PostgresThreadRecovery(db).deliver(request),
-            /review/
-        );
-        const held = (await reviewThreads(db, null)).entries.find(
-            (entry) => entry.sourceMessageId === '7103'
-        );
-        assert.equal(held?.state, 'unknown');
-        assert.equal(held?.deliveredMessageId, null);
+        const restart = new PostgresThreadRecovery(db, 1_000);
         await assert.rejects(
             down({ context: db.getQueryInterface() }),
             /Unresolved/
         );
+        await restart.deliver(request);
         assert.equal(calls, 1);
+        assert.equal(
+            (await store.findThreadMessage('discord', '7103'))?.fluxerMessageId,
+            '8103'
+        );
     });
+}
 
+function receiptRecovery(get: () => Fixture) {
     it('repairs a saved receipt without sending after the mapping insert failed', async () => {
         const { db, store } = get();
         const { pair, recovery } = await mapping(get(), '7304', '8304');
@@ -136,14 +166,20 @@ export function threadRecoveryCases(get: () => Fixture) {
         assert.equal(receipt?.state, 'receipt');
         assert.equal(receipt?.deliveredMessageId, '8104');
         await store.deleteThreadMessage('discord', '7199');
-        await new PostgresThreadRecovery(db).deliver(reply);
+        await new PostgresThreadRecovery(db).deliver({
+            ...reply,
+            now: new Date(reply.now.getTime() + 600_000),
+        });
         assert.equal(calls, 1);
         assert.equal(
             (await store.findThreadMessage('discord', '7104'))?.fluxerMessageId,
             '8104'
         );
     });
-    it('refuses to post outside the active pair and holds invalid responses', async () => {
+}
+
+function invalidReceipt(get: () => Fixture) {
+    it('refuses an inactive pair and retries an invalid receipt', async () => {
         const { db } = get();
         const { pair, recovery } = await mapping(get(), '7305', '8305');
         let calls = 0;
@@ -154,7 +190,7 @@ export function threadRecoveryCases(get: () => Fixture) {
             now: new Date(),
             send: async () => {
                 calls++;
-                return 'unexpected';
+                return calls === 1 ? 'unexpected' : '8105';
             },
         };
         await assert.rejects(
@@ -162,55 +198,113 @@ export function threadRecoveryCases(get: () => Fixture) {
         );
         assert.equal(calls, 0);
         await assert.rejects(recovery.deliver(reply), /receipt/);
-        await assert.rejects(
-            new PostgresThreadRecovery(db).deliver(reply),
-            /review/
-        );
-        assert.equal(calls, 1);
+        await new PostgresThreadRecovery(db).deliver(reply);
+        assert.equal(calls, 2);
     });
+}
 
-    it('does not repost a lost live response when startup sees the same reply', async () => {
-        const { db, store, linkId } = get();
-        const { pair } = await mapping(get(), '7307', '8307');
-        const links = new FakeLinker();
-        await links.link(linkId, '71', '81');
+async function liveFixture(
+    fixture: Fixture,
+    id: string,
+    send: () => Promise<string>
+) {
+    const { db, store, linkId } = fixture;
+    const { pair } = await mapping(fixture, '730' + id, '830' + id);
+    const links = new FakeLinker();
+    await links.link(linkId, '71', '81');
+    const logger = createRecordingLogger();
+    const clock = { now: 1000 };
+    const create = () =>
+        new ThreadRelay({
+            store,
+            delivery: new PostgresThreadRecovery(db, 500),
+            links,
+            active: () => true,
+            now: () => new Date(clock.now),
+            logger,
+            ports: {
+                send,
+                edit: async () => assert.fail(),
+                remove: async () => assert.fail(),
+                fetch: async () => 'body',
+            },
+        });
+    const event = {
+        id: '710' + id,
+        channelId: pair.discordId,
+        parentId: '71',
+        webhookId: null,
+    };
+    return { event, create, clock, logger };
+}
+
+function liveRetry(get: () => Fixture) {
+    it('retries a timed out live send at startup and skips the mapped reply', async () => {
+        const { store } = get();
         let calls = 0;
-        const create = () =>
-            new ThreadRelay({
-                store,
-                delivery: new PostgresThreadRecovery(db),
-                links,
-                active: () => true,
-                now: () => new Date(),
-                logger: createRecordingLogger(),
-                ports: {
-                    send: async () => {
-                        calls++;
-                        throw new Error('lost reply');
-                    },
-                    edit: async () => assert.fail(),
-                    remove: async () => assert.fail(),
-                    fetch: async () => null,
-                },
-            });
-        const event = {
-            id: '7107',
-            channelId: pair.discordId,
-            parentId: '71',
-            webhookId: null,
-        };
+        const { create, event } = await liveFixture(get(), '7', async () => {
+            calls++;
+            if (calls === 1) throw new Error('timeout');
+            return '8107';
+        });
         const original = create();
         await original.created('discord', event, 'body');
         assert.equal(calls, 1);
         assert.equal(await original.stop(1000), true);
-        await assert.rejects(
-            create().caughtUp('discord', event, 'body'),
-            /needs review/
+        const restart = create();
+        await restart.caughtUp('discord', event, 'body');
+        await restart.caughtUp('discord', event, 'body');
+        assert.equal(calls, 2);
+        assert.equal(
+            (await store.findThreadMessage('discord', event.id))
+                ?.fluxerMessageId,
+            '8107'
+        );
+    });
+}
+
+function cleanupFailure(get: () => Fixture) {
+    it('keeps a failed cleanup parked until the reservation expires', async () => {
+        const { db, store } = get();
+        let calls = 0;
+        const fixture = await liveFixture(get(), '8', async () => {
+            calls++;
+            if (calls > 1) return '8108';
+            db.addHook('beforeQuery', 'failCleanup', () => {
+                throw new Error('delete unavailable');
+            });
+            throw new Error('timeout');
+        });
+        const { event, clock, logger } = fixture;
+        const relay = fixture.create();
+        try {
+            await relay.created('discord', event, 'body');
+        } finally {
+            db.removeHook('beforeQuery', 'failCleanup');
+        }
+        const row = (await reviewThreads(db, null)).entries.find(
+            (entry) => entry.sourceMessageId === event.id
+        );
+        assert.equal(row?.state, 'unknown');
+        clock.now += 300_000;
+        for (let i = 0; i < 3; i++) await relay.flush();
+        assert.match(
+            logger.entries[logger.entries.length - 1]?.message ?? '',
+            /still fresh/
         );
         assert.equal(calls, 1);
-        assert.equal(await store.findThreadMessage('discord', event.id), null);
+        clock.now++;
+        await relay.flush();
+        assert.equal(calls, 2);
+        assert.equal(
+            (await store.findThreadMessage('discord', event.id))
+                ?.fluxerMessageId,
+            '8108'
+        );
     });
+}
 
+function concurrentSubmissions(get: () => Fixture) {
     it('keeps one mapping per reply under duplicate concurrent submissions', async () => {
         const { store } = get();
         const { pair, recovery } = await mapping(get(), '7306', '8306');
@@ -243,7 +337,7 @@ export function threadRecoveryCases(get: () => Fixture) {
                 if (result.status === 'rejected')
                     assert.match(
                         result.reason.message,
-                        /needs review|already mapped/
+                        /Thread delivery in progress/
                     );
             for (const i of inputs) {
                 const row = await store.findThreadMessage(

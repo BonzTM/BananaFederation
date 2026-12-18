@@ -1,20 +1,29 @@
-import { openReviewDatabase } from '../../src/db/review';
-import { reviewPage } from '../../src/relay-extras/queueReview';
+import { openReviewDatabase } from '../../src/tools/reviewDatabase';
+import {
+    migrationPreflight,
+    reviewPage,
+} from '../../src/modules/relay/queueReview';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { Sequelize } from 'sequelize';
-import { runAddonMigrations } from '../../src/addons/db/migrator';
-import { TABLES } from '../../src/addons/db/schema';
-import { SqlCatchUpStore } from '../../src/relay-extras/catchUp/store';
-import { createRecordingLogger } from '../addons/fakes';
-import { idAt, NOW } from '../relay-extras/catch-up-fakes';
+import {
+    MODULE_MIGRATION_NAMES,
+    runModuleMigrations,
+} from '../../src/core/db/moduleMigrator';
+import { TABLES } from '../../src/core/db/schema';
+import {
+    deleteCandidates,
+    SqlCatchUpStore,
+} from '../../src/modules/relay/catchUp/store';
+import { createRecordingLogger } from '../support/fakes';
+import { idAt, NOW } from '../modules/relay/catch-up-fakes';
 import {
     CHANNEL_LINK,
     GUILD_LINK,
     prepareRelay,
     relayCases,
-} from '../relay-extras/catch-up-store-cases';
+} from '../modules/relay/catch-up-store-cases';
 
 /**
  * Catch-up's reads on a real Postgres (BF_TEST_POSTGRES_URL), in its own
@@ -60,11 +69,36 @@ describe('SqlCatchUpStore on Postgres', { skip: !url }, () => {
             logging: false,
         });
         await prepareRelay(db);
-        await runAddonMigrations(db, createRecordingLogger());
+        await runModuleMigrations(db, createRecordingLogger());
         await seedHistory(db);
     });
 
     after(() => db.close());
+    it('selects only linked or queued bulk delete sources in the requested direction', async () => {
+        const ids = ['9', '8', 'd-queued', 'missing'];
+        assert.deepEqual(
+            await deleteCandidates(db, 'discord', ids),
+            new Set(['9', 'd-queued'])
+        );
+        assert.deepEqual(
+            await deleteCandidates(db, 'fluxer', ids),
+            new Set(['8'])
+        );
+    });
+
+    it('reports the migrated add-on ledger and a unique queue', async () => {
+        const result = await migrationPreflight(db);
+        assert.equal(result.blocked, false);
+        const latest =
+            MODULE_MIGRATION_NAMES[MODULE_MIGRATION_NAMES.length - 1];
+        assert.ok(latest);
+        assert.ok(
+            result.report
+                .split('\n')
+                .includes(`Add-ons (addon_migrations): ${latest}`),
+            result.report
+        );
+    });
 
     relayCases(() => db);
 
