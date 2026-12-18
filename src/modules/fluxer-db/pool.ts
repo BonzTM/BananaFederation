@@ -3,6 +3,7 @@ import type { FluxerDbSettings } from '../../core/config/modules';
 
 /** Every query stops after this long. */
 export const FLUXER_DB_STATEMENT_TIMEOUT_MS = 15_000;
+const QUERY_TIMEOUT_MS = FLUXER_DB_STATEMENT_TIMEOUT_MS + 2_000;
 const CONNECT_TIMEOUT_MS = 10_000;
 const IDLE_TIMEOUT_MS = 30_000;
 /** Name sync works one author at a time; two connections are plenty. */
@@ -41,6 +42,7 @@ export function openFluxerDb(
                 idle: IDLE_TIMEOUT_MS,
             },
             dialectOptions: {
+                query_timeout: QUERY_TIMEOUT_MS,
                 statement_timeout: FLUXER_DB_STATEMENT_TIMEOUT_MS,
                 connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
                 application_name: applicationName,

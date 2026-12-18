@@ -99,10 +99,10 @@ export class FluxerNameWriter {
     private readonly problems = new Set<string>();
 
     /** Check each pass, including before the first empty write probes. */
-    async check(logger: ModuleLogger): Promise<boolean> {
+    async check(logger: ModuleLogger, ownership = true): Promise<boolean> {
         let problem;
         try {
-            problem = await storageProblem(this.db);
+            problem = await storageProblem(this.db, ownership);
             if (!problem && !this.ready) await this.probe();
         } catch (error) {
             problem = `Fluxer database check failed${failureCode(error)}. Check connectivity and permissions. Retrying next cycle.`;

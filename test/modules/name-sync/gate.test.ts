@@ -1,3 +1,5 @@
+import * as fluxerDb from '../../../src/modules/fluxer-db';
+import { ownershipLayout } from '../../../src/modules/fluxer-db/contract';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { it, type TestContext } from 'node:test';
@@ -48,12 +50,19 @@ function dependencies() {
 
 async function start(
     t: TestContext,
-    rows: (sql: string) => Promise<unknown[]>
+    rows: (sql: string) => Promise<unknown[]>,
+    options: {
+        enabled?: boolean;
+        bridge?: string[];
+        mode?: () => string;
+        candidate?: boolean;
+    } = {}
 ) {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const { replace, load, logger } = modules(t);
     const root = '../../src/modules/';
     replace(root + 'fluxer-db', {
+        ...fluxerDb,
         FluxerNameWriter,
         openFluxerDb: () => ({ rows, close: async () => {} }),
     });
@@ -65,14 +74,18 @@ async function start(
                 return settings;
             }
         },
-        resolveMode: () => ({ mode: 'apply' }),
+        resolveMode: () => ({ mode: options.mode?.() ?? 'apply' }),
     });
     const {
         createNameSyncModule,
     }: typeof import('../../../src/modules/name-sync/module') = load(
         root + 'name-sync/module'
     );
-    const addon = createNameSyncModule(dependencies());
+    const addon = createNameSyncModule({
+        ...dependencies(),
+        messageOwnership: options.enabled,
+        sequelize: recordBridge(options.bridge ?? [], options.candidate),
+    });
     t.after(() => addon.stop());
     await addon.start({
         mode: { mode: 'apply' },
@@ -168,4 +181,192 @@ it('logs SQLSTATE without driver messages or untrusted code text', async (t) => 
     });
     assert.match(logger.entries[0].message, /42501/);
     assert.doesNotMatch(logger.entries[0].message, /private/);
+});
+
+it('runs the original pass on installer one with ownership off and no ownership queries', async (t) => {
+    const calls: string[] = [];
+    const writes = observeWrites(t);
+    await start(t, async (sql) => {
+        calls.push(sql);
+        return sql.includes('storage_contract')
+            ? [
+                  {
+                      installer_version: 1,
+                      column_types: STORAGE.columns,
+                      primary_key: STORAGE.primaryKey,
+                  },
+              ]
+            : [{ allowed: true, changed: 0 }];
+    });
+    t.mock.timers.tick(120000);
+    await setImmediate();
+    assert.ok(calls.every((sql) => !sql.includes('give_messages_to_member')));
+    assert.deepEqual(writes, [
+        'giveWebhookThreads',
+        'rename',
+        'giveWebhookThreads',
+        'lowerBuckets',
+    ]);
+});
+
+function recordBridge(queries: string[], candidate = false) {
+    return {
+        transaction: (work: () => Promise<unknown>) => work(),
+        async query(sql: string) {
+            queries.push(sql);
+            if (!candidate) return [];
+            if (sql.includes('AS stamp'))
+                return [
+                    {
+                        discordUserId: '3',
+                        fluxerUserId: '4',
+                        stamp: 'epoch',
+                        previewAfter: null,
+                        waiting: false,
+                    },
+                ];
+            if (sql.includes('WITH copies'))
+                return [{ channelId: '1', messageId: '2' }];
+            return [{}];
+        },
+    } as unknown as NameSyncAddonDeps['sequelize'];
+}
+function remote(calls: string[], version = 2, available = true) {
+    return async (sql: string) => {
+        calls.push(sql);
+        if (sql.includes('storage_contract'))
+            return [
+                {
+                    installer_version: version,
+                    column_types: STORAGE.columns,
+                    primary_key: STORAGE.primaryKey,
+                    ownership_layout: ownershipLayout,
+                },
+            ];
+        if (sql.includes('FROM bananafederation.give_messages'))
+            return [{ message_id: '2', outcome: 'eligible' }];
+        if (sql.includes('to_regprocedure')) return [{ available }];
+        return [{ allowed: true, changed: 0 }];
+    };
+}
+for (const mode of ['apply', 'dry-run']) {
+    it(
+        'never queries ownership or admits disabled dry runs in ' + mode,
+        async (t) => {
+            const calls: string[] = [],
+                bridge: string[] = [];
+            const logger = await start(t, remote(calls), {
+                bridge,
+                enabled: false,
+                mode: () => mode,
+            });
+            calls.length = 0;
+            t.mock.timers.tick(120000);
+            await setImmediate();
+            assert.ok(!bridge.some((q) => q.includes('addon_ownership')));
+            assert.ok(
+                !calls.some((q) => q.includes('give_messages_to_member'))
+            );
+            assert.equal(
+                calls.some((q) => q.includes('guild_allowed')),
+                mode === 'apply'
+            );
+            assert.ok(
+                !logger.entries.some((e) => e.message.includes('failed'))
+            );
+        }
+    );
+}
+for (const version of [1, 2]) {
+    it(
+        'keeps names running with one warning for ' +
+            (version === 1 ? 'old installer' : 'withdrawn function'),
+        async (t) => {
+            const calls: string[] = [],
+                bridge: string[] = [];
+            const logger = await start(t, remote(calls, version, false), {
+                bridge,
+                enabled: true,
+            });
+            const writes = observeWrites(t);
+            for (const delay of [120000, 60000]) {
+                t.mock.timers.tick(delay);
+                await setImmediate();
+            }
+            assert.deepEqual(
+                writes,
+                Array(2)
+                    .fill(['rename', 'giveWebhookThreads', 'lowerBuckets'])
+                    .flat()
+            );
+            assert.equal(
+                logger.entries.filter(
+                    (e) =>
+                        e.level === 'warn' &&
+                        /re-run deploy\/fluxer-bridge.sql/i.test(e.message)
+                ).length,
+                1
+            );
+            assert.equal(bridge.length, 0);
+        }
+    );
+}
+it('stops a dry run quietly when the kill switch changes before dispatch', async (t) => {
+    const calls: string[] = [],
+        bridge: string[] = [];
+    let reads = 0;
+    const logger = await start(t, remote(calls), {
+        bridge,
+        enabled: true,
+        candidate: true,
+        mode: () => (++reads === 2 ? 'read-only' : 'dry-run'),
+    });
+    t.mock.timers.tick(120000);
+    await setImmediate();
+    assert.ok(reads >= 2);
+    assert.ok(bridge.some((q) => q.includes('WITH copies')));
+    assert.ok(
+        !calls.some((q) => q.includes('FROM bananafederation.give_messages'))
+    );
+    assert.ok(!bridge.some((q) => q.includes('failures=failures')));
+    assert.ok(!logger.entries.some((e) => e.message.includes('failed')));
+    t.mock.timers.tick(60000);
+    await setImmediate();
+    assert.ok(
+        calls.some((q) => q.includes('FROM bananafederation.give_messages'))
+    );
+    assert.ok(
+        logger.entries.some((e) => e.message.includes('preview eligible=1'))
+    );
+});
+
+it('isolates a failed ownership privilege query from other maintenance', async (t) => {
+    const calls: string[] = [],
+        bridge: string[] = [];
+    const query = remote(calls);
+    let checks = 0;
+    const logger = await start(
+        t,
+        async (sql) => {
+            if (sql.includes('has_function_privilege')) {
+                checks++;
+                throw new Error('private');
+            }
+            return query(sql);
+        },
+        { bridge, enabled: true }
+    );
+    const writes = observeWrites(t);
+    t.mock.timers.tick(120000);
+    await setImmediate();
+    assert.equal(checks, 1);
+    assert.deepEqual(writes, ['rename', 'giveWebhookThreads', 'lowerBuckets']);
+    assert.deepEqual(bridge, []);
+    assert.ok(!calls.some((sql) => sql.includes('give_messages_to_member')));
+    assert.ok(
+        logger.entries.some((e) =>
+            e.message.includes('Capability check failed')
+        )
+    );
+    assert.doesNotMatch(JSON.stringify(logger.entries), /private/);
 });

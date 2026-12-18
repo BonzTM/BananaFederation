@@ -44,6 +44,7 @@ export interface ModulesConfig {
      * are off.
      */
     readonly nameSync?: boolean;
+    readonly messageOwnership?: boolean;
     /** BF_FLUXER_DB_*: Fluxer's database. Set when name sync is on. */
     readonly fluxerDb?: FluxerDbSettings;
     readonly initialMode: Exclude<ModuleMode, 'apply'>;

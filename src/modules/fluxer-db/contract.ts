@@ -16,12 +16,14 @@ export const STORAGE = {
 } as const;
 
 // Bridge-owned version of deploy/fluxer-bridge.sql storage_contract.
-export const MIN_INSTALLER_VERSION = 1;
+export const MIN_INSTALLER_VERSION = 2;
 
 // Fluxer fluxer_api/src/api/Tables.ts symbols below define each ordered key
 // and reference the row columns. Keys are row fields too. Remaining fields
 // pass through unchanged.
 export const PRIMARY_KEYS = {
+    users: ['user_id'],
+    guild_members: ['guild_id', 'user_id'],
     // Channels
     channels: ['channel_id', 'soft_deleted'],
     // ChannelState
@@ -96,6 +98,8 @@ export const PRIMARY_KEYS = {
 // messages.message_reference uses type, guild_id, channel_id and message_id.
 // attachments use attachment_id and filename. Embeds are rewritten as JSON.
 export const OTHER_FIELDS = {
+    users: ['bot', 'system'],
+    webhooks: ['guild_id', 'creator_id'],
     channels: ['guild_id', 'owner_id', 'type', 'last_message_id', 'indexed_at'],
     channel_state: [
         'created_bucket',
@@ -108,6 +112,7 @@ export const OTHER_FIELDS = {
         'author_id',
         'webhook_id',
         'webhook_name',
+        'webhook_avatar_hash',
         'content',
         'embeds',
         'attachments',
@@ -127,3 +132,15 @@ export const OTHER_FIELDS = {
 } as const satisfies Partial<
     Record<keyof typeof PRIMARY_KEYS, readonly string[]>
 >;
+
+export const ownershipLayout = {
+    users: [...PRIMARY_KEYS.users, ...OTHER_FIELDS.users],
+    guild_members: PRIMARY_KEYS.guild_members,
+    webhooks: [...PRIMARY_KEYS.webhooks, ...OTHER_FIELDS.webhooks],
+    channels: [...PRIMARY_KEYS.channels, 'guild_id'],
+    messages: [...PRIMARY_KEYS.messages, ...OTHER_FIELDS.messages.slice(0, 4)],
+    messages_by_author_id_v2: [
+        ...PRIMARY_KEYS.messages_by_author_id_v2,
+        ...OTHER_FIELDS.messages_by_author_id_v2,
+    ],
+};

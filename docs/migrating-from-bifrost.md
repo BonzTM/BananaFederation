@@ -109,7 +109,7 @@ After a rollback, the restored database lacks links created during the first att
 
 1. Start one instance with `docker compose up -d --no-deps <bridge-service>`.
 2. Inspect `docker compose logs <bridge-service>` for `00003-relay-recovery.js` followed by `Database migrations up to date.`
-3. With `BF_ADDONS_ENABLED=true`, check `[addons] Applied migrations` for `00017-identity-cleanup`, `00018-thread-recovery`, `00019-archive-review` and `00020-history-outcomes`.
+3. With `BF_ADDONS_ENABLED=true`, check `[addons] Applied migrations` for `00017-identity-cleanup`, `00018-thread-recovery`, `00019-archive-review`, `00020-history-outcomes` and `00021-ownership`.
 
 Only `BF_ADDONS_ENABLED` gates [add-on migrations](../src/core/db/moduleMigrator.ts). Individual feature switches do not. On failure, look for both messages:
 

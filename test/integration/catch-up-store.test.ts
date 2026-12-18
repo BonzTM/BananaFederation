@@ -7,7 +7,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
 import { Sequelize } from 'sequelize';
-import { runModuleMigrations } from '../../src/core/db/moduleMigrator';
+import {
+    MODULE_MIGRATION_NAMES,
+    runModuleMigrations,
+} from '../../src/core/db/moduleMigrator';
 import { TABLES } from '../../src/core/db/schema';
 import {
     deleteCandidates,
@@ -86,7 +89,15 @@ describe('SqlCatchUpStore on Postgres', { skip: !url }, () => {
     it('reports the migrated add-on ledger and a unique queue', async () => {
         const result = await migrationPreflight(db);
         assert.equal(result.blocked, false);
-        assert.match(result.report, /addon_migrations.*00020-history-outcomes/);
+        const latest =
+            MODULE_MIGRATION_NAMES[MODULE_MIGRATION_NAMES.length - 1];
+        assert.ok(latest);
+        assert.ok(
+            result.report
+                .split('\n')
+                .includes(`Add-ons (addon_migrations): ${latest}`),
+            result.report
+        );
     });
 
     relayCases(() => db);

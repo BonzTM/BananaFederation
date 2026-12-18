@@ -66,6 +66,7 @@ it('parses the full inventory without changing the supplied environment', () => 
         BF_ADDON_IDENTITY: 'yes',
         BF_ADDON_ARCHIVE: 'yes',
         BF_ADDON_NAME_SYNC: 'yes',
+        BF_ADDON_MESSAGE_OWNERSHIP: 'yes',
         BF_ADDONS_ALLOW_APPLY: 'no',
         BF_ADDONS_MODE: 'read-only',
         BF_ADDONS_EXCLUDE_CHANNELS: id,
@@ -267,6 +268,8 @@ it('accepts mixed case and rejects padding for every switch', () => {
         ...tokens,
         BF_ADDONS_ENABLED: 'true',
         BF_DB_DIALECT: 'postgres',
+        BF_ADDON_IDENTITY: 'true',
+        BF_ADDON_NAME_SYNC: 'true',
         BF_ARCHIVE_DIR: '/fake',
         BF_FLUXER_DB_HOST: 'fake.invalid',
         BF_FLUXER_DB_PASS: 'fake',
@@ -337,4 +340,28 @@ it('explains how to enable apply on each server', () => {
     assert.deepEqual(result.problems, [
         'BF_ADDONS_MODE=apply is not accepted from the environment. Set BF_ADDONS_ALLOW_APPLY=true, then switch apply on per server with the sync command.',
     ]);
+});
+
+it('requires identity and name sync for message ownership', () => {
+    for (const missing of [
+        'BF_ADDON_IDENTITY',
+        'BF_ADDON_NAME_SYNC',
+        'BF_FLUXER_DB_PASS',
+    ]) {
+        const result = parseConfig(
+            {
+                ...tokens,
+                BF_ADDONS_ENABLED: 'yes',
+                BF_ADDON_MESSAGE_OWNERSHIP: 'yes',
+                BF_ADDON_NAME_SYNC: 'yes',
+                BF_ADDON_IDENTITY: 'yes',
+                BF_FLUXER_DB_HOST: 'fake.invalid',
+                BF_FLUXER_DB_PASS: 'fake',
+                [missing]: undefined,
+            },
+            noFiles
+        );
+        assert.ok(!result.ok);
+        assert.match(result.problems.join(' '), new RegExp(missing));
+    }
 });

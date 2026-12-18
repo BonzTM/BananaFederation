@@ -455,3 +455,27 @@ describe('describeUser', () => {
         assert.ok(!text.includes('\n'));
     });
 });
+
+it('shows the ownership and mirrored delete warning only when supplied before confirmation', async () => {
+    const { ownershipNotice } = await import('../../../src/wiring/modules');
+    for (const enabled of [true, false]) {
+        const s = setup();
+        await s.dm('discord', 'd1', 'link');
+        const replies = await handleDm(
+            { side: 'fluxer', userId: 'f1', text: 'link abcd2345' },
+            { ...s.deps, linkNotice: enabled ? ownershipNotice : undefined }
+        );
+        assert.equal(replies[1].text.includes('delete my messages'), enabled);
+        if (!enabled)
+            assert.equal(
+                replies[1].text,
+                'Link this account to Fluxer user **fluxer-f1**? Reply `yes` or `no`.'
+            );
+        if (enabled)
+            assert.match(
+                replies[1].text,
+                /edit or delete.*Discord original.*Reply/
+            );
+        assert.equal(s.store.pairs.length, 0);
+    }
+});

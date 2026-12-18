@@ -1,3 +1,4 @@
+import { ownershipLayout } from '../../../src/modules/fluxer-db/contract';
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { STORAGE, PRIMARY_KEYS } from '../../../src/modules/fluxer-db/contract';
@@ -14,7 +15,8 @@ import { keyFrom } from '../../../src/modules/fluxer-db/rewrite/kvRows';
 import { createRecordingLogger } from '../../support/fakes';
 
 const valid = {
-    installer_version: 1,
+    ownership_layout: ownershipLayout,
+    installer_version: 2,
     column_types: STORAGE.columns,
     primary_key: STORAGE.primaryKey,
 };
@@ -49,12 +51,12 @@ for (const [state, failure, expected] of [
     [
         'old installer',
         { installer_version: 0 },
-        /version 0, required 1.*Re-run deploy\/fluxer-bridge.sql/,
+        /version 0, required 2.*Re-run deploy\/fluxer-bridge.sql/,
     ],
     [
         'missing function',
         Object.assign(new Error(), { parent: { code: '42883' } }),
-        /storage_contract missing.*required 1.*Re-run/,
+        /storage_contract missing.*required 2.*Re-run/,
     ],
     [
         'layout mismatch',
@@ -135,6 +137,8 @@ function upstreamKey(...values: Scalar[]) {
 
 // Fluxer 583f230 fluxer_api/src/api/Tables.ts, primaryKey from each symbol.
 const upstreamKeys = {
+    users: ['user_id'],
+    guild_members: ['guild_id', 'user_id'],
     // Channels
     channels: ['channel_id', 'soft_deleted'],
     // ChannelState
@@ -307,4 +311,37 @@ it('matches Fluxer reaction encoding including escaped emoji names', () => {
         reaction
     );
     assert.equal(keyFrom(row, PRIMARY_KEYS.message_reactions), reaction);
+});
+
+it('rejects changed ownership metadata before probing', async () => {
+    const calls: string[] = [];
+    const writer = new FluxerNameWriter({
+        async rows<T extends object>(sql: string) {
+            calls.push(sql);
+            return [
+                {
+                    ...valid,
+                    ownership_layout: {
+                        ...ownershipLayout,
+                        users: ['user_id'],
+                    },
+                },
+            ] as unknown as T[];
+        },
+    });
+    assert.equal(await writer.check(createRecordingLogger()), false);
+    assert.equal(calls.length, 1);
+});
+
+it('matches installer version and ownership field order in the SQL contract', async () => {
+    const { readFileSync } = await import('node:fs');
+    const sql = readFileSync('deploy/fluxer-bridge.sql', 'utf8');
+    const { MIN_INSTALLER_VERSION } =
+        await import('../../../src/modules/fluxer-db/contract');
+    assert.ok(
+        sql.includes(`SELECT ${MIN_INSTALLER_VERSION} AS installer_version`)
+    );
+    const metadata = sql.match(/contype = 'p'\),\s*'([^']+)'::jsonb/);
+    assert.ok(metadata);
+    assert.deepEqual(JSON.parse(metadata[1]), ownershipLayout);
 });

@@ -27,7 +27,7 @@ This runbook describes the pre-release code. Use fresh storage and dedicated bot
 4. Confirm sufficient storage, PostgreSQL reachability, statement duration and concurrent connection capacity. The application database uses 10-second connect and lock timeouts and a 60-second statement timeout. Time large migrations in rehearsal. Stop on a timeout.
 5. Run the [queue preflight](#queue-inspection) on the restored copy. Resolve duplicate groups before migration. Review any remaining legacy entries for possible prior delivery. Check [unfinished history imports](#unconfirmed-history-delivery) before starting or reverting a writer. Fence the old writer. Keep the prior image, SQL definitions, grants, database and files. Check that no second replica or scheduled maintenance writer can start.
 6. If using name maintenance, stage its matching [SQL and scope](#enhanced-fluxer-access) first. The previous unscoped signatures are removed. Leave this add-on disabled until grants and negative tests are complete.
-7. Test one candidate with disposable inputs. [Base migration 00003](../src/core/db/migrations/00003-relay-recovery.ts) adds delivery reservations, receipts, retry timing, a unique source index and directional checkpoints. [Add-on migration 00017](../src/core/db/moduleMigrations/00017-identity-cleanup.ts) adds durable unlink cleanup on PostgreSQL. [Add-on migration 00018](../src/core/db/moduleMigrations/00018-thread-recovery.ts) adds thread checkpoints and reservations. Add-on migration [00019](../src/core/db/moduleMigrations/00019-archive-review.ts) adds archive review checkpoints. [00020](#unconfirmed-history-delivery) adds history attempt and outcome columns. Review the [first scan](design/relay-catch-up.md#thread-and-forum-recovery) before allowing a candidate to send. Both runners execute on startup when applicable.
+7. Test one candidate with disposable inputs. [Base migration 00003](../src/core/db/migrations/00003-relay-recovery.ts) adds delivery reservations, receipts, retry timing, a unique source index and directional checkpoints. [Add-on migration 00017](../src/core/db/moduleMigrations/00017-identity-cleanup.ts) adds durable unlink cleanup on PostgreSQL. [Add-on migration 00018](../src/core/db/moduleMigrations/00018-thread-recovery.ts) adds thread checkpoints and reservations. Add-on migration [00019](../src/core/db/moduleMigrations/00019-archive-review.ts) adds archive review checkpoints. [00020](#unconfirmed-history-delivery) adds history attempt and outcome columns. [00021-ownership](../src/core/db/moduleMigrations/00021-ownership.ts) adds ownership jobs and the copy ledger even when message ownership is off. Review the [first scan](design/relay-catch-up.md#thread-and-forum-recovery) before allowing a candidate to send. Both runners execute on startup when applicable.
 8. Verify a second startup, no pending migrations, dashboard authentication, privately scoped metrics, both gateways and a private channel canary. Check create, reply, attachment, edit, delete, reconnect and a real permission denial. Review the configured catch-up window before allowing any historical send.
 9. Re-enable approved capabilities one at a time. Stop on unexplained access changes, missing receipts, repeated reconnects, duplicate copies, migration failures or missing archive bytes. Reconcile before resuming.
 
@@ -92,7 +92,7 @@ The [importer](../src/modules/history/importer.ts) retries automatically after a
 psql -X -v guild_id=111111 -v bot_id=222222 -f deploy/fluxer-bridge.sql
 ~~~
 
-Inside a registered guild the bridge role can change the display name of any webhook-authored message without a user author, give webhook-owned threads to the registered bot and lower a channel's search floor, and make no other changes.
+Inside a registered guild the bridge role can change the display name of any webhook-authored message without a user author, give webhook-owned threads to the registered bot and lower a channel's search floor. Version 2 also permits [message ownership](#message-ownership).
 
 Rerunning updates that guild's bot and preserves other guilds. New channels, threads and hooks need no registration. Name sync skips unregistered guilds and retries automatically. After restoring Fluxer's database from a dump, rerun the script for each linked guild and restart the bridge.
 
@@ -109,7 +109,7 @@ Check the `[name-sync]` logs. A failed check blocks renames, thread transfers an
 | `Skipping Fluxer guild` | Register that guild and bot with the installer. Other authorized links continue. |
 | `Skipping link` with an invalid guild ID | Correct the link’s Fluxer guild ID. |
 
-The check sees catalog metadata only. Review logical keys, JSON fields and bucket rules separately on Fluxer upgrades.
+The check compares catalog metadata and, for ownership, the installer’s declared key and field lists. It cannot inspect actual JSON semantics. Review logical keys, JSON fields and bucket rules separately on Fluxer upgrades.
 
 **Offline maintenance.** With `--threads`, both modes count valid plans as `movable`. Only completed moves count as `moved`. A write failure can make these totals differ on apply. The tool moves each user’s channel override to the new thread ID. A conflicting override blocks that thread. Both modes log skipped IDs and count reasons. Apply continues after thread data errors and exits 1 after the summary if any thread failed. Connection loss, timeouts and authentication failures stop the run immediately with `stopped` set to true and exit status 1. Check `OLD_THREAD_IDS` for completed moves. Fluxer and the bridge commit separately. After a connection failure during either commit, the tool checks the affected database once on a fresh connection. A confirmed Fluxer commit counts as moved. The tool only reverses a recorded bridge move when Fluxer rolled back. A failed reversal emits `THREAD_REVERSAL_FAILED` and increments `reversalFailures`. [Check both databases](#thread_move_uncertain) before retrying.
 
@@ -355,3 +355,96 @@ If `!b stats` cannot load statistics, check the log for `Statistics query failed
 Creating a bridge requires Manage Guild on both servers. Removing it requires Manage Guild on either server. Channel listing, preview, linking and unlinking require Manage Webhooks on either server. Missing and inaccessible links return the same 403. Unknown API routes return 404. Invite links accept an optional guild ID of 15 to 25 digits.
 
 The dashboard and chat share [channel linking](../src/modules/links/linkChannel.ts) and [unlinking](../src/modules/links/unlinkWebhooks.ts). A failed pair triggers cleanup of its new webhooks. Automatic linking continues with the next pair. Unlink rejects a replaced row. Guild unlink lists channels inside the transaction and stops on failure. Webhook cleanup follows successful database removal. If cleanup fails, check the logged webhook ID on the affected platform before deleting a leftover webhook.
+
+## Message ownership
+
+**Warning.** Installer v2 grants the bridge login the ability to assign any eligible bot webhook copy to any human member of the registered guild.
+The bridge host holds webhook tokens and can post arbitrary text. With this capability, an attacker who compromises the host can make that text appear under a real member's name and avatar in that server.
+Fluxer's rows do not record the Discord author. The database cannot verify authorship. This is why ownership is off by default.
+Protect the login even when the switch is off. Use a dedicated bot and webhook credentials.
+A member can edit or delete transferred messages. Fluxer's “delete my messages” includes them.
+Deleting a bridged copy can delete the Discord original where deletes are mirrored.
+Inform existing linked members before enabling this. They receive no new confirmation.
+
+1. Re-run [the installer](../deploy/fluxer-bridge.sql) as Fluxer owner for each guild using [enhanced Fluxer access](#enhanced-fluxer-access). Check that `SELECT installer_version FROM bananafederation.storage_contract()` returns 2.
+2. Set `BF_ADDONS_MODE=dry-run` and `BF_ADDONS_ALLOW_APPLY=false`. An existing per-link apply approval can otherwise allow writes.
+3. Enable `BF_ADDONS_ENABLED`, `BF_ADDON_IDENTITY`, `BF_ADDON_NAME_SYNC` and `BF_ADDON_MESSAGE_OWNERSHIP`. Configure the dedicated Fluxer login. Restart the bridge.
+4. Check the Discord-led link's kill switch and mode. Read the per-batch `[ownership] preview eligible=` counts. Check completed previews with `SELECT status, count(*), sum(eligible) FROM addon_ownership_jobs GROUP BY status` on the bridge. Repeated previews revisit copies. Do not sum repeated logs.
+5. **Back up Fluxer's database before the first apply.** Verify restoration. Preserve the bridge database and ledger too.
+6. Review all enabled add-ons and previously approved links. Enable `BF_ADDONS_ALLOW_APPLY=true` only after approval. Use the existing per-guild apply control. Check given, already and refused counts. A refusal is final for that message ID.
+7. To stop transfers, use the guild kill switch or disable `BF_ADDON_MESSAGE_OWNERSHIP` and restart. Allow any in-flight batch to finish.
+
+Linked members see their current Fluxer name and avatar after reloading. New copies wait at least ten minutes.
+The webhook can still edit and delete them. Search still lists them as webhook-authored until Fluxer reindexes.
+The profile popout and author menu still use the webhook form. History opt-outs skip future transfers.
+Unlinking stops new transfers. It leaves earlier messages with the first account, even after relinking to a different account.
+
+A batch already in flight can finish after unlink. The bridge records completed transfers in the ledger.
+A member outside the Fluxer guild waits 24 hours for another check. A lock timeout or mode change skips the batch without a failure penalty.
+The Fluxer pool allows 10 seconds to connect, 15 seconds per server statement and 17 seconds for the client to receive a response.
+The ownership function limits each lock wait to three seconds. Preview takes no row locks.
+
+### Disable ownership or roll back the installer
+
+**Warning.** Disabling the switch leaves the database grant in place. Dropping the function affects every registered guild.
+Neither action reverses transfers. Back up the current functions, grants and guild registrations before changing the installer.
+
+1. Set `BF_ADDON_MESSAGE_OWNERSHIP=false`. Restart the bridge. Allow any in-flight batch to finish.
+2. To withdraw the capability entirely, run the following as the Fluxer owner on the Fluxer database.
+
+~~~sql
+DROP FUNCTION bananafederation.give_messages_to_member(text, text, text[], text[], boolean);
+~~~
+
+If ownership is enabled while the function is absent, the bridge warns once and skips transfers. Name maintenance continues on a compatible layout.
+Re-running the current installer grants the capability again.
+
+**Warning.** The previous installer cannot replace the v2 return type of `storage_contract()`. Stop the bridge before removing that function.
+To return to v1, withdraw ownership as above. As the Fluxer owner, run `DROP FUNCTION bananafederation.storage_contract();` without `CASCADE`.
+Run the previous installer with the original role, guild and bot parameters for each registration.
+Verify that `SELECT installer_version FROM bananafederation.storage_contract()` returns 1. Restart with ownership disabled.
+
+### Manual reversal
+
+**Warning.** Stop the bridge and Fluxer. Back up both databases. Rehearse on a restore.
+This removes ownership only. It cannot restore edits, deleted messages or a mirrored deletion.
+Use a private working directory. Export the reviewed guild link's ledger with psql on the bridge.
+Replace the example UUID. Review `already` separately against pre-apply backups because a lost reply can produce that outcome.
+Check `refused` rows against the pre-apply backup alongside `given` and `already` because a stop between transfer and ledger write followed by a relink can leave a message owned by the first account but recorded as refused for the new account.
+Include those IDs only after proving that this rollout assigned them.
+
+~~~sql
+\copy (SELECT "fluxerMessageId","fluxerUserId" FROM addon_ownership_copies WHERE outcome='given' AND "guildLinkId"='00000000-0000-0000-0000-000000000000') TO 'ownership.csv' CSV
+~~~
+
+Run this as the Fluxer owner in psql. Review all three counts before committing.
+Use `ROLLBACK` on any discrepancy. Investigate missing, deleted or changed rows separately.
+
+~~~sql
+\set ON_ERROR_STOP on
+BEGIN;
+CREATE TEMP TABLE undo_ids (mid text PRIMARY KEY, uid text NOT NULL) ON COMMIT DROP;
+\copy undo_ids FROM 'ownership.csv' CSV
+CREATE TEMP TABLE undo_matches ON COMMIT DROP AS
+SELECT m.row_key AS message_key, i.row_key AS index_key
+FROM undo_ids u
+JOIN public.fluxer_kv i ON i.table_name='messages_by_author_id_v2'
+ AND i.row_data->'message_id'->>'value'=u.mid
+ AND i.row_data->'author_id'->>'value'=u.uid
+JOIN public.fluxer_kv m ON m.table_name='messages' AND m.sort_id=u.mid::bigint
+ AND m.row_data->'message_id'=i.row_data->'message_id'
+ AND m.row_data->'channel_id'=i.row_data->'channel_id'
+ AND m.row_data->'author_id'=i.row_data->'author_id'
+ AND jsonb_typeof(m.row_data->'webhook_id')='object';
+SELECT (SELECT count(*) FROM undo_ids) AS requested,
+       count(DISTINCT message_key) AS messages, count(DISTINCT index_key) AS indices
+FROM undo_matches;
+UPDATE public.fluxer_kv m SET row_data=m.row_data-'author_id', updated_at=now()
+FROM undo_matches u WHERE m.table_name='messages' AND m.row_key=u.message_key;
+DELETE FROM public.fluxer_kv i USING undo_matches u
+WHERE i.table_name='messages_by_author_id_v2' AND i.row_key=u.index_key;
+-- Check both affected row counts. Issue COMMIT only after review.
+~~~
+
+Keep the ledger so the bridge skips the reversed IDs. Remove the private export after verification.
+Restart with ownership disabled. Verify webhook edits, attribution and the author index before reopening traffic.

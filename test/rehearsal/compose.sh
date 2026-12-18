@@ -53,7 +53,7 @@ fixture config --format json | jq -e '.networks | length == 2 and all(.internal 
 owns_project=true
 fixture up -d --pull never --wait --wait-timeout 55 postgres
 fixture run -T --rm --no-deps --pull never bananafederation node --input-type=module <image.mjs
-for number in 20 0; do
-    fixture run -T --rm --no-deps --pull never -e EXPECTED="$number" \
+for phase in fresh restart; do
+    fixture run -T --rm --no-deps --pull never -e MIGRATION_PHASE="$phase" \
         bananafederation node --input-type=module <compose.mjs
 done

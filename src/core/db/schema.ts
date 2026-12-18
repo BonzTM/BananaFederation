@@ -33,6 +33,8 @@ export const TABLES = {
     archiveMembers: 'addon_archive_members',
     archiveFiles: 'addon_archive_files',
     nameSync: 'addon_name_sync',
+    ownershipJobs: 'addon_ownership_jobs',
+    ownershipCopies: 'addon_ownership_copies',
 } as const;
 
 /** Umzug's record of applied add-on migrations, apart from the relay's. */

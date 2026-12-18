@@ -23,7 +23,7 @@ import {
     PostgresIdentityStore,
     type IdentityPorts,
 } from '../modules/identity';
-import { createNameSyncModule } from '../modules/name-sync';
+import { createNameSyncModule, OwnershipStore } from '../modules/name-sync';
 import { fidelityPorts } from './fidelityPorts';
 import { createRelayExtras, withRelayExtras } from '../modules/relay';
 import type { FidelityRef, RelayLookupPorts } from '../modules/relay';
@@ -215,7 +215,8 @@ function identityAddon(
         sendNotice,
         commandPrefix: deps.commandPrefix,
         // A new link re-renders imported copies that mention them.
-        onAccountLinked: config.history ? historyLinkHook(deps) : undefined,
+        linkNotice: config.messageOwnership ? ownershipNotice : undefined,
+        onAccountLinked: accountHook(deps, config),
     });
 }
 
@@ -245,6 +246,28 @@ function nameSyncFactory(deps: ModuleDeps, config: ModulesConfig) {
             fluxerClientRef: deps.fluxerClientRef,
             sequelize: deps.sequelize,
             listGuildLinks: deps.listGuildLinks,
+            messageOwnership: config.messageOwnership,
             fluxerDb,
         });
+}
+
+export const ownershipNotice =
+    'If this server applies ownership transfers, your bridged messages on Fluxer become yours. You can then edit or delete them. Fluxer’s “delete my messages” will remove them. Deleting a bridged copy on Fluxer can delete the Discord original where the relay mirrors deletes.';
+
+function accountHook(deps: ModuleDeps, config: ModulesConfig) {
+    const history = config.history ? historyLinkHook(deps) : undefined;
+    if (!config.messageOwnership) return history;
+    const store = new OwnershipStore(deps.sequelize);
+    return async (pair: { discordUserId: string }) => {
+        const outcomes = await Promise.allSettled([
+            history?.(pair),
+            storeForLinks(),
+        ]);
+        async function storeForLinks() {
+            for (const link of (await deps.listGuildLinks()).slice(0, 50))
+                await store.seed(link.id, pair.discordUserId);
+        }
+        if (outcomes.some((r) => r.status === 'rejected'))
+            throw new Error('Account link maintenance failed');
+    };
 }

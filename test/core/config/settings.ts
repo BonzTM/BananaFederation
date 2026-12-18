@@ -447,6 +447,10 @@ const moduleSettings: Entry[] = [
     strict('BF_ADDON_IDENTITY', 'identity'),
     strict('BF_ADDON_ARCHIVE', 'archive', archive),
     strict('BF_ADDON_NAME_SYNC', 'nameSync', sync),
+    strict('BF_ADDON_MESSAGE_OWNERSHIP', 'messageOwnership', {
+        ...sync,
+        BF_ADDON_IDENTITY: '1',
+    }),
     strict('BF_ADDONS_ALLOW_APPLY', 'allowApply'),
     addon(
         'BF_ADDONS_MODE',

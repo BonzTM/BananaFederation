@@ -1,3 +1,10 @@
+import {
+    FluxerOwnershipWriter,
+    ownershipProblem,
+    OwnershipPaused,
+} from '../fluxer-db';
+import { OwnershipStore } from './ownershipStore';
+import { ownershipPass, OwnershipLockLog } from './ownership';
 import { Routes, type Client as FluxerClient } from '@fluxerjs/core';
 import {
     Events,
@@ -38,6 +45,7 @@ export interface NameSyncAddonDeps {
     readonly fluxerClientRef: { readonly current: FluxerClient | null };
     readonly sequelize: Sequelize;
     readonly listGuildLinks: () => Promise<readonly LinkedGuild[]>;
+    readonly messageOwnership?: boolean;
     readonly fluxerDb: FluxerDbSettings;
 }
 
@@ -118,14 +126,14 @@ async function flagsOnlyEdit(client: FluxerClient, route: string) {
     });
 }
 
-/** Links whose writes are on: name sync only changes copies in apply. */
-async function applyLinks(
+/** Only ownership can preview. Name maintenance still requires apply. */
+async function maintenanceLinks(
     deps: NameSyncAddonDeps,
     sync: PostgresGuildSyncStore,
     context: ModuleContext
-): Promise<LinkedGuild[]> {
+): Promise<{ link: LinkedGuild; apply: boolean }[]> {
     const links = (await deps.listGuildLinks()).slice(0, MAX_LINKS_PER_PASS);
-    const out: LinkedGuild[] = [];
+    const out = [];
     for (const link of links) {
         const settings = await sync.loadSettings(link.id);
         if (settings.direction !== 'discord-to-fluxer') continue;
@@ -134,7 +142,8 @@ async function applyLinks(
             settings,
             context.allowApply
         );
-        if (mode === 'apply') out.push(link);
+        if (mode === 'apply' || (deps.messageOwnership && mode === 'dry-run'))
+            out.push({ link, apply: mode === 'apply' });
     }
     return out;
 }
@@ -177,7 +186,7 @@ export function createNameSyncModule(deps: NameSyncAddonDeps): FeatureModule {
             }
             db = openFluxerDb(deps.fluxerDb, 'bananafederation-name-sync');
             const writer = new FluxerNameWriter(db);
-            await writer.check(logger);
+            await writer.check(logger, false);
             task = nameTask(deps, context, store, db, writer);
             detach = listen(deps.discordClient, store, logger);
             task.start(FIRST_DELAY_MS);
@@ -203,14 +212,18 @@ function nameTask(
     const sync = new PostgresGuildSyncStore(deps.sequelize);
     const run = linkPass(deps, context, store, sync, db);
 
+    const own = deps.messageOwnership
+        ? ownershipStep(deps, context, sync, db)
+        : null;
     const seededAt = new Map<string, number>();
     return new RepeatingTask(
         async () => {
-            if (!(await scope.check(context.logger))) return false;
-            const links = await applyLinks(deps, sync, context);
+            if (!(await scope.check(context.logger, false))) return false;
+            const enabled = own && (await own.ready());
+            const links = await maintenanceLinks(deps, sync, context);
             const bot = deps.fluxerClientRef.current?.user?.id;
             let more = false;
-            for (const link of links) {
+            for (const { link, apply } of links) {
                 if (
                     !(await scope.allows(
                         link.fluxerGuildId,
@@ -220,11 +233,15 @@ function nameTask(
                     ))
                 )
                     continue;
-                if (Date.now() - (seededAt.get(link.id) ?? 0) > SEED_EVERY_MS) {
+                if (
+                    apply &&
+                    Date.now() - (seededAt.get(link.id) ?? 0) > SEED_EVERY_MS
+                ) {
                     await store.seed(link.discordGuildId, link.id);
                     seededAt.set(link.id, Date.now());
                 }
-                more = (await run(link)) || more;
+                if (apply) more = (await run(link)) || more;
+                if (enabled) more = (await own.run(link, apply)) || more;
             }
             return more;
         },
@@ -348,5 +365,55 @@ function listen(
     return () => {
         client.off(Events.GuildMemberUpdate, onMember);
         client.off(Events.UserUpdate, onUser);
+    };
+}
+
+function ownershipStep(
+    deps: NameSyncAddonDeps,
+    context: ModuleContext,
+    sync: PostgresGuildSyncStore,
+    db: FluxerDb
+) {
+    const store = new OwnershipStore(deps.sequelize);
+    const locks = new OwnershipLockLog(Date.now);
+    const run = async (link: LinkedGuild, apply: boolean) => {
+        const guard = async () => {
+            const settings = await sync.loadSettings(link.id);
+            if (
+                settings.direction !== 'discord-to-fluxer' ||
+                resolveMode(context.mode.mode, settings, context.allowApply)
+                    .mode !== (apply ? 'apply' : 'dry-run')
+            )
+                throw new OwnershipPaused();
+        };
+        try {
+            return await ownershipPass(
+                store,
+                new FluxerOwnershipWriter(db, guard),
+                link,
+                apply,
+                context.logger,
+                new Date(),
+                locks
+            );
+        } catch {
+            context.logger.warn('[ownership] failed passes=1');
+            return false;
+        }
+    };
+
+    return { run, ready: ownershipGate(db, context.logger) };
+}
+
+function ownershipGate(db: FluxerDb, logger: ModuleLogger) {
+    let warned: string | null = null;
+    return async () => {
+        const problem = await ownershipProblem(db).catch(
+            () => 'Capability check failed. Retrying next pass.'
+        );
+        if (problem && warned !== problem)
+            logger.warn(`[ownership] Skipping transfers. ${problem}`);
+        warned = problem;
+        return !problem;
     };
 }

@@ -46,6 +46,7 @@ export interface FlowDeps {
             now: Date
         ): Promise<void>;
     } | null;
+    readonly linkNotice?: string;
     /** Called after a pair is saved, so roles can sync at once. */
     readonly onLinked: (pair: AccountPair) => Promise<void>;
     /**
@@ -188,7 +189,7 @@ async function redeem(
         {
             side: origin,
             userId: ownerId,
-            text: `Link this account to ${label(input.side)} user **${name}**? Reply \`yes\` or \`no\`.`,
+            text: `Link this account to ${label(input.side)} user **${name}**?${deps.linkNotice ? ' ' + deps.linkNotice : ''} Reply \`yes\` or \`no\`.`,
         },
     ];
 }
@@ -252,6 +253,10 @@ async function announceLink(pair: AccountPair, deps: FlowDeps) {
     try {
         await deps.accountLinked(pair);
     } catch (error) {
+        if (deps.linkNotice) {
+            deps.logger.warn('[identity] Failed link announcements=1');
+            return;
+        }
         deps.logger.warn(
             `[identity] Could not announce the link of ${pair.discordUserId}:`,
             error

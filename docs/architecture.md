@@ -23,34 +23,34 @@ The bridge records which messages belong together so edits and deletions can fol
 
 ## Repository map
 
-| Location | Responsibility |
-| --- | --- |
-| [src/main.ts](../src/main.ts) | Starts the process. [TypeScript](../tsconfig.json) emits CommonJS. The [container](../Dockerfile) runs `node dist/main.js`. |
-| [src/wiring](../src/wiring/) | Constructs services, connects event handlers and supplies dependencies to modules. |
-| [src/core](../src/core/) | Shares configuration, database setup, platform clients, health checks and the module host. |
-| [src/modules](../src/modules/) | Groups behavior by feature. Only five folders supply entries in the host registry. |
-| [src/tools](../src/tools/) | Runs separate commands for queue inspection, archive verification and history repair. |
-| [dashboard](../dashboard/) | Contains the React client. [Express](../src/modules/web/app.ts) serves the API under `/api` and the production build from `dashboard/dist`. |
-| [deploy](../deploy/) | Holds PostgreSQL setup scripts, including the Fluxer grants. |
-| [test](../test/) | Mirrors server features and adds architecture checks, database tests and rehearsals. |
+| Location                       | Responsibility                                                                                                                              |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| [src/main.ts](../src/main.ts)  | Starts the process. [TypeScript](../tsconfig.json) emits CommonJS. The [container](../Dockerfile) runs `node dist/main.js`.                 |
+| [src/wiring](../src/wiring/)   | Constructs services, connects event handlers and supplies dependencies to modules.                                                          |
+| [src/core](../src/core/)       | Shares configuration, database setup, platform clients, health checks and the module host.                                                  |
+| [src/modules](../src/modules/) | Groups behavior by feature. Only five folders supply entries in the host registry.                                                          |
+| [src/tools](../src/tools/)     | Runs separate commands for queue inspection, archive verification and history repair.                                                       |
+| [dashboard](../dashboard/)     | Contains the React client. [Express](../src/modules/web/app.ts) serves the API under `/api` and the production build from `dashboard/dist`. |
+| [deploy](../deploy/)           | Holds PostgreSQL setup scripts, including the Fluxer grants.                                                                                |
+| [test](../test/)               | Mirrors server features and adds architecture checks, database tests and rehearsals.                                                        |
 
 ### Feature map
 
 The last column lists the other modules each folder **may import**.
 It includes type dependencies. Runtime dependencies can also arrive through wiring.
 
-| Module | Job | Allowed module imports |
-| --- | --- | --- |
-| [links](../src/modules/links/index.ts) | Stores guild, channel and message pairs and implements link commands. | None |
-| [relay](../src/modules/relay/index.ts) | Renders and delivers messages, retries sends and recovers missed traffic. | links |
-| [threads](../src/modules/threads/index.ts) | Mirrors threads and forum posts and recovers thread messages for guild sync. | relay |
-| [guild-sync](../src/modules/guild-sync/module.ts) | Compares server structure and applies approved changes. Starts thread support and relay extras. | threads, relay |
-| [history](../src/modules/history/module.ts) | Imports older Discord messages into Fluxer using linked destinations. | guild-sync, threads, relay |
-| [identity](../src/modules/identity/module.ts) | Links accounts and synchronizes nicknames, roles and moderation. | history, guild-sync, relay |
-| [archive](../src/modules/archive/module.ts) | Saves Discord data in PostgreSQL and files under the archive directory. | guild-sync, relay |
-| [name-sync](../src/modules/name-sync/module.ts) | Maintains names on Fluxer copies using a separate database connection. | guild-sync, relay, fluxer-db |
-| [fluxer-db](../src/modules/fluxer-db/index.ts) | Encodes Fluxer keys and supplies name maintenance and offline repair operations. | history |
-| [web](../src/modules/web/index.ts) | Exposes dashboard routes using the relay's services. | links, relay |
+| Module                                            | Job                                                                                             | Allowed module imports       |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------- |
+| [links](../src/modules/links/index.ts)            | Stores guild, channel and message pairs and implements link commands.                           | None                         |
+| [relay](../src/modules/relay/index.ts)            | Renders and delivers messages, retries sends and recovers missed traffic.                       | links                        |
+| [threads](../src/modules/threads/index.ts)        | Mirrors threads and forum posts and recovers thread messages for guild sync.                    | relay                        |
+| [guild-sync](../src/modules/guild-sync/module.ts) | Compares server structure and applies approved changes. Starts thread support and relay extras. | threads, relay               |
+| [history](../src/modules/history/module.ts)       | Imports older Discord messages into Fluxer using linked destinations.                           | guild-sync, threads, relay   |
+| [identity](../src/modules/identity/module.ts)     | Links accounts and synchronizes nicknames, roles and moderation.                                | history, guild-sync, relay   |
+| [archive](../src/modules/archive/module.ts)       | Saves Discord data in PostgreSQL and files under the archive directory.                         | guild-sync, relay            |
+| [name-sync](../src/modules/name-sync/module.ts)   | Maintains names on Fluxer copies using a separate database connection.                          | guild-sync, relay, fluxer-db |
+| [fluxer-db](../src/modules/fluxer-db/index.ts)    | Encodes Fluxer keys and supplies name maintenance and offline repair operations.                | history                      |
+| [web](../src/modules/web/index.ts)                | Exposes dashboard routes using the relay's services.                                            | links, relay                 |
 
 ## Import rules
 
@@ -196,10 +196,10 @@ See [queue inspection](operations.md#queue-inspection) before attempting recover
 
 [LinkService](../src/modules/links/LinkService.ts) separates three questions.
 
-| Record | Question |
-| --- | --- |
-| Guild link | Which Discord server and Fluxer community belong together? |
-| Channel link | Which two channels and webhook credentials carry traffic for that guild link? |
+| Record       | Question                                                                                  |
+| ------------ | ----------------------------------------------------------------------------------------- |
+| Guild link   | Which Discord server and Fluxer community belong together?                                |
+| Channel link | Which two channels and webhook credentials carry traffic for that guild link?             |
 | Message link | Which Discord and Fluxer message IDs identify one conversation item on that channel pair? |
 
 [Discord](../src/wiring/discordEvents.ts) and [Fluxer](../src/wiring/fluxerEvents.ts) register `help`, `stats`, `link`, `unlink`, `list` and `autolink`.
@@ -327,10 +327,10 @@ An unreadable file fails startup. The suffix does not work automatically for eve
 The [bridge configuration](../src/core/config/config.ts) accepts PostgreSQL only.
 Sequelize manages the connection. Umzug runs migrations and records their names in two ledgers.
 
-| Ledger | Contents and discovery |
-| --- | --- |
-| `SequelizeMeta` | [Base migrator](../src/core/db/migrator.ts) loads `.ts` files from source or `.js` files from the build, ignoring declarations, for links, the delivery queue and recovery. It records filenames such as `00001-baseline.js`. |
-| `addon_migrations` | [Module migrator](../src/core/db/moduleMigrator.ts) runs an explicit ordered list for settings, mappings, threads, identity, archive and history. It records names without extensions, such as `00001-addon-baseline`. |
+| Ledger             | Contents and discovery                                                                                                                                                                                                        |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SequelizeMeta`    | [Base migrator](../src/core/db/migrator.ts) loads `.ts` files from source or `.js` files from the build, ignoring declarations, for links, the delivery queue and recovery. It records filenames such as `00001-baseline.js`. |
+| `addon_migrations` | [Module migrator](../src/core/db/moduleMigrator.ts) runs an explicit ordered list for settings, mappings, threads, identity, archive and history. It records names without extensions, such as `00001-addon-baseline`.        |
 
 The [module ledger](../src/core/db/schema.ts) uses a separate Sequelize model to avoid reusing the base ledger.
 All enabled add-on installations run the same migration list, regardless of individual switches.
@@ -342,15 +342,15 @@ This is a review rule. The runners do not check file hashes.
 
 1. Choose the ledger that owns the data.
 2. Add the next numbered TypeScript file beside [base 00004](../src/core/db/migrations/00004-message-link-channel-index.ts)
-   or [module 00020](../src/core/db/moduleMigrations/00020-history-outcomes.ts).
+   or [module 00021](../src/core/db/moduleMigrations/00021-ownership.ts).
 3. Implement `up` and `down` using the neighboring migration's query interface.
 4. For a module migration, import the file in [moduleMigrator.ts](../src/core/db/moduleMigrator.ts).
 5. Append its name, `up` and `down` to `MIGRATIONS` there.
    The base migrator discovers files matching its own extension automatically.
 6. Update affected [models](../src/core/db/models/index.ts) or [module table definitions](../src/core/db/schema.ts).
 7. Update the module list in [addon-tables.test.ts](../test/integration/addon-tables.test.ts) for a new module migration.
-8. Adjust the expected first-run count in [compose.sh](../test/rehearsal/compose.sh) for that migration.
-9. For a base migration, update the expected names in [migrator tests](../test/core/db/migrator.test.ts) and check [links](../test/integration/links.test.ts), [history resolution](../test/integration/history-resolution.test.ts) and [catch-up store cases](../test/modules/relay/catch-up-store-cases.ts).
+8. Verify the [Compose rehearsal](../test/rehearsal/compose.mjs) applies all registered module migrations on first startup and none on restart.
+9. For a base migration, update the expected names in [migrator tests](../test/core/db/migrator.test.ts) and add explicit imports and calls where needed in [links](../test/integration/links.test.ts), [history resolution](../test/integration/history-resolution.test.ts) and [catch-up store cases](../test/modules/relay/catch-up-store-cases.ts).
 10. For a new base migration, update the expected count in the [archive rehearsal](../test/rehearsal/archive.ts), which discovers compiled files.
 11. Test a fresh database and a populated upgrade in [integration](../test/integration/).
 12. Check a second startup for pending work using the [image rehearsal](../test/rehearsal/image.sh).
@@ -364,15 +364,16 @@ Keeping these assumptions together limits what needs review when Fluxer changes 
 
 **Warning.** Never give the running bridge the Fluxer owner's credentials.
 [Setup SQL](../deploy/fluxer-bridge.sql) expects a separately provisioned login, default `bananafederation_bridge`.
-The owner registers each guild and bot. The login gets schema usage and execution of five functions.
+The owner registers each guild and bot. The login gets schema usage and execution of six functions.
 
-| Function in `bananafederation` | Purpose |
-| --- | --- |
-| `storage_contract` | Read installer version, column types and primary key from catalog metadata only. |
-| `guild_allowed` | Check the guild and bot registration. |
-| `set_webhook_names` | Change display names on eligible webhook messages. |
-| `give_webhook_threads` | Transfer eligible webhook-owned threads to the bot. |
-| `lower_created_buckets` | Move a channel's search start back to include older messages. |
+| Function in `bananafederation` | Purpose                                                                                        |
+| ------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `storage_contract`             | Read installer version, physical layout and declared ownership fields.                         |
+| `guild_allowed`                | Check the guild and bot registration.                                                          |
+| `set_webhook_names`            | Change display names on eligible webhook messages.                                             |
+| `give_webhook_threads`         | Transfer eligible webhook-owned threads to the bot.                                            |
+| `give_messages_to_member`      | Preview or assign registered bot webhook copies to a human member and ensure the author index. |
+| `lower_created_buckets`        | Move a channel's search start back to include older messages.                                  |
 
 [boundaries.test.ts](../test/architecture/boundaries.test.ts) permits imports of fluxer-db only from itself, name-sync, wiring and tools.
 Name-sync must use the barrel. Only fluxer-db itself and tools may import its `rewrite/` files directly.
@@ -409,13 +410,13 @@ For a bug, add a failing case for the expected result first. Test order is a rev
 Run one file with `node --import tsx --test <file>`.
 Select a case with `node --import tsx --test --test-name-pattern='pattern' <file>`.
 
-| Check | Command |
-| --- | --- |
-| [Core](../test/core/), [modules](../test/modules/), [wiring](../test/wiring/) and architecture | `corepack pnpm test` |
-| [Import boundaries](../test/architecture/boundaries.test.ts) alone | `node --import tsx --test test/architecture/boundaries.test.ts` |
-| [Test types](../tsconfig.test.json) | `corepack pnpm run typecheck:test` |
-| [Server build](../package.json) | `corepack pnpm run build` |
-| [Full package verification](../package.json), excluding integration and image checks | `corepack pnpm run verify` |
+| Check                                                                                          | Command                                                         |
+| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| [Core](../test/core/), [modules](../test/modules/), [wiring](../test/wiring/) and architecture | `corepack pnpm test`                                            |
+| [Import boundaries](../test/architecture/boundaries.test.ts) alone                             | `node --import tsx --test test/architecture/boundaries.test.ts` |
+| [Test types](../tsconfig.test.json)                                                            | `corepack pnpm run typecheck:test`                              |
+| [Server build](../package.json)                                                                | `corepack pnpm run build`                                       |
+| [Full package verification](../package.json), excluding integration and image checks           | `corepack pnpm run verify`                                      |
 
 [Task](../Taskfile.yml) provides [development](../Taskfile.dev.yml) and [production](../Taskfile.prod.yml) shortcuts.
 `task dev:install` installs dependencies. `task prod:build` builds the server and dashboard.
@@ -447,3 +448,26 @@ The suite uses [platform fakes](../test/support/platformFakes.ts) and [real Post
 The image rehearsal uses no live bot credentials.
 Not verified: no run against live Discord or Fluxer is recorded.
 Gateway behavior, real permissions and webhook delivery still need a [private channel check](installation.md#start-and-link).
+
+## Message ownership
+
+[Name-sync](../src/modules/name-sync/module.ts) hosts this optional step after name, thread and search maintenance.
+Wiring supplies the confirmation notice and combines the identity link callbacks.
+The first scheduled pass seeds existing links. Each pass repairs missing jobs and detects relinks.
+Only a Discord-led, registered guild can run a preview or apply. The writer rechecks mode before each batch.
+With the switch off, name-sync retains its installer v1 check. Ownership separately checks for installer v2 and permission to execute the transfer function. Failure skips only ownership.
+
+[Migration 00021](../src/core/db/moduleMigrations/00021-ownership.ts) creates per-link jobs and a persistent message ledger.
+The [store](../src/modules/name-sync/ownershipStore.ts) combines history, channel relay, thread relay and mapped starters.
+The last three need a Discord archive author and a raw message without a webhook ID.
+A starter uses the thread ID as its message ID on each platform.
+The job joins the current account pair and exact link timestamp. The worker checks the pair immediately before dispatch and again in a short transaction when recording the result.
+No bridge transaction spans Fluxer calls. An unlink during dispatch leaves the ledger intact and stops further batches.
+It checks opt-outs before dispatch and waits ten minutes for attachments and edits.
+Each pass checks up to ten members per guild and 500 copies per member.
+Previews advance a separate cursor. Apply skips recorded outcomes, including refusals.
+Completed jobs stay in rotation for later copies. Failures back off from one to 64 minutes.
+
+The two databases commit independently. If Fluxer commits first and the bridge loses the reply,
+the same target receives `already` on retry. The function retains webhook fields for later relay edits.
+Review [operational limits and reversal](operations.md#message-ownership) before enabling it.

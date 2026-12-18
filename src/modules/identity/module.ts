@@ -66,6 +66,7 @@ export interface IdentityDeps {
     readonly sendNotice: SendNotice;
     /** The relay's command prefix. Identity ignores DMs that start with it. */
     readonly commandPrefix: string;
+    readonly linkNotice?: string;
     /** Told about every new link (FlowDeps.accountLinked). */
     readonly onAccountLinked?: (pair: AccountPair) => Promise<void>;
 }
@@ -97,6 +98,7 @@ function flowDeps(
               }
             : null,
         onLinked: (pair) => roles.pair(pair),
+        linkNotice: deps.linkNotice,
         accountLinked: deps.onAccountLinked,
         onUnlinked: (pair) => roles.strip(pair),
         now: () => new Date(),

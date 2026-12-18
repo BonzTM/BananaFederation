@@ -5,6 +5,7 @@ import { Sequelize } from 'sequelize';
 import {
     runModuleMigrations,
     createModuleUmzug,
+    MODULE_MIGRATION_NAMES,
 } from '../../src/core/db/moduleMigrator';
 import { TABLES as T } from '../../src/core/db/schema';
 import { up as baseline } from '../../src/core/db/migrations/00001-baseline';
@@ -122,9 +123,15 @@ describe('Recovery of failed history settlements', { skip: !url }, () => {
 
     it('resumes an interrupted upgrade and accepts a legacy reservation', async () => {
         await resumeUpgrade(db, proof.job);
+        const runner = createModuleUmzug(db);
+        // Exercise the history rollback guard without reverting later migrations.
         await assert.rejects(
-            createModuleUmzug(db).down(),
+            runner.down({ migrations: ['00020-history-outcomes'] }),
             /unfinished history/
+        );
+        assert.deepEqual(
+            (await runner.executed()).map((m) => m.name),
+            MODULE_MIGRATION_NAMES
         );
         const store = new PostgresHistoryStore(db);
         await store.finishMessage('10', '810');

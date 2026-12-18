@@ -1,3 +1,4 @@
+import { ownershipCases, ownershipLifecycle } from './ownership-cases';
 import { storageProblem } from '../../src/modules/fluxer-db/layout';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -74,6 +75,7 @@ describe('name sync on Postgres', { skip: !url }, () => {
             fluxerWebhookToken: { type: DataTypes.STRING },
         });
         await qi.createTable('message_links', {
+            createdAt: { type: DataTypes.DATE, defaultValue: DataTypes.NOW },
             id: { type: DataTypes.UUID, primaryKey: true },
             guildLinkId: { type: DataTypes.UUID },
             channelLinkId: { type: DataTypes.UUID },
@@ -104,8 +106,8 @@ describe('name sync on Postgres', { skip: !url }, () => {
             { bind: [JOB] }
         );
         await bridgeDb.query(
-            `INSERT INTO message_links (id, "guildLinkId", "channelLinkId", "discordMessageId", "fluxerMessageId")
-             VALUES ('00000000-0000-4000-8000-000000000004', $1, $2, '13', '1013')`,
+            `INSERT INTO message_links (id, "guildLinkId", "channelLinkId", "discordMessageId", "fluxerMessageId","createdAt")
+             VALUES ('00000000-0000-4000-8000-000000000004', $1, $2, '13', '1013', now())`,
             { bind: [GUILD_LINK, CHANNEL_LINK] }
         );
         await bridgeDb.query(
@@ -134,7 +136,8 @@ describe('name sync on Postgres', { skip: !url }, () => {
         await fluxer.query(bridgeFunctions());
     });
 
-    it('limits all five definer functions to the owner and bridge with a fixed search path', async () => {
+    ownershipCases(() => fluxer);
+    it('limits all six definer functions to the owner and bridge with a fixed search path', async () => {
         const functions = await fluxer.query<{
             name: string;
             definer: boolean;
@@ -154,6 +157,7 @@ describe('name sync on Postgres', { skip: !url }, () => {
         assert.deepEqual(
             functions.map((fn) => fn.name),
             [
+                'give_messages_to_member',
                 'give_webhook_threads',
                 'guild_allowed',
                 'lower_created_buckets',
@@ -165,7 +169,12 @@ describe('name sync on Postgres', { skip: !url }, () => {
             assert.equal(fn.definer, true, fn.name);
             assert.deepEqual(
                 fn.settings,
-                ['search_path=pg_catalog, pg_temp'],
+                [
+                    'search_path=pg_catalog, pg_temp',
+                    ...(fn.name === 'give_messages_to_member'
+                        ? ['lock_timeout=3s']
+                        : []),
+                ],
                 fn.name
             );
             assert.deepEqual(fn.grants, ['bridge', 'owner'], fn.name);
@@ -736,4 +745,6 @@ describe('name sync on Postgres', { skip: !url }, () => {
             [bot, '55', '7', bot, '7', bot, '7']
         );
     });
+    it('resumes four ownership sources across opt-out, unlink and relink', () =>
+        ownershipLifecycle(bridgeDb, GUILD_LINK));
 });

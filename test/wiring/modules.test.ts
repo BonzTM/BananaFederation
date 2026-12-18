@@ -58,3 +58,51 @@ it('checks each module switch and storage prerequisite independently', () => {
         assert.equal(hasFactory('nameSync'), !!config.fluxerDb);
     }
 });
+
+import { modules } from '../support/platformFakes';
+for (const enabled of [false, true]) {
+    it(
+        'wires the confirmation notice and link seeding with ownership ' +
+            enabled,
+        (t) => verifyHook(t, enabled)
+    );
+}
+async function verifyHook(
+    t: import('node:test').TestContext,
+    enabled: boolean
+) {
+    const { replace, load } = modules(t);
+    const queries: string[] = [];
+    const fixture = {
+        sequelize: {
+            async query(sql: string) {
+                queries.push(sql);
+            },
+        },
+        listGuildLinks: async () => [{ id: 'link' }],
+    } as unknown as ModuleDeps;
+    replace('../../src/modules/identity', {
+        createIdentityModule: (input: unknown) => input,
+    });
+    const wiring: typeof import('../../src/wiring/modules') = load(
+        '../../src/wiring/modules'
+    );
+    const identity = wiring
+        .moduleRegistrations(fixture, {
+            ...off,
+            identity: true,
+            messageOwnership: enabled,
+        })
+        .find((m) => m.key === 'identity')
+        ?.create?.() as unknown as import('../../src/modules/identity/module').IdentityDeps;
+    assert.equal(
+        identity.linkNotice,
+        enabled ? wiring.ownershipNotice : undefined
+    );
+    if (enabled) assert.match(identity.linkNotice ?? '', /if.*transfer/i);
+    await identity.onAccountLinked?.({ discordUserId: '1', fluxerUserId: '2' });
+    assert.equal(
+        queries.some((q) => q.includes('addon_ownership_jobs')),
+        enabled
+    );
+}

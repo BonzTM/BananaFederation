@@ -137,8 +137,18 @@ The bridge requires `public.fluxer_kv`. Fluxer can use a different table name or
 3. Set `BF_FLUXER_DB_HOST`, `BF_FLUXER_DB_PORT`, `BF_FLUXER_DB_NAME`, `BF_FLUXER_DB_USER` and `BF_FLUXER_DB_PASS` or `BF_FLUXER_DB_PASS_FILE`.
 4. Enable `BF_ADDON_GUILD_SYNC=true` and `BF_ADDON_NAME_SYNC=true` with add-ons enabled.
 5. Recreate the bridge with `docker compose up -d bananafederation`.
-6. Check the applied add-on migrations and startup logs.
+6. Check the startup logs and confirm `addon_migrations` reaches `00021-ownership`. This creates the ownership tables even when transfers are disabled.
 7. Review the dry-run plan for the Discord-led link before allowing changes.
 8. Set `BF_ADDONS_ALLOW_APPLY=true` only for approved changes.
 9. Recreate the bridge to load the setting.
 10. As Discord server owner, send `!b sync mode apply` for the approved link.
+
+### Optional message ownership
+
+**Warning.** This grants members edit and deletion rights over existing copies.
+Read the [rollout and reversal procedure](operations.md#message-ownership) before granting access.
+Leave `BF_ADDON_MESSAGE_OWNERSHIP=false` unless you administer Fluxer.
+Enable add-ons, identity and name sync. Configure the dedicated Fluxer database login above.
+Install version 2 of [the scoped functions](../deploy/fluxer-bridge.sql).
+Use the Discord archive for relay, thread and starter attribution.
+History import keeps its own author records.

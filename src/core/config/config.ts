@@ -105,6 +105,7 @@ const moduleFields = {
     BF_ADDON_HISTORY: flag(),
     BF_ADDON_ARCHIVE: flag(),
     BF_ADDON_NAME_SYNC: flag(),
+    BF_ADDON_MESSAGE_OWNERSHIP: flag(),
     BF_ADDONS_ALLOW_APPLY: flag(),
     BF_ADDONS_MODE: trimmed
         .transform((value) => value.toLowerCase() || 'dry-run')
@@ -151,6 +152,15 @@ const moduleFields = {
 type Addons = Pick<Settings, keyof typeof moduleFields>;
 function checkAddons(v: Addons, ctx: z.RefinementCtx) {
     if (v.BF_ADDONS_ENABLED !== true) return;
+    if (
+        v.BF_ADDON_MESSAGE_OWNERSHIP &&
+        (!v.BF_ADDON_IDENTITY || !v.BF_ADDON_NAME_SYNC)
+    )
+        ctx.addIssue({
+            code: 'custom',
+            message:
+                'BF_ADDON_MESSAGE_OWNERSHIP needs BF_ADDON_IDENTITY and BF_ADDON_NAME_SYNC',
+        });
     if (v.BF_ADDON_ARCHIVE === true && !v.BF_ARCHIVE_DIR.startsWith('/'))
         ctx.addIssue({
             code: 'custom',
@@ -198,6 +208,7 @@ function modules(v: Addons): ModulesConfig {
         excludedChannels: v.BF_ADDONS_EXCLUDE_CHANNELS,
         archive: v.BF_ADDON_ARCHIVE,
         nameSync: v.BF_ADDON_NAME_SYNC,
+        messageOwnership: v.BF_ADDON_MESSAGE_OWNERSHIP,
         historyInlineMax: v.BF_HISTORY_INLINE_MAX,
         historySendIntervalMs: v.BF_HISTORY_SEND_INTERVAL_MS,
         archiveMinFreeGb: v.BF_ARCHIVE_MIN_FREE_GB,

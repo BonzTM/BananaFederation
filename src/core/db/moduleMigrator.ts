@@ -1,3 +1,4 @@
+import * as ownership from './moduleMigrations/00021-ownership';
 import type { QueryInterface, Sequelize } from 'sequelize';
 import { SequelizeStorage, Umzug, type RunnableMigration } from 'umzug';
 import type { ModulesConfig } from '../config/modules';
@@ -110,7 +111,13 @@ const MIGRATIONS: RunnableMigration<QueryInterface>[] = [
         down: archiveReview.down,
     },
     { name: '00020-history-outcomes', up: outcomes.up, down: outcomes.down },
+    { name: '00021-ownership', up: ownership.up, down: ownership.down },
 ];
+
+/** Ordered ledger names for upgrade and image verification. */
+export const MODULE_MIGRATION_NAMES = Object.freeze(
+    MIGRATIONS.map((m) => m.name)
+);
 
 export function createModuleUmzug(sequelize: Sequelize) {
     return new Umzug({

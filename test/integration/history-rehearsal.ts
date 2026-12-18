@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { type Sequelize } from 'sequelize';
-import { createModuleUmzug } from '../../src/core/db/moduleMigrator';
+import {
+    MODULE_MIGRATION_NAMES,
+    createModuleUmzug,
+} from '../../src/core/db/moduleMigrator';
 import { TABLES as T } from '../../src/core/db/schema';
 import { PostgresHistoryStore } from '../../src/modules/history/store';
 const migration = '00020-history-outcomes';
@@ -40,7 +43,9 @@ async function upgrade(db: Sequelize) {
         const applied = await runner.up();
         assert.deepEqual(
             applied.map((m) => m.name),
-            [migration]
+            MODULE_MIGRATION_NAMES.slice(
+                MODULE_MIGRATION_NAMES.indexOf(migration)
+            )
         );
         assert.ok(alter >= start && committed >= alter);
         return {
@@ -136,7 +141,9 @@ export async function resumeUpgrade(db: Sequelize, job: string) {
         const applied = await runner.up();
         assert.deepEqual(
             applied.map((m) => m.name),
-            [migration]
+            MODULE_MIGRATION_NAMES.slice(
+                MODULE_MIGRATION_NAMES.indexOf(migration)
+            )
         );
     });
     await checkValidation(db, true);
