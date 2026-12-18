@@ -10,6 +10,9 @@
 - Independent BananaFederation repository, source provenance, branding and check-only CI.
 - Offline image checks for the dashboard, session cookie, OAuth redirects, startup migrations and probes.
 - A disposable PostgreSQL installation and restart check with separate administrative and bridge credentials.
+- Bulk message deletions are mirrored between Discord and Fluxer through the same path as single deletes.
+- A workflow publishes checked Linux amd64 container images to the GitHub Container Registry. A push to `main` publishes `edge` and a commit tag. A release publishes its version.
+- An index on message links by channel link. An interrupted build is repaired at the next start.
 
 ### Changed
 
@@ -19,11 +22,14 @@
 - Use `bananafederation.sid` for dashboard sessions. Sign in again with dedicated OAuth clients. Use new bot registrations, webhooks and volumes.
 - Keep inherited bans outside automated unban handling. Require an exact match with the new ban reason. A reason alone cannot prove authorship if a moderator copies it.
 - The dashboard waits for its session store. The branded login and account controls fit smaller screens.
+- Bridging two servers by chat command needs both sides. `link <id>` gives a code. Someone with Manage Guild in the other server runs `link accept <code>` there. `link confirm` is for channels only.
+- `list` splits a large report into several messages that fit the platform embed limits.
+- Fluxer ignores bridge commands from bots and in direct messages, as Discord does. Account linking by direct message is unchanged.
 
 ### Removed
 
 - SQLite support. PostgreSQL is required. The migration guide explains how to start fresh if the previous bridge used SQLite.
-- Automatic container publishing, hosted-service links and fallback reads of Git remote URLs.
+- Hosted-service links and fallback reads of Git remote URLs.
 
 ### Fixed
 
@@ -31,6 +37,11 @@
 - Return the required-fields response for missing or non-object link requests.
 - Check both channels before creating webhooks. If linking or autolinking fails, try to remove only the webhooks created for that pair.
 - Stop guild unlink if channel listing fails. Remove all guild link rows in one transaction. Clean up webhooks only after guild or channel removal succeeds.
+- Reconnect Fluxer after a lost gateway connection when no health push URL is set. An API outage alone does not restart a healthy connection. Recovery cancels a pending reconnect, and nothing reconnects during shutdown.
+- Reply with an error when a statistics query fails. Send an empty owner lookup by direct message.
+- Stop a link-cache read that overlaps a removal from restoring the removed entry. Clear cached message links when their channel link is removed.
+- Apply base database migrations when the bridge runs from source, with the same ledger names as the compiled build.
+- Keep a member's settings override when the offline history tool moves a thread. A real run skips a thread it cannot process, continues, and exits non-zero. It checks which database committed before it reverses a half-finished move.
 
 ### Security
 
@@ -41,6 +52,7 @@
 - Hide the names of servers that belong to another bridge during link previews.
 - Use a restricted application role for new all-in-one PostgreSQL installations. Keep the bootstrap password outside the application container.
 - Build an image from selected inputs. Scan for credential files and token-shaped values before use.
+- Require Manage Guild on both servers before a chat command can bridge them.
 
 ### Rollback
 
