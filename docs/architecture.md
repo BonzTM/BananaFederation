@@ -1,6 +1,6 @@
 # BananaFederation architecture
 
-The [relay](../src/modules/relay/index.ts) copies messages between linked Discord and Fluxer channels in both directions.
+This map helps contributors trace a message. The [relay](../src/modules/relay/index.ts) copies messages between linked Discord and Fluxer channels in both directions.
 In code, a guild is a Discord server or a Fluxer community.
 The bridge records which messages belong together so edits and deletions can follow the original.
 [Startup](../src/main.ts) starts the relay whether or not add-ons are enabled.
@@ -29,9 +29,9 @@ The bridge records which messages belong together so edits and deletions can fol
 | [src/wiring](../src/wiring/)   | Constructs services, connects event handlers and supplies dependencies to modules.                                                          |
 | [src/core](../src/core/)       | Shares configuration, database setup, platform clients, health checks and the module host.                                                  |
 | [src/modules](../src/modules/) | Groups behavior by feature. Only five folders supply entries in the host registry.                                                          |
-| [src/tools](../src/tools/)     | Runs separate commands for queue inspection, archive verification and history repair.                                                       |
+| [src/tools](../src/tools/)     | Runs separate commands for queue inspection, archive verification, history repair and Fluxer webhook token rotation.                                                       |
 | [dashboard](../dashboard/)     | Contains the React client. [Express](../src/modules/web/app.ts) serves the API under `/api` and the production build from `dashboard/dist`. |
-| [deploy](../deploy/)           | Holds PostgreSQL setup scripts, including the Fluxer grants.                                                                                |
+| [deploy](../deploy/)           | Contains `init-postgres.sql`, `fluxer-bridge.sql`, the schema migration and `copy-thread-files.mjs` for the Fluxer API container.                                                                                |
 | [test](../test/)               | Mirrors server features and adds architecture checks, database tests and rehearsals.                                                        |
 
 ### Feature map
@@ -112,21 +112,7 @@ The log level is `info` in production and `debug` elsewhere. The error file rece
 
 ### Fluxer recovery
 
-On ready and [every 30 seconds](../src/wiring/moduleRuntime.ts), the [health service](../src/core/health/HealthCheckService.ts) checks the Fluxer application API, client readiness and shard connections.
-Without `BF_FLUXER_HEALTH_URL`, only an unready client or a disconnected shard counts toward restart.
-Gateway sampling continues every 30 seconds while one REST probe runs in the background. A REST failure alone leaves the gateway running. The service warns at most once every ten minutes, logs periodic status at debug and logs transitions at info.
-With the URL configured, either a REST failure or a gateway failure counts. The service pushes that combined status to the monitor.
-Health checks detach from destroyed clients and failed logins and follow the replacement client.
-An API block suppresses the down callback. Without a push URL, a connected gateway stays healthy for restart decisions. Gateway failures still accumulate during the block. The next failed check after expiry can trigger a restart.
-
-The [supervisor](../src/core/platforms/fluxerSupervisor.ts) acts on a down count of at least five while idle.
-It resets the count, destroys the old client, clears the reference and waits three seconds before login. Successful login resets the count again so failures during login do not count against the new session.
-If destruction fails, it keeps the old reference and retries destruction after the wait described below.
-
-- Initial login, destruction or restart failure starts a fixed 20-minute wait.
-- After three restart attempts without recovery, the next qualifying down count starts the same wait.
-- Health recovery cancels the timer, resets attempts and requests a queue drain toward Fluxer.
-- A retry checks the current client again before destroying it. Shutdown blocks retries, including login during the three-second gap.
+The [health service](../src/core/health/HealthCheckService.ts) follows the replacement client. The [supervisor](../src/core/platforms/fluxerSupervisor.ts) destroys the old client and clears its reference before login. A failed destruction keeps the reference for retry. See [reconnect policy](operations.md#fluxer-reconnects).
 
 [fluxerSupervisor.test.ts](../test/core/platforms/fluxerSupervisor.test.ts) covers these cases and the separate drain toward Discord.
 
@@ -192,10 +178,7 @@ A timeout or server error can leave the result unknown.
 **A retry can duplicate a post** if the destination accepted it before the bridge recorded a receipt.
 
 [Discord readiness](../src/wiring/discordEvents.ts) triggers a drain and starts a 30-second drain interval.
-The [queue](../src/modules/relay/MessageQueueService.ts) stops retrying at a count of 20.
-A drain expires active entries without receipts after `BF_QUEUE_TTL_MS` (default 300000 milliseconds, or five minutes).
-It clears their payloads. Rows with delivery receipts escape this expiry.
-See [queue inspection](operations.md#queue-inspection) before attempting recovery.
+See [delivery and retention](design/relay-catch-up.md#channel-delivery) and [queue inspection](operations.md#queue-inspection).
 
 ## Linking and unlinking
 
@@ -217,18 +200,17 @@ On both platforms, [link and unlink](../src/modules/links/commands/) require Man
 **Warning.** Confirming a channel pair enables real traffic. Unlinking a guild removes all its channel pairs.
 Use the [private channel procedure](installation.md#start-and-link) for a manual check.
 
-For servers, `!b link <remote-guild-id>` issues an eight-character code. Someone with Manage Guild in the named server on the other platform must run `!b link accept <code>` there within 10 minutes.
+See [server and channel commands](commands.md) for confirmation rules.
 [Wiring](../src/wiring/services.ts) shares one in-memory [request store](../src/modules/links/commands/guildRequests.ts) across both platforms. A restart clears it.
 The store checks the destination and consumes the code before `createGuildLink` checks both servers for existing bridges. A failed write requires a fresh request.
 
-Only the accepting server receives the success reply. The requesting server gets no automatic notice. Run `!b list` there to check the new bridge. Before the first channel pair, it reports “No channel links found for this server.”
-
-For channels, `!b link <remote-channel-id>` previews a pair and `!b link confirm` accepts it.
-[Unlink](../src/modules/links/commands/discord/UnlinkDiscordCommandHandler.ts) uses the same two steps with `unlink`.
+[Unlink](../src/modules/links/commands/discord/UnlinkDiscordCommandHandler.ts) requires a preview followed by confirmation.
 The [Discord](../src/modules/links/commands/discord/LinkDiscordCommandHandler.ts)
 and [Fluxer](../src/modules/links/commands/fluxer/LinkFluxerCommandHandler.ts) handlers keep separate pending actions.
 [PendingActions](../src/modules/links/commands/pendingActions.ts) keys each preview by invoking guild and author.
 A new preview in that handler replaces the previous one. Confirmation consumes it. The timer expires it after five minutes.
+
+The dashboard returns 403 for both missing and inaccessible links and 404 for unknown API routes. Invite requests accept an optional server ID of 15–25 digits.
 
 The dashboard's [guild](../src/modules/web/routes/guilds.ts) and [channel](../src/modules/web/routes/channels.ts) routes
 use the same link operations as chat. The preview timer belongs to chat.
@@ -276,35 +258,7 @@ Five failures within a minute pause that handler for five minutes. It drops even
 
 ## Adding a module
 
-Use [name-sync](../src/modules/name-sync/module.ts) as an example of a hosted feature.
-Steps that mention a specific dependency apply only if the feature needs it.
-
-1. Pin the expected behavior in [module tests](../test/modules/).
-2. Add the switch and typed configuration through the [settings procedure](#configuration).
-3. Update `lowerModules` in [boundaries.test.ts](../test/architecture/boundaries.test.ts) only if the new module imports another module or another module imports it.
-4. Include the new barrel in that test's import restrictions.
-5. Implement [FeatureModule](../src/core/modules/host.ts) in `src/modules/<feature>/module.ts` with a unique name, `start` and `stop`.
-6. Wrap live listeners with the supplied [boundary](../src/core/modules/isolation.ts).
-7. Release listeners, timers and owned resources in `stop`.
-8. Export the factory and public types from the folder's `index.ts`.
-9. Declare any new dependencies in [ModuleDeps or BridgePorts](../src/wiring/modules.ts).
-10. Supply new shared inputs in [bootstrap.ts](../src/wiring/bootstrap.ts) or concrete service adapters in [moduleRuntime.ts](../src/wiring/moduleRuntime.ts).
-11. Add the registration to [moduleRegistrations](../src/wiring/modules.ts) in the required start order.
-12. Update the ordered keys and switch cases in [modules.test.ts](../test/wiring/modules.test.ts).
-
-**Warning.** A privileged Discord subscription can prevent login if the bot lacks permission.
-Check the [bot setup](installation.md#configure-the-bots) before requesting one.
-
-13. Add conditional [intents and partials](../src/core/modules/intents.ts) if needed.
-    Intents select gateway events. Partials let handlers receive incomplete objects for uncached data.
-14. Register optional Discord commands in [commands.ts](../src/wiring/commands.ts) with a migration-failure response.
-    Register base relay commands in [discordEvents.ts](../src/wiring/discordEvents.ts) and [fluxerEvents.ts](../src/wiring/fluxerEvents.ts).
-15. Add a [module migration](#database-migrations) for persistent schema changes.
-16. Document write permissions and recovery in [operations](operations.md#write-boundaries).
-17. Cover disabled, failed and stopping states in [wiring](../test/wiring/) and [host tests](../test/core/modules/host.test.ts).
-18. Test the module flags in [modules.test.ts](../test/core/config/modules.test.ts).
-19. If storage needs a startup check, follow the archive example in [main.ts](../src/main.ts) before database initialization.
-20. Run the [checks](#testing) for the affected paths.
+See [Adding a module](../CONTRIBUTING.md#adding-a-module).
 
 ## Configuration
 
@@ -318,14 +272,7 @@ An unreadable file fails startup. The suffix does not work automatically for eve
 
 ### Adding a setting
 
-1. Define its input, validation and default in [config.ts](../src/core/config/config.ts).
-2. Map it to the runtime output there.
-3. Extend [ModulesConfig](../src/core/config/modules.ts) for a module field or [env.ts](../src/core/config/env.ts) for a new top-level export.
-4. Add supported file-backed secrets to `secrets`.
-5. Record the reader, defaults, invalid cases and file support in [settings.ts](../test/core/config/settings.ts).
-6. Update the full input fixture in [config.test.ts](../test/core/config/config.test.ts).
-7. Document the setting in [.env.example](../.env.example) and [installation](installation.md#settings).
-8. Run [settings.test.ts](../test/core/config/settings.test.ts) and the parser tests.
+See [Adding a setting](../CONTRIBUTING.md#adding-a-setting).
 
 ## Database migrations
 
@@ -343,22 +290,11 @@ All enabled add-on installations run the same migration list, regardless of indi
 **Never edit an applied migration.** The runners track names. Changing the body will not replay it on an existing database.
 This is a review rule. The runners do not check file hashes.
 
+Migration `down` functions have no operator command. The index drops concurrently. Unresolved thread work and unfinished history block reversal of their migrations. Reversing archive review discards sweep progress. Reversing history results removes skip records and notice keys. Use [coordinated restore](operations.md#coordinated-backup-and-restore) for data recovery.
+
 ### Adding a migration
 
-1. Choose the ledger that owns the data.
-2. Add the next numbered TypeScript file beside [base 00005](../src/core/db/migrations/00005-webhook-token-pending.ts)
-   or [module 00021](../src/core/db/moduleMigrations/00021-ownership.ts).
-3. Implement `up` and `down` using the neighboring migration's query interface.
-4. For a module migration, import the file in [moduleMigrator.ts](../src/core/db/moduleMigrator.ts).
-5. Append its name, `up` and `down` to `MIGRATIONS` there.
-   The base migrator discovers files matching its own extension automatically.
-6. Update affected [models](../src/core/db/models/index.ts) or [module table definitions](../src/core/db/schema.ts).
-7. Update the module list in [addon-tables.test.ts](../test/integration/addon-tables.test.ts) for a new module migration.
-8. Verify the [Compose rehearsal](../test/rehearsal/compose.mjs) applies all registered module migrations on first startup and none on restart.
-9. For a base migration, update the expected names in [migrator tests](../test/core/db/migrator.test.ts) and add explicit imports and calls where needed in [links](../test/integration/links.test.ts), [history resolution](../test/integration/history-resolution.test.ts) and [catch-up store cases](../test/modules/relay/catch-up-store-cases.ts).
-10. For a new base migration, update the expected count in the [archive rehearsal](../test/rehearsal/archive.ts), which discovers compiled files.
-11. Test a fresh database and a populated upgrade in [integration](../test/integration/).
-12. Check a second startup for pending work using the [image rehearsal](../test/rehearsal/image.sh).
+See [Adding a migration](../CONTRIBUTING.md#adding-a-migration).
 
 ## Fluxer database access
 
@@ -406,7 +342,7 @@ The databases commit separately. A lost commit acknowledgement triggers one fres
 
 The [offline history tool](../src/tools/historyRewrite.ts) opens connections and delegates storage queries to [fluxer-db](../src/modules/fluxer-db/rewrite/side.ts).
 The boundary test rejects both Fluxer storage markers elsewhere in server source.
-The [contract](../src/modules/fluxer-db/contract.ts) records the physical layout, logical keys and fields from Fluxer 583f230.
+The [contract](../src/modules/fluxer-db/contract.ts) records the physical layout, logical keys and fields from Fluxer `fluxer-release@2026.1130.3209`.
 Offline preflight also rejects a shadow relation. Both paths use the same [comparison](../src/modules/fluxer-db/layout.ts).
 At startup and before each pass, name sync checks the installed version and physical layout before calling any write function.
 Failure pauses only name maintenance. The scheduler retries without restarting the bridge.
@@ -416,51 +352,11 @@ The [layout check](../src/modules/fluxer-db/rewrite/preflight.ts) cannot prove t
 
 ## Testing
 
-Use only synthetic IDs in test fixtures. Never paste IDs, names or content from a real community.
-
-Use [Node 24](../.nvmrc) and [pnpm 10.27.0](../package.json) from the repository root.
-Install with `corepack pnpm install --frozen-lockfile`.
-For [local development](../README.md#local-development), run `pnpm start` or [`task dev:bot`](../Taskfile.dev.yml).
-Both use the same `.js` ledger names.
-Run `pnpm --dir dashboard dev` in another terminal for the [development UI](../dashboard/package.json).
-In production, [Express](../src/modules/web/app.ts) serves `dashboard/dist` with `BF_ENABLE_WEB_DASHBOARD=true`, a required `BF_SESSION_SECRET` and [BF_WEB_PORT](../src/core/config/config.ts) (default 9092).
-
-Before splitting or changing code, capture the current behavior in a focused test.
-For a bug, add a failing case for the expected result first. Test order is a review convention.
-Run one file with `node --import tsx --test <file>`.
-Select a case with `node --import tsx --test --test-name-pattern='pattern' <file>`.
-
-| Check                                                                                          | Command                                                         |
-| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| [Core](../test/core/), [modules](../test/modules/), [wiring](../test/wiring/) and architecture | `corepack pnpm test`                                            |
-| [Import boundaries](../test/architecture/boundaries.test.ts) alone                             | `node --import tsx --test test/architecture/boundaries.test.ts` |
-| [Test types](../tsconfig.test.json)                                                            | `corepack pnpm run typecheck:test`                              |
-| [Server build](../package.json)                                                                | `corepack pnpm run build`                                       |
-| [Full package verification](../package.json), excluding integration and image checks           | `corepack pnpm run verify`                                      |
-
-[Task](../Taskfile.yml) provides [development](../Taskfile.dev.yml) and [production](../Taskfile.prod.yml) shortcuts.
-`task dev:install` installs dependencies. `task prod:build` builds the server and dashboard.
-The Taskfiles define no test targets.
-
-**Warning.** Integration tests drop databases. Use a disposable PostgreSQL 16 instance. The installer tests require the PostgreSQL client (`psql`) on PATH.
-
-1. Set `BF_TEST_POSTGRES_URL` to the disposable instance.
-2. Run `corepack pnpm run test:integration`.
-3. Check that zero tests skipped. [Link tests](../test/integration/links.test.ts), for example, skip without the URL.
-
-For the [image rehearsal](../test/rehearsal/image.sh), follow the [isolated build](../README.md#build-an-isolated-candidate).
-It supplies the local image ID and pinned PostgreSQL image.
-Run `bash test/rehearsal/image.sh "$image"` with that ID.
-The [script](../.github/scripts/check-image-credentials.sh) checks that the image contains no credentials.
-The rehearsal runs [Compose](../test/rehearsal/compose.sh) on internal networks.
+See [Testing](../CONTRIBUTING.md#testing).
 
 ### Function size
 
-Keep hand-written server functions at or below 60 physical lines, including the declaration and closing line.
-This is a review rule. Neither [ESLint](../eslint.config.mts) nor the architecture test enforces it.
-The only longer functions under `src/` are [baseline up](../src/core/db/migrations/00001-baseline.ts)
-and [createIdentityTables](../src/core/db/moduleMigrations/00005-history-identity.ts).
-Leave those migrations intact. This count excludes tests and dashboard code.
+See [Function size](../CONTRIBUTING.md#function-size).
 
 ## What the tests cannot verify
 
@@ -475,7 +371,7 @@ Gateway behavior, real permissions and webhook delivery still need a [private ch
 Wiring supplies the confirmation notice and combines the identity link callbacks.
 The first scheduled pass seeds existing links. Each pass repairs missing jobs and detects relinks.
 Only a Discord-led, registered guild can run a preview or apply. The writer rechecks mode before each batch.
-With the switch off, name-sync retains its installer v1 check. Ownership separately checks for installer v2 and permission to execute the transfer function. The thread step requires both grants and the extended channel layout. A message-only installation keeps transferring messages and warns once per unchanged problem.
+The image ships installer 3. Name sync checks the storage layout. Ownership also checks that the installed functions support transfers and that the login can execute them. The thread step requires both grants and the extended channel layout. A message-only installation keeps transferring messages and warns once per unchanged problem.
 
 Apply runs `giveThreads` before ownership. After recording messages, the worker checks up to 500 newly owned starters and up to 500 older active synced threads per member. [Migration 00022](../src/core/db/moduleMigrations/00022-thread-ownership.ts) adds nullable `threadOutcome` and `threadRetryAt` to the copy ledger. Apply checks posts only after successful bot ownership maintenance. The database enforces at least ten minutes between attempts. Omitted results advance through `retry1`, `retry2`, then `refused`. Successful results end at `given` or `already`. Preview records no thread outcome.
 
@@ -495,3 +391,11 @@ Completed jobs stay in rotation for later copies. Failures back off from one to 
 The two databases commit independently. If Fluxer commits first and the bridge loses the reply,
 the same target receives `already` on retry. The function retains webhook fields for later relay edits.
 Review [operational limits and reversal](operations.md#message-ownership) before enabling it.
+
+Fluxer release `2026.1130.3209` dispatches `THREAD_UPDATE` only when `changes.length > 0` (`ThreadModifyService.ts`, `updateThread`). `ThreadMappers.ts` excludes the owner from `serializeThreadForAudit`, so an unchanged patch cannot refresh it. `ThreadDispatch.ts` uses `threadUpdateEvent` with `mapThreadToResponse`, which includes `owner_id`. The gateway loads active threads through `threads/load.gleam` (`fetch`) and `threads/store.gleam` (`install_payload`, `thread_update`). The API reads their channels through `ThreadRpcData.ts` (`loadThreadCollectionRpcData`) and `ThreadViews.ts` (`loadThreadViews`).
+
+## Bot permissions
+
+The shared [permission bits](../src/core/platforms/permissions.ts) cover [webhook creation and file sends](../src/modules/relay/WebhookService.ts), [embedded replies](../src/modules/links/commands/commandList.ts) and message reads and deletes in [Discord events](../src/wiring/discordEvents.ts) and [Fluxer events](../src/wiring/fluxerEvents.ts). Both handlers delete the linked message as the bot, including originals written by members.
+
+The [feature table](installation.md#permissions-by-feature) follows the [structure and thread writer](../src/modules/guild-sync/writers/fluxer.ts), [thread relay](../src/wiring/threadPorts.ts), [reaction and pin requests](../src/modules/relay/platform.ts), [identity writes](../src/wiring/identityPorts.ts), [history reads and pins](../src/wiring/historyPorts.ts) and [conditional intents](../src/core/modules/intents.ts).

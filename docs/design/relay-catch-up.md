@@ -1,4 +1,6 @@
-# Relay recovery
+# Relay catch-up
+
+This record helps contributors trace catch-up after downtime. Metrics call it channel recovery.
 
 [Channel recovery](../../src/modules/relay/catchUp) belongs to the base relay. [Thread recovery](../../src/modules/threads/threadCatchUp.ts) belongs to guild sync. They have different coverage.
 
@@ -7,14 +9,14 @@
 - Start after add-on initialization. Wait up to 120 seconds for both clients and relay bindings. Retry incomplete work after 60 seconds. Wait ten minutes after an idle pass. Run one pass at a time. See [scheduling](../../src/modules/relay/catchUp/runtime.ts).
 - Read each direction independently. Start after the latest of its durable scan cursor, link creation boundary and maximum age boundary. A newer live message or import cannot prove earlier coverage.
 - Read at most one page per direction per pass. Sort by numeric snowflake. Skip duplicate IDs, own bot, the link’s own webhook, commands and join messages. Reuse the live sender. Check the retry queue, message links and available history records before sending. Serialize live creates, edits and deletes with the scan for that source channel, including between passes.
-- Save a monotonic checkpoint only after the page was processed. A new handoff needs a recorded link, history pair or queue entry. Invalid cursors, failed reads, failed handoffs or a deadline inside a page prevent advancement. A full page schedules continuation. A missing channel counts as a failure. An unsupported channel type is skipped.
+- Save a monotonic checkpoint only after the page was processed. Record a link, history pair or queue entry before advancing. Invalid cursors, failed reads, failures to record a message or a deadline inside a page prevent advancement. A full page schedules continuation. A missing channel counts as a failure. An unsupported channel type is skipped.
 - Bound one pass to 1,000 links, ten minutes of starting work and 30 seconds per list wait. Rotate the starting link. More than 1,000 guild links stops the scan. Allow 1.05 seconds between handoffs. The wait deadline cannot cancel an SDK operation already in progress.
 
-A checkpoint records **handoff coverage**. Queue expiry, destination deletion or an old copy with different contents can coexist with a complete scan. If the copy check fails, the bridge logs a warning and relays the live message. Recovery depends on the source remaining readable and inside the configured window. Missed content may age out.
+A checkpoint shows how far the scan got. A handoff means the bridge recorded a message link, an import or a queued send. It does not prove delivery. Queue expiry, destination deletion or an old copy with different contents can coexist with a complete scan. If the copy check fails, the bridge logs a warning and relays the live message. Recovery depends on the source remaining readable and inside the configured window. Missed content may age out.
 
 ## Thread and forum recovery
 
-**Upgrade warning.** The first scan under [migration 00018](../../src/core/db/moduleMigrations/00018-thread-recovery.ts) can revisit the full configured age window. Review unrecorded legacy posts before enabling a candidate. A pre-upgrade send with no surviving mapping can still duplicate.
+**Warning.** The first scan under [migration 00018](../../src/core/db/moduleMigrations/00018-thread-recovery.ts) can revisit the full configured age window. Review unrecorded legacy posts before enabling a candidate. A pre-upgrade send with no surviving mapping can still duplicate.
 
 [Startup](../../src/modules/threads/threadCatchUpStart.ts) holds up to 1,000 live creates. Further creates go directly to the relay. Live edits and deletes take precedence over a stale page. The relay remembers changes to up to 1,000 messages during the pass. Overflow prevents further scanned sends until the pass ends.
 
@@ -28,11 +30,7 @@ The startup pass covers at most 50 linked guilds, 500 active threads per side an
 
 ## Settings
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `BF_RELAY_CATCH_UP` | on | Strict boolean. Off disables both recovery scans and live copy checks. Channel event ordering stays active. |
-| `BF_RELAY_CATCH_UP_MAX_AGE_HOURS` | 24 | 1–168 hours. A rolling lower bound. |
-| `BF_RELAY_CATCH_UP_MAX_MESSAGES` | 100 | 1–100 raw events per page and direction. |
+See [configuration](../configuration.md#postgresql-and-relay) for the age window and page size. Turning off `BF_RELAY_CATCH_UP` disables recovery scans and live checks for existing messages. The bridge still processes events in channel order.
 
 ## Channel delivery
 
@@ -50,7 +48,7 @@ Payloads expire after `BF_QUEUE_TTL_MS` (five minutes by default) or 20 failed a
 
 ## Limits of the evidence
 
-The database and remote webhook cannot commit atomically. The queue prefers delivery over omission. A lost response can therefore produce a second copy. A handoff can still need repair. Channel reservations require the queue. Ordinary thread replies use the add-on reservation independently. Join notices, forum creation, history imports and queue-disabled channel sends have separate behavior. Legacy queued payloads have no pre-send reservation evidence. Review them before an upgrade.
+The database and remote webhook cannot commit atomically. The queue prefers delivery over omission. A lost response can therefore produce a second copy. Even a recorded send can need repair. Channel reservations require the queue. Ordinary thread replies use the add-on reservation independently. Join notices, forum creation, history imports and queue-disabled channel sends have separate behavior. Legacy queued payloads have no pre-send reservation evidence. Review them before an upgrade.
 
 The scan cannot infer a delete from absence. It does not compare existing message bodies, attachments, pins or reactions. It does not guarantee a gap-free destination or replay downtime edits. Never delete a link or advance a cursor manually to force a retry.
 

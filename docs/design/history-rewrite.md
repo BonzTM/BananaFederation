@@ -1,6 +1,8 @@
 # Design: native history copies and name sync
 
-**Warning.** The [offline CLI](../../src/tools/historyRewrite.ts) and [name maintenance](../../src/modules/name-sync) are separate operations for a compatible self-hosted Fluxer instance. Neither grants [authorship](native-authors.md). Do not attempt a live repair from this design. Read the [operator runbook](../operations.md#enhanced-fluxer-access) first.
+This record explains how contributors can preserve Discord dates and names on Fluxer.
+
+**Warning.** The [offline CLI](../../src/tools/historyRewrite.ts) and [name maintenance](../../src/modules/name-sync) are separate operations for a compatible self-hosted Fluxer instance. Neither changes authorship. See [separate ownership transfers](../operations.md#message-ownership). Do not attempt a live repair from this design. Read the [operator runbook](../operations.md#enhanced-fluxer-access) first.
 
 ## Goals
 
@@ -11,8 +13,7 @@
 5. When a Discord member changes their name, every Fluxer copy of their messages
    shows the new name.
 
-Seamless means: no "(edited)" marks that Discord does not have, no errors in
-BananaFederation on either side, and no drift between BananaFederation's maps and Fluxer.
+A successful rewrite adds no extra “edited” labels. Neither side reports errors, and the bridge’s message links agree with Fluxer.
 
 ## Input inventory
 
@@ -20,7 +21,7 @@ Measure the selected installation in isolation before planning any operation. Ve
 
 ## Key facts
 
-Source: Fluxer commit `58062ed2`.
+The [storage contract](../../src/modules/fluxer-db/contract.ts) targets `fluxer-release@2026.1130.3209`. The line references below were checked against `58062ed2` and have not been rechecked against that release.
 
 - Fluxer and Discord use the same epoch: `FLUXER_EPOCH = 1420070400000`
   (`packages/constants/src/Core.ts:3`).
@@ -113,7 +114,7 @@ job's bucket step again.
 - Reaction counts cannot match Discord. A copy shows each emoji once, from the bot.
   Live copies work the same way today.
 - Custom emojis that guild-sync did not copy cannot be added as reactions.
-- Copies that a linked author edited through BananaFederation's `edit` command do not end
+- Copies that a linked author changed with the [DM command](../members.md#dm-commands) `edit` do not end
   with the expected lines. The job leaves their content as it is and lists them.
 
 ### What else must follow the new ID
@@ -134,28 +135,7 @@ list. Fluxer's own types list the candidates
 
 ### How it runs
 
-**Warning.** Stop on unsupported layouts, uncertain references or missing independent recovery evidence. Keep writers fenced. Never restore an old snapshot over newer user activity.
-
-Run `node dist/tools/historyRewrite.js` with no flags to preview the channel plan on an isolated copy. Compare expected and observed counts, links, permissions, webhooks, attachment hashes, replies and search results. Review a separate thread plan where needed. Preserve the original object inventory, file manifest and receipts. The [CLI](../../src/tools/historyRewrite.ts) lists the modes. An operation requires separate approval of its pause, capture and rollback plan.
-
-### Safety
-
-Read the [operator runbook](../operations.md) before using the CLI.
-Current safeguards are narrower than the original design goals.
-
-- The CLI rejects unknown flags, a shadowed KV relation, changed column types
-  and a changed primary key. It checks other database sessions before apply.
-  Use an external maintenance fence. Validate the Fluxer build, triggers,
-  key encoding, migration markers and API behavior independently.
-- Bucket maintenance requires both `--buckets` and `--apply`.
-- Channel moves require matching webhook ownership. Recovery checks the
-  replacement ID and channel. Thread moves require an active sync-created
-  mapping, the linked guild and parent, and matching webhook evidence.
-  Search invalidation is scoped to the affected guild.
-- Moving a thread rekeys related records, including native replies and
-  reference metadata. Cross-database commits are separate. Rehearse the
-  coordinated restore before moving any real thread.
-- The job uses privileged credentials. Keep them away from the bot.
+**Warning.** Follow [offline history repair](../operations.md#offline-history-repair) for safeguards, preparation and recovery before any write.
 
 ## Part B: name sync (goal 5)
 
@@ -182,10 +162,9 @@ Current safeguards are narrower than the original design goals.
 
 - **Discord copies of Fluxer messages keep their old name.** Discord stores the
   name on each webhook message and has no way to change it.
-- **Avatars are not covered yet.** A webhook copy stores an avatar hash. I have not
-  confirmed whether Fluxer stores webhook avatars per webhook. This needs research
+- **Avatars are not covered yet.** A webhook copy stores an avatar hash. It is unknown whether Fluxer stores webhook avatars per webhook. This needs research
   before avatars can follow.
 
 ### Access
 
-Use the [scoped role and approved target grants](../operations.md#enhanced-fluxer-access) for online maintenance. The offline job needs a separate administrative context. Never grant those privileges to the application. The bot represents reactions. Member reactions and [ownership changes](native-authors.md) remain unsupported.
+Use the [scoped role and server registration](../operations.md#enhanced-fluxer-access) for online maintenance. The offline job needs a separate administrative context. Never grant those privileges to the application. The bot represents reactions. The tool cannot act as individual members. See [message ownership](../operations.md#message-ownership) for separate transfers.

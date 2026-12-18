@@ -1,20 +1,28 @@
 # Data handling for self-hosted installations
 
-The community operator chooses which routes and features to enable. Document the destination platforms, access rules, retention decisions and a private contact for data requests before connecting real users. This repository supplies software. It does not operate a shared chat or support service.
+Operators must tell members who can read each destination, how long data stays and how to make a private request. The software provides no shared hosting or support service.
 
-| Area | Stored or transferred information | Operator responsibility |
-| --- | --- | --- |
-| [Live relay](../src/modules/relay/messageRelay) | Copies of chat content and media, author labels, links between platforms and delivery evidence | Explain who can read each destination. Verify permissions before linking. Review gaps after missed events. |
-| [Queue](../src/modules/relay/MessageQueueService.ts) | Retry payloads, identifiers, outstanding reservations and receipts | The default retry window is five minutes. Failed records eligible for cleanup use the longer of the configured TTL and seven days. The queue retains payloads for automatic retries after an ambiguous send. A saved receipt allows linking without resending. |
-| [Dashboard](../src/modules/web/session.ts) | A session cookie and server-side account IDs, names, avatars, guilds, permissions and authorization state | Restrict access. Use HTTPS and unique session secrets. Cookie maximum age is 30 days. Logging out ends a session. It does not erase relay copies or identity mappings. |
-| [Identity](../src/modules/identity/flow.ts) | Verified account associations, challenge state, role and moderation synchronization data | Explain the consequences of linking and unlinking. Review pending cleanup. An association does not transfer post ownership. |
-| [Archive](../src/modules/archive) | Discord messages, metadata, member records, file references and deduplicated bytes on disk | Limit access to both the database and file volume. The archive can store data outside apply mode. Keep the feature off until the community approves its scope. |
-| Logs and backups | Operational events, identifiers and copies of the data above | Restrict access. Review logs for sensitive details before sharing. Encrypt backups and test restoration in isolation. |
+| Feature | What stays on file | What the operator should do |
+|---|---|---|
+| Live chat | The other server receives messages, media and author names. The bridge records which messages belong together. | Check who can see each destination. After downtime, compare both sides for missing edits and deletions. |
+| Retries | The database holds messages awaiting delivery. It may keep the destination message ID after removing the text. | Check [retention](design/relay-catch-up.md#channel-delivery) before promising deletion. |
+| Dashboard | A cookie lasts up to 30 days. The database stores login details, IDs, names, avatars, servers and permissions. | Use HTTPS and a unique signing key. Signing out ends the session but leaves messages and linked accounts intact. |
+| Account linking | The bridge saves linked accounts, confirmation requests, roles and moderation records. | Check for roles still awaiting removal after unlinking. |
+| Message ownership | The database tracks transfers in `addon_ownership_jobs` and `addon_ownership_copies`. | Tell members that past and future messages can appear under their Fluxer names. Unlinking leaves completed transfers intact. |
+| Name sync | The archive keeps Discord profile details. The bridge updates display names in Fluxer. | Register only approved servers with the [installer](operations.md#enhanced-fluxer-access). |
+| Webhook rotation | The database holds replacement credentials in `fluxer_webhook_rotations` until the change finishes. | Protect database access, logs and backups like passwords. |
+| Archive | The bridge saves Discord messages, member details and file references in PostgreSQL. Messages can share files on disk. | Get community approval before enabling storage. Restrict access to both locations. The archive runs even during previews. |
+| Logs and backups | Logs can identify people. Backups can contain all these records. | Restrict access, check logs before sharing, encrypt backups and test recovery in isolation. |
 
 ## Opt-out and deletion
 
-When identity commands are enabled, send `history-optout` to the bot by direct message. See the [command implementation](../src/modules/identity/flow.ts). This affects imported history and archive handling. Do not assume every existing destination post, backup or log changed. Redaction can retain metadata and files still referenced by other messages.
+With account linking and history import enabled, [member DM commands](members.md#dm-commands) support edits, deletion and opt-out. After `history-optout`, future imports omit name, avatar and text. Future ownership transfers skip that person. The archive hides the text and removes links to the files. Metadata, shared files, earlier copies, logs and backups can remain. Live relay continues.
 
-For a deletion or access request, contact the operator privately. Verify the requester's identity. Check both platforms, stored copies, failed jobs, file references and backups. Use supported application controls. Escalate incomplete or unsupported cases. Keep a record of unresolved items without copying message text into a ticket.
+1. Accept requests privately.
+2. Verify the requester's identity.
+3. Check both platforms, stored copies, failed jobs, file references and backups.
+4. Use the [bot commands](members.md#dm-commands) or the platform’s deletion controls.
+5. Send unresolved message IDs and the action still needed privately to the administrator of the affected service.
+6. Record unresolved items without copying message text into a ticket.
 
-[Historical review](operations.md#historical-archive-reconciliation) can detect missed changes in selected channels. Keep deletion and opt-out records available during restoration. Reapply them before allowing anyone to read restored content. Archive and backup retention periods require a separate policy review. This release sets no new purge schedule.
+[Historical review](operations.md#historical-archive-reconciliation) can detect missed changes in selected channels. Keep deletion and opt-out records available during restoration. Reapply them before allowing anyone to read restored content. Set a retention policy for archives and backups.

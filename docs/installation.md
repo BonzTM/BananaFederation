@@ -1,74 +1,76 @@
 # Fresh installation
 
+This guide takes server owners from a fresh installation to a working bridge. Start with private channels before connecting your community.
+
+## Before you start
+
 PostgreSQL is required. The [all-in-one setup](../docker-compose-aio.yml) starts PostgreSQL 16 for you. Use Docker with Compose, a Discord server and a Fluxer community you administer. Use fresh storage for this procedure. For an existing bridge, follow the [cutover runbook](migrating-from-bifrost.md).
 
-## From SQLite
+The base relay needs no dashboard, archive or Fluxer database login. Run commands from the checkout root in one shell.
 
-**Warning.** BananaFederation no longer reads SQLite. There is no supported automatic conversion. The SQLite file holds server and channel links, message links and queued deliveries. Starting fresh loses those message links. Edits and deletes of old messages will no longer mirror.
+<a id="configure-the-bots"></a>
+## Create the bots
 
-Let the old bridge drain its queue. Stop it and back up the file. For a fresh start, [install with PostgreSQL and re-link servers and channels](#configure-the-bots). Any remaining queued work stays in the old file.
+**Warning.** Anyone with a token can act as the bot. Give each bridge its own bot applications. Keep credentials outside version control.
 
-## Settings
-
-The bridge reads [settings](../src/core/config/config.ts) once at startup. Invalid values stop startup. The bridge lists all problems together, including invalid switches and limits for disabled features. Use `true`, `1`, `yes`, `false`, `0` or `no` for switches. Case does not matter. Remove surrounding spaces. Restart after changing settings.
-
-Leave `BF_FLUXER_HEALTH_URL` empty unless you want to send status updates to an uptime monitor. The bridge reconnects automatically after repeated gateway failures. Setting the URL makes repeated Fluxer REST failures trigger a reconnect too.
-
-Run bridge commands from a human account in a server channel. When account linking is enabled, DM the bot `link` without the command prefix.
-
-### Typing indicators
-
-Set `BF_RELAY_TYPING=true` and restart to relay typing in both directions. The default is `false`.
-This adds Discord’s non-privileged [GuildMessageTyping intent](https://docs.discord.com/developers/events/gateway#gateway-intents).
-People in the linked channel see the bridge bot typing. Neither platform lets the bot display the remote person’s name.
-The bridge sends no message. It skips DMs, threads and bots. Like live messages, typing ignores `BF_ADDONS_EXCLUDE_CHANNELS`.
-
-[Discord](https://docs.discord.com/developers/resources/channel#trigger-typing-indicator) and the [Fluxer client](https://github.com/fluxerapp/fluxer/blob/1081e1b19e9b56e14e7a371214f1311556dea8b8/fluxer_app/src/features/typing/rolling/TypingSendThrottle.ts) expire indicators after 10 seconds.
-The bridge allows one send per destination channel every 8 seconds, matching Fluxer’s refresh interval. It drops failed indicators without queueing or retrying them.
-
-## Configure the bots
-
-**Warning.** Tokens allow live writes. Never share applications with another running bridge. Keep credentials outside version control.
+### Discord bot
 
 1. Create a bot application in the Discord developer portal.
 2. Enable Message Content for the Discord bot.
-3. Enable Server Members before turning on identity sync.
-4. Create a bot application on the intended Fluxer instance.
-5. [Pull a published image](#container-images) or build the local image from the repository root with `docker build -t bananafederation:local .`.
-6. Create a private environment file with `install -m 600 .env.example .env`.
-7. Set `BF_DISCORD_TOKEN` and `BF_FLUXER_TOKEN` to the respective bot tokens.
-8. Set `BF_DISCORD_APP_ID` and `BF_FLUXER_APP_ID` to the application IDs for the invite links.
-9. For self-hosted Fluxer, set `BF_FLUXER_BASE_URL` to the browser origin, such as `https://chat.example.org`.
 
-The [Discord client](../src/wiring/discordEvents.ts) requests Guilds, Guild Messages and Message Content. [Add-ons](../src/core/modules/intents.ts) request additional intents. The [Fluxer client](../src/wiring/fluxerEvents.ts) sets intents to zero. The [example](../.env.example) lists URL overrides and optional owner IDs. The two token settings also accept a `_FILE` suffix with a readable, read-only container path.
+**Warning.** Account linking (identity) needs permission to receive Discord member updates. Without it, Discord refuses the bot’s login and messages stop crossing.
 
-## Container images
+3. Enable Server Members before turning on account linking.
 
-The [publishing workflow](../.github/workflows/image.yml) targets Linux amd64 and pushes to `ghcr.io/bonztm/bananafederation`.
+### Fluxer bot
 
-- Pushes to `main` publish `edge` and `sha-<first seven commit hex digits>`.
-- Published releases use the release tag without its leading `v` (for example, `v1.2.3` becomes `1.2.3`). Only stable releases also update `latest`.
-  The names `edge`, `latest` and the prefix `sha-` are reserved.
-- Manual runs publish only `sha-<first seven commit hex digits>`.
+1. Create a dedicated bot on the intended Fluxer instance.
+2. Save both application IDs and tokens privately.
 
-`edge` is an unreleased build of `main`. Publishing runs independently of the [verification workflow](../.github/workflows/code-quality.yml).
-Before deploying it, confirm that verification passed for the same commit.
+### Permissions by feature
 
-The image is public and needs no sign-in. If you publish from a private fork, its package is private:
-use a personal access token with `read:packages`, kept in a private file at `$HOME/.config/ghcr-token` outside the checkout. Never put the token on the command line.
+**Warning.** Never grant Administrator. Restrict the bots to the intended channels. Manage Messages lets a bot delete messages written by members.
 
-Pin both the tag and digest for deployments. The [bridge service](../docker-compose.yml) sets `pull_policy: never`.
+The invite requests **only the base relay row** on both platforms. Add the other permissions by hand for the features you use. Check channel overrides. For role changes and moderation, put the bot’s highest role above the roles it manages and above the highest role of each member it must change.
 
-1. Copy the full `ghcr.io/bonztm/bananafederation:<tag>@sha256:<digest>` reference from the workflow job summary.
-2. Export it as `BF_IMAGE` in the shell that runs Compose.
-3. For a private package only, sign in with `docker login ghcr.io --username "YOUR_GITHUB_USERNAME" --password-stdin < "$HOME/.config/ghcr-token"`.
-4. Run `docker pull "$BF_IMAGE"` before starting Compose.
+| Feature | What the bot needs |
+|---|---|
+| Base relay | View Channel and Read Message History let the bot find messages. Send Messages and Embed Links let it reply with formatted cards. Attach Files allows uploads. Manage Webhooks lets it create the channel connections used to post messages. Manage Messages lets it mirror deletions. |
+| Threads and forums | Grant Send Messages in Threads and Manage Threads on both sides for replies, settings and locks. Grant Create Public Threads or Create Private Threads wherever the bot creates that type of thread. |
+| Pins and reactions | Grant Pin Messages and Add Reactions on both servers. Keep Read Message History enabled. |
+| Server sync | On Fluxer, grant Manage Guild, Manage Channels and Manage Roles to copy settings and permissions. Grant Create Expressions and Manage Expressions to copy emoji and stickers. |
+| Account linking | Discord needs Ban Members to check bans. On Fluxer, grant Manage Nicknames, Manage Roles, Ban Members and Moderate Members so the bot can update profiles, roles, bans and timeouts. |
+| History import | Give the Discord bot View Channel and Read Message History in every source. Give the Fluxer bot Manage Webhooks on destination channels and Pin Messages to restore pins. To put older conversations in locked history threads, grant Create Public Threads, Send Messages in Threads and Manage Threads on the parent. |
+| Archive | Give the Discord bot View Channel and Read Message History wherever it collects messages. The archive needs no Fluxer permissions. |
+
+<a id="container-images"></a>
+## Get the image
+
+The Linux amd64 image is public and needs no sign-in. You can also [build locally](../CONTRIBUTING.md#build-an-isolated-candidate).
+
+| Tag | Which build it selects |
+|---|---|
+| `sha-<7 hex digits>` | The first seven digits of the commit identify a main branch or manual build. |
+| `edge` | This follows the latest build of the main branch. |
+| Release number | Drop the leading `v` from the release tag. Only stable releases update `latest`. |
+
+**Warning.** Check that verification passed for the same commit. Image publishing runs separately. Never put registry tokens on the command line.
+
+1. Open the matching successful run in [GitHub Actions](https://github.com/BonzTM/BananaFederation/actions/workflows/image.yml).
+2. Copy the image reference with its tag and digest from the run summary. The digest pins the exact image even if the tag changes.
+3. In the shell you use for Compose, run `export BF_IMAGE='ghcr.io/bonztm/bananafederation:<tag>@sha256:<digest>'` with those values.
+4. Only for a private fork, use a token with `read:packages` in a private file outside the checkout. Run `docker login ghcr.io --username "<username>" --password-stdin < "$HOME/.config/ghcr-token"`.
+5. Run `docker pull "$BF_IMAGE"`. Compose does not pull the image for you.
 
 ## Choose one PostgreSQL setup
 
-**Warning.** Keep database owner credentials out of the bridge configuration. All [offline history](operations.md#write-boundaries) modes that use `--apply` require Fluxer owner credentials. Supply them only to the offline process. Preview with `--threads`. Review skipped threads even if other moves succeed.
+**Warning.** Keep database owner credentials out of the bridge configuration.
 
-Both Compose options use PostgreSQL and a local image. Set `BF_IMAGE` to override the local tag. The [database settings](../src/core/config/config.ts) default to `BF_DB_DIALECT=postgres`.
+**Warning.** The copy command replaces an existing environment file. Use an empty installation directory or preserve the current file first.
+
+1. Create the private template copy with `install -m 600 .env.example .env`.
+
+Keep the same `COMPOSE_FILE` value in `.env` and in your shell. Include `archive.yml` and `dashboard.yml` when you use those overrides. For example, on Linux with the bundled database and both overrides, save `COMPOSE_FILE=docker-compose-aio.yml:archive.yml:dashboard.yml`. Otherwise a new shell can select a different project or omit an override.
 
 ### New database with Compose
 
@@ -94,69 +96,158 @@ Both Compose options use PostgreSQL and a local image. Set `BF_IMAGE` to overrid
 
 Use a host reachable from inside the bridge container. The [bridge-only service](../docker-compose.yml) persists `/config` and publishes no ports.
 
-## Start and link
+<a id="settings"></a>
+## Configure `.env`
+
+1. Set `BF_DISCORD_TOKEN` and `BF_FLUXER_TOKEN` in `.env` or use [secret files](configuration.md#file-settings-and-modes).
+2. Set `BF_DISCORD_APP_ID` and `BF_FLUXER_APP_ID` for invites.
+3. For self-hosted Fluxer, set `BF_FLUXER_BASE_URL` to the web origin.
+4. Check that UID 1000 can write to `/config`.
+
+<a id="start-and-link"></a>
+## Start and check
 
 1. Validate with `docker compose config -q`.
 2. Start with `docker compose up -d`.
-3. Inspect `docker compose logs bananafederation` for `Database migrations up to date.` and both bot invite links. A fresh database runs base migrations through `00004-message-link-channel-index.js`.
+3. Inspect `docker compose logs bananafederation` for `Database migrations up to date.` and both bot invite links. A fresh database runs base migrations through `00005-webhook-token-pending.js`.
 4. Install each bot in its intended server using the logged link.
-5. Check View Channel, Send Messages, Embed Links, Attach Files, Read Message History and Manage Webhooks on both test channels.
-6. Check [readiness](operations.md#diagnostics).
+5. Verify [effective permissions](#permissions-by-feature) in both test channels.
+
+### Check readiness
+
+Use your configured metrics port if different. Expect 204. For 503 see [diagnostics](operations.md#diagnostics).
+
+    docker compose exec bananafederation node -e "fetch('http://127.0.0.1:9091/readyz').then(r=>{console.log(r.status);process.exit(r.status===204?0:1)})"
+
+## Link servers and channels
 
 **Warning.** Linking activates live relay even with add-ons disabled. Use private channels with matching audiences. Each server needs someone with Manage Guild (Manage Server) to approve the bridge. Channel linking requires Manage Webhooks.
 
-7. In Discord, send `!b link <fluxer-guild-id>` with the numeric community ID.
-8. Verify the community and give the eight-character code to its administrator.
-9. Have that administrator send `!b link accept <code>` in that Fluxer community within 10 minutes. Check the success reply there.
-10. In the intended Discord channel, send `!b link <fluxer-channel-id>`.
-11. Verify the proposed channel.
-12. Send `!b link confirm`.
-13. Check the destination with `!b list`.
-14. Test sends, edits and deletes in both directions.
+1. [Link the servers](commands.md#link-two-servers).
+2. [Link the private channels](commands.md#link-a-channel-pair).
+3. Check both directions with a message, reply, file, edit and deletion.
 
-Only the accepting server receives the success reply. The requesting server gets no automatic notice. Run `!b list` there to check the new bridge. Before the first channel pair, it reports “No channel links found for this server.”
+## Optional features
 
-You can also request from Fluxer and accept in Discord. A restart cancels pending server requests. Request a new code if the old one expires.
+Set `BF_ADDONS_ENABLED=true` for server sync, history, identity, archive, name sync or message ownership. Choose features in [configuration](configuration.md#optional-features). Check [what each feature changes](operations.md#write-boundaries) before recreating the service.
 
-Confirm each channel link or unlink within five minutes from the same account on the same server and platform. A new preview for that command replaces your previous preview there.
+A dry-run previews server changes. Apply mode makes them. The ordinary relay sends messages in both modes.
 
-To remove a bridge, use `!b list` to check the remote ID. Send `!b unlink <id>` on the linked server. A channel ID removes one pair. **A guild ID removes the entire bridge and all its channel links.** Check the preview before sending `!b unlink confirm`.
+### Typing indicators
 
-Link and autolink check both channels before creating webhooks. If a pair fails, the bridge tries to delete its new webhooks. Guild unlink stops if it cannot list channels and removes the database rows in one transaction. Unlink deletes webhooks only after database removal succeeds. Check the logs for cleanup failures and remove any leftover webhooks on the affected platforms.
+Set `BF_RELAY_TYPING=true` and recreate the service for [bot typing](configuration.md#file-settings-and-modes).
 
-## Optional add-ons and Fluxer database access
+### Dashboard
 
-The base relay needs no Fluxer database credentials. Set `BF_ADDONS_ENABLED=true` and the desired feature flags in `.env`. For archive, mount a private writable volume at the absolute `BF_ARCHIVE_DIR` before enabling it. UID 1000 must own or have write access to both storage directories.
+Follow [dashboard setup](dashboard.md) for OAuth and private access.
+
+### Archive
+
+**Warning.** The archive stores personal data even in dry-run. Review [privacy](privacy.md) first. Use one writer and a private path without symlinks.
+
+1. Add this volume in a Compose override named `archive.yml`. The service root filesystem is read-only.
+
+```yaml
+services:
+  bananafederation:
+    volumes:
+      - bananafederation_archive:/archive
+volumes:
+  bananafederation_archive:
+```
+
+2. Include the override with `export COMPOSE_FILE="$COMPOSE_FILE:archive.yml"` on Linux.
+Keep the override in the Compose file list whenever you manage this installation.
+
+**Warning.** Use this only on the fresh archive volume. Never change ownership of the PostgreSQL volume or Docker’s parent directory.
+
+3. Give the service user ownership of the empty archive directory. This one-off container adds only the capability needed to change ownership.
+
+```sh
+docker compose run --rm --no-deps --user 0 --cap-add CHOWN --entrypoint chown bananafederation 1000:1000 /archive
+```
+
+4. Set `BF_ARCHIVE_DIR=/archive`.
+5. Set `BF_ADDONS_ENABLED=true` and `BF_ADDON_ARCHIVE=true`.
+6. Recreate the service with `docker compose up -d bananafederation`.
+
+<a id="optional-add-ons-and-fluxer-database-access"></a>
+### Fluxer database features
+
+#### Name sync
 
 **Warning.** Name maintenance can modify Fluxer data. Apply mode can also change community structure. Review the [write boundaries](operations.md#write-boundaries) first. Never supply the Fluxer owner login to the bridge.
 
-The bridge requires `public.fluxer_kv`. Fluxer can use a different table name or schema. If `public.fluxer_kv` is absent, the [installer](../deploy/fluxer-bridge.sql) stops with `relation "public.fluxer_kv" does not exist`. Without an installed check, name sync reports `storage_contract missing`. If the check already exists, it reports `missing relation or columns for public.fluxer_kv`. Name sync blocks writes in both cases. Verify that Fluxer actually uses this relation before enabling maintenance.
+Name sync updates names on older Discord messages in Fluxer. Enable the archive to include live messages and threads. Without it, only messages brought over by history import qualify.
 
-1. Create a dedicated unprivileged `bananafederation_bridge` login on self-hosted Fluxer.
-2. As Fluxer owner, follow [enhanced Fluxer access](operations.md#enhanced-fluxer-access) for each linked guild. Re-run `deploy/fluxer-bridge.sql` when the bridge reports an older installer version. By default it removes webhook rotation and message ownership for all registered guilds.
+In the Fluxer database, run `SELECT to_regclass('public.fluxer_kv');`. A null result means the table is missing. Confirm that Fluxer uses this table before continuing. Stop if the installer reports `relation "public.fluxer_kv" does not exist` or the bridge reports `storage_contract missing` or `missing relation or columns for public.fluxer_kv`. See [storage checks](operations.md#name-sync-storage-checks).
+
+**Warning.** Never pass passwords through the installer. It rejects privileged roles and memberships. Use the Fluxer owner's interactive psql session.
+
+1. Create a dedicated login.
+
+```sql
+CREATE ROLE bananafederation_bridge LOGIN;
+\password bananafederation_bridge
+```
+
+**Warning.** The default installer removes rotation and ownership across registered servers. Preserve required options on every run.
+
+2. [Install restricted access](operations.md#enhanced-fluxer-access) for each linked server.
 3. Set `BF_FLUXER_DB_HOST`, `BF_FLUXER_DB_PORT`, `BF_FLUXER_DB_NAME`, `BF_FLUXER_DB_USER` and `BF_FLUXER_DB_PASS` or `BF_FLUXER_DB_PASS_FILE`.
 4. Enable `BF_ADDON_GUILD_SYNC=true` and `BF_ADDON_NAME_SYNC=true` with add-ons enabled.
 5. Recreate the bridge with `docker compose up -d bananafederation`.
-6. Check the startup logs and confirm `addon_migrations` reaches `00023-history-results`. The migrations create ownership tables even when transfers are disabled. Review the [first history notice after upgrade](operations.md#history-import-results).
-7. Review the dry-run plan for the Discord-led link before allowing changes.
-8. Set `BF_ADDONS_ALLOW_APPLY=true` only for approved changes.
-9. Recreate the bridge to load the setting.
-10. As Discord server owner, send `!b sync mode apply` for the approved link.
+6. Run `docker compose logs bananafederation`. On first setup, look for `00023-history-results` in `[addons] Applied migrations:`. The bridge creates ownership tables even when transfers are off.
+7. As the Discord server owner or `BF_DISCORD_OWNER_ID`, run `!b sync channel here` in a private Discord channel that the bridge does not relay.
+8. Run `!b sync status` there to review the proposed changes from Discord to Fluxer.
 
-### Optional webhook rotation
+**Warning.** Allowing changes can also activate other servers that already selected apply mode. Check all linked servers first.
 
-Version 2 remains sufficient for name sync and message transfers. For [offline Fluxer token rotation](operations.md#rotate-a-fluxer-webhook-token), apply base migration `00005-webhook-token-pending.js` through normal startup. This creates the recovery table for linked and history-import webhooks.
-Use installer 3 with `-v webhook_rotation=on` only during maintenance.
-Retain `-v message_ownership=on` independently if needed. Use the dedicated bridge login for the command.
+9. Set `BF_ADDONS_ALLOW_APPLY=true` only after approval.
+10. Run `docker compose up -d bananafederation`.
+11. Run `!b sync mode apply` in the approved server’s admin channel.
 
-### Optional message ownership
+#### Webhook token rotation (optional)
 
-**Upgrade order matters.** Deploy the new image before running its installer. The previous image pauses message transfers on the extended layout. To roll back, restore the SQL extracted from the previous image before starting that image. Follow the [upgrade and rollback commands](operations.md#upgrade-or-roll-back-post-ownership).
+A webhook lets the bridge post in a channel. Rotate its secret token to replace a leaked credential while keeping control of earlier messages.
 
-**Warning.** This grants members edit and deletion rights over existing copies.
-Read the [rollout and reversal procedure](operations.md#message-ownership) before granting access.
-Leave `BF_ADDON_MESSAGE_OWNERSHIP=false` unless you administer Fluxer.
-Enable add-ons, identity and name sync. Configure the dedicated Fluxer database login above.
-Re-run [the version 3 installer](../deploy/fluxer-bridge.sql) with `-v message_ownership=on` before enabling the switch in dry-run mode.
-Use the Discord archive for relay, thread and starter attribution.
-History import keeps its own author records.
+- The bridge creates the storage it needs on its own when it starts. You do not run anything for it.
+- Rotation also needs the installer option `-v webhook_rotation=on`. Turn the option on only for the maintenance window. Run the installer again without it afterwards.
+- For the procedure, see [Rotate a Fluxer webhook token](operations.md#rotate-a-fluxer-webhook-token).
+
+#### Message ownership (optional)
+
+Message ownership makes linked members the authors of the Fluxer copies of their Discord messages. After the transfer, they can edit and delete those copies on Fluxer.
+
+**Warning.** With ownership installed, anyone who controls the bridge host can make text appear under a real member's name and avatar. Turn it on only if you administer the Fluxer instance. Read [Message ownership](operations.md#message-ownership) first and tell your members before you start.
+
+Ownership has these requirements.
+
+- Self-hosted Fluxer and the restricted Fluxer database login from Name sync.
+- `BF_ADDONS_ENABLED`, `BF_ADDON_IDENTITY` and `BF_ADDON_NAME_SYNC` set to `true`. With add-ons enabled, startup fails if ownership lacks identity or name sync.
+- `BF_ADDON_ARCHIVE=true` if you want live and thread copies transferred. Without the archive, the bridge transfers only copies made by history import.
+
+**Warning.** Every installer run without `-v message_ownership=on` removes ownership for all registered servers. Add the option to every run while you use ownership.
+
+**Warning.** Start the target bridge image before you run its installer. If you run the target installer first, the older image pauses message transfers.
+
+1. Start the target image.
+2. [Copy the installer out of that image](operations.md#enhanced-fluxer-access).
+3. As the Fluxer database owner, run the installer once for each linked server with `-v message_ownership=on`. If you use rotation, also add `-v webhook_rotation=on`.
+4. In `.env`, set `BF_ADDONS_MODE=dry-run` and `BF_ADDONS_ALLOW_APPLY=false`.
+5. Set `BF_ADDON_MESSAGE_OWNERSHIP=true`.
+6. Recreate the bridge with `docker compose up -d bananafederation`.
+7. Continue with [Enable ownership](operations.md#enable-ownership) to review the preview and allow transfers.
+
+To go back to the prior image, follow [Upgrade or roll back post ownership](operations.md#upgrade-or-roll-back-post-ownership).
+
+<a id="from-sqlite"></a>
+## Moving from SQLite
+
+**Warning.** BananaFederation cannot read SQLite. There is no supported automatic conversion. The SQLite file holds server and channel links, message links and queued deliveries. Starting fresh loses those message links. Edits and deletes of old messages will stop mirroring.
+
+1. Let the old bridge drain its queue.
+2. Stop it.
+3. Back up the SQLite file. Remaining queued work stays there.
+4. [Install with PostgreSQL](#configure-the-bots).
+5. Link the servers and channels again.

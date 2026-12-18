@@ -1,11 +1,10 @@
 # Design: two-way thread settings
 
-Status: built in `src/modules/threads/threadSettings.ts`.
+This record explains how the [thread settings code](../../src/modules/threads/threadSettings.ts) resolves conflicting edits.
 
 ## Scope
 
-A bridge goes both ways. Messages already relay both ways. Thread and forum
-post settings now sync both ways too.
+Members can change thread and forum post settings on either platform.
 
 - Two-way: a thread's `name`, `archived`, `locked`, `tags`, `pinned`,
   `rateLimitPerUser` and `autoArchiveDuration`.

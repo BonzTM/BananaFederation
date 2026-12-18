@@ -1,3 +1,4 @@
+import { RELAY_PERMISSIONS } from '../../../core/platforms/permissions';
 import type StatsService from '../stats/StatsService';
 import type { DbStatsService } from '../DbStatsService';
 import { formatDuration } from './duration';
@@ -36,7 +37,7 @@ export function reportLinks(
     generateFluxerBotInviteLink: (id: string, permissions: string) => string,
     generateDiscordBotInviteLink: (id: string, permissions: string) => string
 ) {
-    const perms = '536947712';
+    const perms = RELAY_PERMISSIONS;
     const inviteValue = `[Fluxer](${generateFluxerBotInviteLink(FLUXER_APP_ID, perms)}) | [Discord](${generateDiscordBotInviteLink(DISCORD_APP_ID, perms)})`;
 
     const buildValue = GIT_COMMIT

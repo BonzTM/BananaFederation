@@ -9,8 +9,8 @@ for (const platform of ['discord', 'fluxer']) {
     const request = path + 'platform=' + platform;
     const base =
         platform === 'discord'
-            ? 'https://discord.com/oauth2/authorize?client_id=10&permissions=536947712&integration_type=0&scope=bot'
-            : 'https://web.fluxer.app/oauth2/authorize?client_id=20&scope=bot&permissions=536947712';
+            ? 'https://discord.com/oauth2/authorize?client_id=10&permissions=536996864&integration_type=0&scope=bot'
+            : 'https://web.fluxer.app/oauth2/authorize?client_id=20&scope=bot&permissions=536996864';
     const invalid = { error: 'guildId must contain 15 to 25 digits' };
     for (const user of [...sessions, 'neither', 'onlyD', 'onlyF'] as const) {
         check(request, { user }, 200, { url: base });
