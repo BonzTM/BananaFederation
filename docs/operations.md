@@ -542,7 +542,7 @@ The ownership function limits each lock wait to three seconds. Preview takes no 
 
 ### Upgrade or roll back post ownership
 
-**Deploy the new bridge image first.** The previous image rejects the extended channel layout and pauses message transfers if you install the new SQL first. Both installers can report version 3.
+**Deploy the new bridge image first.** The previous image rejects the extended channel layout and pauses message transfers if you install the new SQL first.
 
 Use verified local image references for `NEW_IMAGE` and `PREVIOUS_IMAGE`. Set `GUILD_ID` and `BOT_ID` to the registered Fluxer IDs. Run psql as the Fluxer owner. Repeat the installer command per guild. Preserve any custom `-v bridge_role=...` and add `-v webhook_rotation=on` if rotation must remain enabled. Stop on any error.
 
@@ -559,13 +559,18 @@ docker run --rm --network none --entrypoint cat "${NEW_IMAGE:?}" /app/deploy/flu
 psql -X -v ON_ERROR_STOP=1 -v guild_id="${GUILD_ID:?}" -v bot_id="${BOT_ID:?}" -v message_ownership=on -f "$sql_dir/new.sql"
 ~~~
 
-**For rollback, restore the previous installer before starting the previous image.** Stop the bridge first. Remove the thread grant by dropping the function the older installer does not know about. This affects all registered guilds and leaves transferred posts with their owners.
+**For rollback, resolve pending webhook rotations first.** Stop the bridge. If rotations are pending, [run recovery](#rotate-a-fluxer-webhook-token) with `--all --recover` using the current image. Confirm the `--all` preview shows zero pending rotations.
+
+If you never enabled message ownership, you can run the previous image without changing the installer.
+
+Otherwise, restore the previous installer before starting the previous image. Drop both functions that installer 2 cannot remove. This removes their grants for all registered guilds. Transferred posts keep their owners.
 
 ~~~sh
 sql_dir=$(mktemp -d)
 docker run --rm --network none --entrypoint cat "${PREVIOUS_IMAGE:?}" /app/deploy/fluxer-bridge.sql > "$sql_dir/previous.sql"
 docker compose stop bananafederation
-psql -X -v ON_ERROR_STOP=1 -c 'DROP FUNCTION IF EXISTS bananafederation.give_threads_to_member(text,text,text[],boolean)'
+psql -X -v ON_ERROR_STOP=1 -c 'DROP FUNCTION IF EXISTS bananafederation.give_threads_to_member(text,text,text[],boolean);'
+psql -X -v ON_ERROR_STOP=1 -c 'DROP FUNCTION IF EXISTS bananafederation.rotate_webhook_token(text,text,text,text,boolean);'
 psql -X -v ON_ERROR_STOP=1 -v guild_id="${GUILD_ID:?}" -v bot_id="${BOT_ID:?}" -v message_ownership=on -f "$sql_dir/previous.sql"
 BF_IMAGE="${PREVIOUS_IMAGE:?}" docker compose up -d bananafederation
 ~~~

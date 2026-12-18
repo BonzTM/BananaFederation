@@ -6,7 +6,6 @@
 
 - Message ownership now restores the OP label and owner controls for linked starters of Fluxer forum and media posts. Module migration 00022 tracks post transfers. Re-run installer 3 with `-v message_ownership=on` and [check bot permissions](docs/operations.md#enable-ownership).
 - Offline [Fluxer webhook token rotation](docs/operations.md#rotate-a-fluxer-webhook-token) for channel links and history imports with recovery and optional HTTPS checks. Installer 3 requires explicit opt-in. Base migration 00005 stores pending credentials.
-
 - Optional two-way typing indicators in linked channels. Set `BF_RELAY_TYPING=true` to show the bridge bot typing.
 - Name sync checks the Fluxer installer version and storage layout before writes. It retries automatically after a repair. Offline history repair uses the same layout check.
 - A documented migration path from the previous bridge on PostgreSQL.
@@ -51,7 +50,7 @@
 
 ### Security
 
-- Require `-v message_ownership=on` to grant message ownership. Running `deploy/fluxer-bridge.sql` without it removes the function for all registered guilds.
+- Require `-v message_ownership=on` to grant message ownership. Running `deploy/fluxer-bridge.sql` without it removes both ownership functions for all registered guilds. Webhook token rotation requires a separate option, `-v webhook_rotation=on`.
 - Hide link existence from unauthorized dashboard users. Restrict the owner check to the stats route.
 - Validate invite guild IDs and keep internal link errors out of dashboard responses.
 - Prevent cross-server unlink requests from revealing or deleting another server’s links or webhooks.
@@ -63,4 +62,6 @@
 
 ### Rollback
 
-Stop the candidate and isolate its storage. Preserve all receipts, newer activity and privacy decisions. Follow [coordinated recovery](docs/operations.md#coordinated-backup-and-restore). No earlier BananaFederation image or data downgrade is available.
+Follow the [rollback procedure](docs/operations.md#upgrade-or-roll-back-post-ownership) to run the previous image. This rollback neither requires nor supports a data downgrade (migration `down`).
+
+For data recovery, stop the candidate and isolate its storage. Preserve all receipts, newer activity and privacy decisions. Follow [coordinated recovery](docs/operations.md#coordinated-backup-and-restore).

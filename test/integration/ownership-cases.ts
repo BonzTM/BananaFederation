@@ -14,8 +14,8 @@ import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
 const tag = (value: string) => ({ __fluxer_type: 'bigint', value });
 const key = (...parts: unknown[]) =>
     parts.map((p) => JSON.stringify(p)).join('\u001f');
-const msg = '1565044763378319361';
-const native = '1565044763378319362';
+const msg = '1565000000000000001';
+const native = '1565000000000000002';
 const bot = '1564000000000000004';
 const guild = tag('100');
 const user = tag('801');
@@ -449,7 +449,7 @@ async function verifyCandidates(
 }
 
 type Check = (name: string, work: (f: Fixture) => Promise<void>) => void;
-const post = tag('1565044763378319363');
+const post = tag('1565000000000000003');
 const threadRequest =
     'SELECT * FROM bananafederation.give_threads_to_member($1,$2,$3::text[],$4)';
 function transfer(f: Fixture, apply = true) {

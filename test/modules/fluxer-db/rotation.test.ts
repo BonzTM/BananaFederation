@@ -710,3 +710,23 @@ it('documents rotation reasons and known database codes in one table', () => {
     );
     assert.deepEqual(documented, codes);
 });
+
+it('drops both version 3 functions before running installer 2', () => {
+    const rollback = readFileSync('docs/operations.md', 'utf8')
+        .split('**For rollback,')[1]
+        .split('~~~sh')[1]
+        .split('~~~')[0];
+    const install = rollback.indexOf('-f "$sql_dir/previous.sql"');
+    assert.ok(install > 0);
+    const cleanup = rollback.slice(0, install);
+    assert.ok(
+        cleanup.includes(
+            'DROP FUNCTION IF EXISTS bananafederation.give_threads_to_member(text,text,text[],boolean)'
+        )
+    );
+    assert.ok(
+        cleanup.includes(
+            'DROP FUNCTION IF EXISTS bananafederation.rotate_webhook_token(text,text,text,text,boolean)'
+        )
+    );
+});
