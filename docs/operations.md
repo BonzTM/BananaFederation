@@ -244,11 +244,13 @@ Take a [coordinated backup](#coordinated-backup-and-restore).
    | `--fluxer-channel <id>` | Link webhooks matching `channel_links."fluxerChannelId"` and import webhooks matching `addon_history_jobs."fluxerId"`. Archive thread IDs do not select the parent job. |
    | `--all` | All distinct webhook IDs. |
 
+   `--fluxer-channel` matches a history job by its current target channel, which can differ from the channel its import webhook was created on; `--webhook` and `--all` are exact.
+
    ~~~sh
    docker compose run --rm --no-deps bananafederation node dist/tools/rotateFluxerWebhook.js --webhook 333333
    ~~~
 
-4. Review the JSON lines. Preview counts distinct selected IDs (`webhooks`), IDs used by history (`history`), links (`links`), links sharing an ID with another link (`sharedLinks`), malformed credentials (`invalid`), pending rotations (`pending`) and disagreements (`conflicts`).
+4. Review the JSON lines. Preview, apply and recovery each print one summary line before any webhook results. Recovery selects only IDs with a rotation row. The summary counts distinct selected IDs (`webhooks`), IDs used by history (`history`), links (`links`), links sharing an ID with another link (`sharedLinks`), malformed credentials (`invalid`), pending rotations (`pending`) and disagreements (`conflicts`).
    For `credential_conflict`, reconcile the stored credentials and guild references privately before retrying.
    Resolve pending writes before applying. Investigate invalid credentials separately.
 5. Apply the same selection with HTTP verification.
@@ -274,8 +276,13 @@ Take a [coordinated backup](#coordinated-backup-and-restore).
 
 Each webhook line includes `webhook`, `storage` (link, history, both or an orphaned pending row), reference counts (`links`, `jobs`), a representative `link` and `channel`, and `outcome`.
 Failures include a fixed reason or SQLSTATE. A failed capability check provides an `action`.
-Exit 0 means success or no matches. Exit 1 means a setup, connection or other-session failure before processing.
-Exit 2 means at least one refusal, failed check or uncertain result. Review every line before retrying.
+Review every line before retrying.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Success, including an empty `--all` selection. |
+| 1 | Setup, connection or session check failed before processing. |
+| 2 | An explicit selector matched zero eligible webhooks, or a webhook was refused, failed a check or has an uncertain result. Check the summary and selector first. |
 
 | Outcome | Meaning and action |
 | --- | --- |
@@ -288,8 +295,41 @@ Exit 2 means at least one refusal, failed check or uncertain result. Review ever
 | `old_key_returned` | The last probe found multiple keys. Follow the duplicate procedure below. |
 | `api_failed` | The write stands. Check API routing, rate limits and credential status. The tool never rolls back an HTTP failure. Use `--check-api` only with `--apply`. |
 
-`BF010` covers a missing webhook, token mismatch or failed ownership or storage guard.
-Check registration, bot, channel and webhook ownership. For `55P03`, resolve lock contention before retrying.
+Read the reason with the outcome. A failure after promotion does not undo the write.
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `configuration_or_connection` | Arguments, settings or connection handling failed. | Check flags, database settings and the dedicated login. Disable debug logging. |
+| `https_required` | The API URL uses HTTP. | Configure an HTTPS API endpoint. |
+| `other_sessions` | Other bridge database sessions exist. | Stop the bridge and close other clients. |
+| `database_failure` | A database step failed outside individual webhook processing. | Check connectivity, migration 00005 and grants. Recover pending writes. |
+| `rotation_unavailable` | The role, installer or storage layout failed the capability check. | Check compatibility and grants. Repeat installer 3 with `-v webhook_rotation=on`. |
+| `credential_conflict` | References disagree on token or guild. | Reconcile references privately before retrying. |
+| `missing_guild` | No guild resolved for the webhook. | Check guild links and orphaned rotation rows. Restore the correct association. |
+| `invalid_token` | The stored token is missing or malformed. | Verify the credential privately against a trusted backup. |
+| `pending` | An unfinished rotation exists. | Run `--recover` before applying again. |
+| `invalid_candidate` | The replacement is malformed or equals the current token. | Check pending data privately or investigate token generation. Preserve pending rows. |
+| `unexpected_probe` | The probe returned an unexpected state. | Check installer compatibility and pending state. Recover outstanding writes and repeat preview. |
+| `unexpected_apply` | Apply returned a preview result. | Verify the installed function and preview again. |
+| `connection_lost` | Apply failed without a usable database code. | Check connectivity and confirm the recovery outcome before retrying. |
+| `operation_failed` | A webhook operation failed without a usable code. | Check for concurrent bridge changes. Recover pending writes. |
+| `probe_failed` | The final database check failed after promotion. | Restore connectivity and repeat preview before restart. |
+| `verification_failed` | HTTP verification failed after promotion. | Check routing, rate limits and old-token rejection privately. |
+| `BF010` | Missing webhook, token mismatch or failed ownership or storage guard. | Verify registration, bot, channel, webhook ownership and stored credential. |
+| `BF011` | Ambiguous webhook or key collision. | Follow the duplicate procedure below. |
+| `55P03` | A lock was unavailable. | Resolve contention and recover any pending rotation. |
+| `23502` | A required value was null. | Check required fields and schema compatibility. |
+| `23503` | A foreign key failed. | Check referenced records. |
+| `23505` | A unique key collided. | Investigate duplicate records privately. |
+| `23514` | A check constraint failed. | Verify stored values against the schema. |
+| `23P01` | An exclusion constraint failed. | Resolve conflicting records. |
+| `P0001` | The function rejected the request. | Check arguments and guild registration. |
+| `40001` | Concurrent transactions prevented serialization. | Stop competing writes and recover pending work before retrying. |
+| `40P01` | PostgreSQL detected a deadlock. | Remove competing writers and check pending state. |
+| `42501` | The role lacks permission. | Verify bridge login and installer grants. |
+| `42883` | The requested function signature is absent. | Verify installer version and enable rotation. |
+| Other five-character codes | The database or driver supplied another code. | Check the code in the database or driver documentation. Resolve the cause and recover pending writes. |
+
 For **`BF011` at any step**, keep the bridge stopped. Stop Fluxer writes.
 Have the Fluxer owner back up both databases and reconcile the duplicate webhook rows privately.
 Retain only the validated replacement row matching the bridge's pending or promoted credential.

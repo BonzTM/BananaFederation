@@ -1,3 +1,5 @@
+import { selected } from '../../../src/tools/rotationStore';
+import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
@@ -650,4 +652,61 @@ it('keeps pending on uncertain apply followed by a busy recovery lock', async ()
     );
     assert.equal(events, 'probe stage apply wait');
     assert.ok(output.includes('uncertain') && output.includes('55P03'));
+});
+
+for (const flags of [[], ['--apply'], ['--recover']]) {
+    for (const selector of [
+        ['--all'],
+        ['--link', link],
+        ['--webhook', '201'],
+        ['--fluxer-channel', '301'],
+    ]) {
+        const args = [...selector, ...flags];
+        it('reports an empty selection for ' + args.join(' '), async () => {
+            const { output, events } = await exercise(
+                { stop: 'empty' },
+                args,
+                selector[0] === '--all' ? 0 : 2
+            );
+            assert.equal(events, '');
+            assert.equal(output.split('\n').length, 1);
+            assert.equal(JSON.parse(output).webhooks, 0);
+        });
+    }
+}
+
+it('recovers only webhooks with a rotation row', async () => {
+    const { ports } = fake({
+        pending: next,
+        copies: [{ ...row, link: null, webhook: '202' }],
+    });
+    const hooks = await selected(ports.query, parseRotation(recover));
+    assert.deepEqual(
+        hooks.map((h) => h.webhook),
+        ['201']
+    );
+});
+
+it('documents rotation reasons and known database codes in one table', () => {
+    const source = ['webhookRotation', 'rotateFluxerWebhook']
+        .map((name) => readFileSync('src/tools/' + name + '.ts', 'utf8'))
+        .join('\n');
+    const codes = new Set(
+        Array.from(
+            source.matchAll(
+                /(?:reason"?:\s*|\?\?\s*|api,\s*)['"]([a-z_]+)['"]|'([A-Z0-9]{5})'/g
+            ),
+            (m) => m[1] ?? m[2]
+        )
+    );
+    const table =
+        readFileSync('docs/operations.md', 'utf8')
+            .split('## Rotate a Fluxer webhook token')[1]
+            .split('\n## ')[0]
+            .split('| Code | Meaning | What to do |')[1]
+            ?.split('\n\n')[0] ?? '';
+    const documented = new Set(
+        Array.from(table.matchAll(/^\| `(\w+)` \|/gm), (m) => m[1])
+    );
+    assert.deepEqual(documented, codes);
 });

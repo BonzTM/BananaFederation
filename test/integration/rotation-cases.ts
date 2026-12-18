@@ -374,11 +374,21 @@ async function seedStores(bridge: Sequelize, historyOnly: boolean) {
             { bind: [group, old] }
         );
     for (const source of ['401', '402'])
-        await bridge.query(
-            `INSERT INTO addon_history_jobs(id,"guildLinkId",kind,"discordId","fluxerId",status,"importWebhookId","importWebhookToken","createdAt","updatedAt")
-        VALUES (gen_random_uuid(),$1,'channel',$2,'902','done','907',$3,now(),now())`,
-            { bind: [group, source, old] }
+        await bridge.query(insertJob, { bind: [group, source, old] });
+}
+const insertJob = `INSERT INTO addon_history_jobs(id,"guildLinkId",kind,"discordId","fluxerId",status,"importWebhookId","importWebhookToken","createdAt","updatedAt")
+        VALUES (gen_random_uuid(),$1,'channel',$2,'902','done','907',$3,now(),now())`;
+
+async function checkHistoryLock(bridge: Sequelize) {
+    await isolated(bridge, async (writer) => {
+        await writer("SET LOCAL lock_timeout = '250ms'");
+        await assert.rejects(
+            writer(insertJob, [group, '403', other]),
+            (error: unknown) =>
+                (error as { parent?: { code?: string } })?.parent?.code ===
+                '55P03'
         );
+    });
 }
 async function cleanupFlow(db: Sequelize, bridge: Sequelize) {
     await bridge.query(
@@ -405,6 +415,8 @@ async function race(bridge: Sequelize, mode: string, step: number) {
             `UPDATE channel_links SET "fluxerWebhookToken"=$1 WHERE "fluxerWebhookId"='907'`,
             { bind: [other] }
         );
+    if (mode === 'finish insert' && step === 2)
+        await bridge.query(insertJob, { bind: [group, '403', other] });
     if (mode === 'stage pending' && step === 1)
         await bridge.query(pending, { bind: [other] });
     if ((mode === 'finish pending' && step === 2) || mode === 'clear pending')
@@ -448,7 +460,11 @@ async function runFlow(
                     assert.equal(row.free, false);
                 }
                 await race(bridge, mode, step);
-                return store.transaction(work);
+                return store.transaction(async (query) => {
+                    await work(query);
+                    if (mode === 'finish lock' && step === 2)
+                        await checkHistoryLock(bridge);
+                });
             },
         },
         parseRotation([
@@ -457,9 +473,10 @@ async function runFlow(
             recovering ? '--recover' : '--apply',
         ])
     );
-    assert.ok(!/[A-Za-z0-9]{64}/.test(lines.join('')) && lines.length === 1);
+    assert.ok(!/[A-Za-z0-9]{64}/.test(lines.join('')) && lines.length === 2);
+    assert.equal(JSON.parse(lines[0]).webhooks, 1);
     if (mode === 'clear locked')
-        assert.ok(lines[0].includes('55P03') && lines[0].includes('uncertain'));
+        assert.ok(lines[1].includes('55P03') && lines[1].includes('uncertain'));
     return status;
 }
 async function verifyFlow(
@@ -502,7 +519,8 @@ async function verifyFlow(
                     : expected)
         );
     assert.ok(
-        state.jobs.length === 2 &&
+        state.jobs.length === (mode === 'finish insert' ? 3 : 2) &&
+            (mode !== 'finish insert' || state.jobs[2] === other) &&
             state.jobs[1] === expected &&
             state.jobs[0] ===
                 (['finish current', 'clear current'].includes(mode)
@@ -526,6 +544,8 @@ function flowCases(
         'stage pending',
         'finish current',
         'finish pending',
+        'finish insert',
+        'finish lock',
         'finish link current',
         'clear current',
         'clear pending',
@@ -537,7 +557,9 @@ function flowCases(
             await db().transaction((tx) => seed(queries(db(), tx)));
             try {
                 await seedStores(bridge(), mode === 'history');
-                const success = ['both', 'history'].includes(mode);
+                const success = ['both', 'history', 'finish lock'].includes(
+                    mode
+                );
                 const run = async () =>
                     assert.equal(
                         await runFlow(db(), bridge(), connect, mode),

@@ -304,8 +304,8 @@ export async function runRotation(
             return 1;
         }
         const links = await selected(ports.query, options);
-        if (!options.apply) ports.write(JSON.stringify(counts(links)));
-        if (!links.length) return 0;
+        ports.write(JSON.stringify(counts(links)));
+        if (!links.length) return options.selection[0] === '--all' ? 0 : 2;
         const db = ports.open();
         try {
             const problem = await rotationProblem(db);
