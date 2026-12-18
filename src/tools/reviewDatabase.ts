@@ -13,6 +13,14 @@ function required(env: NodeJS.ProcessEnv, key: string) {
 
 // Do not import the bot environment, initialize clients or run migrations.
 export function openReviewDatabase(env: NodeJS.ProcessEnv) {
+    return openOfflineDatabase(env, true);
+}
+
+export function openRotationDatabase(env: NodeJS.ProcessEnv) {
+    return openOfflineDatabase(env, false);
+}
+
+function openOfflineDatabase(env: NodeJS.ProcessEnv, readOnly: boolean) {
     const dialect = dialectSchema.safeParse(env.BF_DB_DIALECT);
     if (!dialect.success) throw new Error('Invalid database dialect');
     const port = toolPortSchema.safeParse(env.BF_DB_PORT);
@@ -34,9 +42,11 @@ export function openReviewDatabase(env: NodeJS.ProcessEnv) {
             dialectOptions: {
                 connectionTimeoutMillis: 10000,
                 statement_timeout: 30000,
+                ...(readOnly ? {} : { query_timeout: 32000 }),
                 lock_timeout: 5000,
                 options:
-                    '-c default_transaction_read_only=on -c search_path=pg_catalog,public,pg_temp',
+                    (readOnly ? '-c default_transaction_read_only=on ' : '') +
+                    '-c search_path=pg_catalog,public,pg_temp',
             },
         }
     );

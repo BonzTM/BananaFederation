@@ -1,3 +1,4 @@
+import { up as pendingToken } from '../../../src/core/db/migrations/00005-webhook-token-pending';
 import {
     migrationPreflight,
     queuePreflight,
@@ -165,6 +166,10 @@ async function rehearseUpgrade(db: Sequelize) {
         .getQueryInterface()
         .bulkDelete('queued_messages', { id: duplicate });
     await upgrade();
+    await pendingToken({
+        name: '00005-webhook-token-pending',
+        context: db.getQueryInterface(),
+    });
 }
 
 /** The cases that need only the relay's tables. */

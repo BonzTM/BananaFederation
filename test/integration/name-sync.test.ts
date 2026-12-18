@@ -1,3 +1,4 @@
+import { rotationCases, checkRotation } from './rotation-cases';
 import { ownershipCases, ownershipLifecycle } from './ownership-cases';
 import { storageProblem } from '../../src/modules/fluxer-db/layout';
 import { spawnSync } from 'node:child_process';
@@ -52,14 +53,14 @@ function bridgeFunctions(role = 'bananafederation_bridge'): string {
     const sql = readFileSync('deploy/fluxer-bridge.sql', 'utf8');
     return sql
         .slice(sql.indexOf('BEGIN;'))
-        .replace(/\\if :install_ownership[\s\S]*?\\endif/, '')
+        .replace(/\\if :install_(?:ownership|rotation)[\s\S]*?\\endif/g, '')
         .replace(/:'bridge_role'/g, `'${role}'`)
         .replace(/:"bridge_role"/g, `"${role}"`)
         .replace(":'guild_id'", "'100'")
         .replace(":'bot_id'", "'1564000000000000004'");
 }
 
-function install(ownership?: string) {
+function install(ownership?: string, rotation?: string) {
     const db = new URL(url ?? '');
     const result = spawnSync(
         'psql',
@@ -73,6 +74,9 @@ function install(ownership?: string) {
             ...(ownership === undefined
                 ? []
                 : ['-v', 'message_ownership=' + ownership]),
+            ...(rotation === undefined
+                ? []
+                : ['-v', 'webhook_rotation=' + rotation]),
             '-f',
             'deploy/fluxer-bridge.sql',
         ],
@@ -181,11 +185,11 @@ describe('name sync on Postgres', { skip: !url }, () => {
         install();
     });
 
-    async function checkFunctions(ownership: boolean) {
+    async function checkFunctions(ownership: boolean, rotation = false) {
         const [contract] = await fluxer.query(
             'SELECT installer_version FROM bananafederation.storage_contract()'
         );
-        assert.deepEqual(contract, [{ installer_version: 2 }]);
+        assert.deepEqual(contract, [{ installer_version: 3 }]);
         const functions = await fluxer.query<{
             name: string;
             definer: boolean;
@@ -209,6 +213,7 @@ describe('name sync on Postgres', { skip: !url }, () => {
                 'give_webhook_threads',
                 'guild_allowed',
                 'lower_created_buckets',
+                ...(rotation ? ['rotate_webhook_token'] : []),
                 'set_webhook_names',
                 'storage_contract',
             ]
@@ -219,7 +224,8 @@ describe('name sync on Postgres', { skip: !url }, () => {
                 fn.settings,
                 [
                     'search_path=pg_catalog, pg_temp',
-                    ...(fn.name === 'give_messages_to_member'
+                    ...(fn.name === 'give_messages_to_member' ||
+                    fn.name === 'rotate_webhook_token'
                         ? ['lock_timeout=3s']
                         : []),
                 ],
@@ -266,6 +272,29 @@ describe('name sync on Postgres', { skip: !url }, () => {
         }
         install();
         await checkDefault();
+    });
+
+    it('installs independent rotation and ownership grants and rejects bad options atomically', async () => {
+        for (const ownership of [undefined, 'on']) {
+            for (const rotation of ['on', undefined]) {
+                install(ownership, rotation);
+                for (const value of ['off', 'ON', 'true', '', 'unknown']) {
+                    assert.throws(
+                        () => install(undefined, value),
+                        /webhook_rotation must be on/
+                    );
+                }
+                await checkFunctions(!!ownership, !!rotation);
+                await checkRotation(fluxer, !!rotation);
+            }
+        }
+        install();
+    });
+
+    describe('with rotation enabled', () => {
+        before(() => install(undefined, 'on'));
+        after(() => install());
+        rotationCases(() => fluxer);
     });
 
     describe('with ownership enabled', () => {

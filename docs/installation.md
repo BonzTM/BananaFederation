@@ -133,7 +133,7 @@ The base relay needs no Fluxer database credentials. Set `BF_ADDONS_ENABLED=true
 The bridge requires `public.fluxer_kv`. Fluxer can use a different table name or schema. If `public.fluxer_kv` is absent, the [installer](../deploy/fluxer-bridge.sql) stops with `relation "public.fluxer_kv" does not exist`. Without an installed check, name sync reports `storage_contract missing`. If the check already exists, it reports `missing relation or columns for public.fluxer_kv`. Name sync blocks writes in both cases. Verify that Fluxer actually uses this relation before enabling maintenance.
 
 1. Create a dedicated unprivileged `bananafederation_bridge` login on self-hosted Fluxer.
-2. As Fluxer owner, follow [enhanced Fluxer access](operations.md#enhanced-fluxer-access) for each linked guild. Re-run `deploy/fluxer-bridge.sql` when the bridge reports an older installer version. By default it removes message ownership for all registered guilds.
+2. As Fluxer owner, follow [enhanced Fluxer access](operations.md#enhanced-fluxer-access) for each linked guild. Re-run `deploy/fluxer-bridge.sql` when the bridge reports an older installer version. By default it removes webhook rotation and message ownership for all registered guilds.
 3. Set `BF_FLUXER_DB_HOST`, `BF_FLUXER_DB_PORT`, `BF_FLUXER_DB_NAME`, `BF_FLUXER_DB_USER` and `BF_FLUXER_DB_PASS` or `BF_FLUXER_DB_PASS_FILE`.
 4. Enable `BF_ADDON_GUILD_SYNC=true` and `BF_ADDON_NAME_SYNC=true` with add-ons enabled.
 5. Recreate the bridge with `docker compose up -d bananafederation`.
@@ -143,12 +143,18 @@ The bridge requires `public.fluxer_kv`. Fluxer can use a different table name or
 9. Recreate the bridge to load the setting.
 10. As Discord server owner, send `!b sync mode apply` for the approved link.
 
+### Optional webhook rotation
+
+Version 2 remains sufficient for name sync and ownership. For [offline Fluxer token rotation](operations.md#rotate-a-fluxer-webhook-token), apply base migration `00005-webhook-token-pending.js` through normal startup.
+Use installer 3 with `-v webhook_rotation=on` only during maintenance.
+Retain `-v message_ownership=on` independently if needed. Use the dedicated bridge login for the command.
+
 ### Optional message ownership
 
 **Warning.** This grants members edit and deletion rights over existing copies.
 Read the [rollout and reversal procedure](operations.md#message-ownership) before granting access.
 Leave `BF_ADDON_MESSAGE_OWNERSHIP=false` unless you administer Fluxer.
 Enable add-ons, identity and name sync. Configure the dedicated Fluxer database login above.
-Re-run [the version 2 installer](../deploy/fluxer-bridge.sql) with `-v message_ownership=on` before enabling the switch in dry-run mode.
+Re-run [the version 3 installer](../deploy/fluxer-bridge.sql) with `-v message_ownership=on` before enabling the switch in dry-run mode.
 Use the Discord archive for relay, thread and starter attribution.
 History import keeps its own author records.

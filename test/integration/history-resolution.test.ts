@@ -1,3 +1,4 @@
+import { up as pendingToken } from '../../src/core/db/migrations/00005-webhook-token-pending';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, describe, it } from 'node:test';
@@ -51,6 +52,7 @@ async function setup() {
     } as Parameters<typeof baseline>[0];
     await baseline(ctx);
     await recovery(ctx);
+    await pendingToken(ctx);
     await runModuleMigrations(db, createRecordingLogger());
     return db;
 }

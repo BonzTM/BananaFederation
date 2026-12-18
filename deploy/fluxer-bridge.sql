@@ -24,6 +24,15 @@
 \else
     \set install_ownership false
 \endif
+\if :{?webhook_rotation}
+    SELECT :'webhook_rotation' COLLATE "C" = 'on' AS install_rotation \gset
+    \if :install_rotation
+    \else
+        DO $$ BEGIN RAISE EXCEPTION 'webhook_rotation must be on. Supply -v webhook_rotation=on or omit it.'; END $$;
+    \endif
+\else
+    \set install_rotation false
+\endif
 BEGIN;
 SELECT pg_catalog.set_config('bananafederation.bridge_role', :'bridge_role', true);
 CREATE SCHEMA IF NOT EXISTS bananafederation;
@@ -80,17 +89,18 @@ DROP FUNCTION IF EXISTS bananafederation.lower_created_buckets(jsonb);
 DROP TABLE IF EXISTS bananafederation.allowed_targets;
 
 DROP FUNCTION IF EXISTS bananafederation.give_messages_to_member(text, text, text[], text[], boolean);
+DROP FUNCTION IF EXISTS bananafederation.rotate_webhook_token(text,text,text,text,boolean);
 DROP FUNCTION IF EXISTS bananafederation.guild_allowed(text, text);
 DROP FUNCTION IF EXISTS bananafederation.storage_contract();
 
 -- Bump installer_version when the bridge requires a new installation.
 CREATE OR REPLACE FUNCTION bananafederation.storage_contract()
-RETURNS TABLE (installer_version integer, column_types jsonb, primary_key text, ownership_layout jsonb)
+RETURNS TABLE (installer_version integer, column_types jsonb, primary_key text, ownership_layout jsonb, rotation_layout jsonb)
 LANGUAGE sql STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $$
-    SELECT 2 AS installer_version,
+    SELECT 3 AS installer_version,
         (SELECT jsonb_object_agg(attname, format_type(atttypid, atttypmod))
          FROM pg_attribute WHERE attrelid = to_regclass('public.fluxer_kv')
          AND attnum > 0 AND NOT attisdropped),
@@ -131,7 +141,9 @@ AS $$
     "message_id",
     "channel_id"
   ]
-}'::jsonb;
+}'::jsonb,
+        '{"webhooks":["webhook_id","webhook_token","type","guild_id","channel_id","creator_id"],
+          "channels":["channel_id","soft_deleted","guild_id"]}'::jsonb;
 $$;
 
 REVOKE ALL ON FUNCTION bananafederation.storage_contract() FROM PUBLIC;
@@ -388,6 +400,108 @@ $$;
 
 REVOKE ALL ON FUNCTION bananafederation.give_messages_to_member(text, text, text[], text[], boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION bananafederation.give_messages_to_member(text, text, text[], text[], boolean) TO :"bridge_role";
+\endif
+
+\if :install_rotation
+CREATE FUNCTION bananafederation.rotate_webhook_token(
+    p_guild text, p_webhook text, p_current text, p_new text, p_apply boolean
+) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+SET lock_timeout = '3s'
+AS $$
+DECLARE
+    prefix CONSTANT text := '{"__fluxer_type":"bigint","value":"';
+    bot text;
+    p text;
+    old_key text;
+    new_key text;
+    candidate public.fluxer_kv%ROWTYPE;
+    hook public.fluxer_kv%ROWTYPE;
+    channel text;
+    guild jsonb;
+    already boolean;
+    changed integer;
+BEGIN
+    IF (p_guild COLLATE "C" ~ '^[0-9]{1,19}$'
+        AND p_webhook COLLATE "C" ~ '^[0-9]{1,19}$'
+        AND p_current COLLATE "C" ~ '^[A-Za-z0-9]{64}$'
+        AND p_new COLLATE "C" ~ '^[A-Za-z0-9]{64}$'
+        AND p_current COLLATE "C" <> p_new AND p_apply IS NOT NULL) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Invalid rotation arguments';
+    END IF;
+    IF p_guild::numeric > 9223372036854775807 OR p_webhook::numeric > 9223372036854775807 THEN
+        RAISE EXCEPTION 'Invalid rotation arguments';
+    END IF;
+    SELECT bot_id INTO bot FROM bananafederation.allowed_guilds WHERE guild_id = p_guild;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Guild not registered'; END IF;
+
+    guild := (prefix || p_guild || '"}')::jsonb;
+    p := prefix || p_webhook || '"}';
+    old_key := p || chr(31) || '"' || p_current || '"';
+    new_key := p || chr(31) || '"' || p_new || '"';
+    -- PostgresKvQueryExecutor.ts: VALUE_SEPARATOR and KEY_RANGE_UPPER (space).
+    -- Never use STRICT here: print_strict_params can include key material.
+    IF p_apply THEN
+        -- A fresh connection can wait out a timed-out writer before probing.
+        PERFORM pg_advisory_xact_lock(p_webhook::bigint);
+    END IF;
+    FOR candidate IN EXECUTE
+        'SELECT * FROM public.fluxer_kv WHERE table_name = ''webhooks''
+            AND row_key COLLATE "C" >= $1 AND row_key COLLATE "C" < $2 LIMIT 2'
+        || CASE WHEN p_apply THEN ' FOR UPDATE' ELSE '' END
+        USING p || chr(31), p || ' '
+    LOOP
+        IF hook.row_key IS NOT NULL THEN
+            RAISE EXCEPTION SQLSTATE 'BF011' USING MESSAGE = 'Ambiguous webhook';
+        END IF;
+        hook := candidate;
+    END LOOP;
+    IF hook.row_key IS NULL THEN RAISE EXCEPTION SQLSTATE 'BF010' USING MESSAGE = 'Webhook unavailable'; END IF;
+    already := hook.row_key COLLATE "C" = new_key;
+    channel := hook.row_data->'channel_id'->>'value';
+    IF NOT already AND hook.row_key COLLATE "C" <> old_key THEN
+        RAISE EXCEPTION SQLSTATE 'BF010' USING MESSAGE = 'Webhook unavailable';
+    END IF;
+    IF (hook.row_data->'webhook_id' = p::jsonb
+        AND hook.row_data->'webhook_token' = to_jsonb(CASE WHEN already THEN p_new ELSE p_current END)
+        AND hook.row_data->'type' = '1'::jsonb
+        AND hook.row_data->'guild_id' = guild
+        AND hook.row_data->'creator_id' = (prefix || bot || '"}')::jsonb
+        AND channel COLLATE "C" ~ '^(0|[1-9][0-9]{0,18})$'
+        AND hook.row_data->'channel_id' = jsonb_build_object('__fluxer_type','bigint','value',channel)
+        AND EXISTS (SELECT FROM public.fluxer_kv WHERE table_name = 'channels'
+            AND row_key = prefix || channel || '"}' || chr(31) || 'false'
+            AND row_data->'channel_id' = hook.row_data->'channel_id'
+            AND row_data->'soft_deleted' = 'false'::jsonb AND row_data->'guild_id' = guild
+            AND (expires_at IS NULL OR expires_at > now()))
+        AND hook.partition_key = hook.row_key AND hook.expires_at IS NULL AND hook.sort_id IS NULL
+    ) IS NOT TRUE THEN
+        RAISE EXCEPTION SQLSTATE 'BF010' USING MESSAGE = 'Webhook unavailable';
+    END IF;
+    IF already THEN RETURN 'already'; END IF;
+    IF NOT p_apply THEN RETURN 'would_rotate'; END IF;
+    UPDATE public.fluxer_kv SET row_key = new_key, partition_key = new_key,
+        row_data = row_data || jsonb_build_object('webhook_token', p_new), updated_at = now()
+        WHERE table_name = 'webhooks' AND row_key = old_key;
+    GET DIAGNOSTICS changed = ROW_COUNT;
+    IF changed <> 1 THEN RAISE EXCEPTION SQLSTATE 'BF010' USING MESSAGE = 'Webhook unavailable'; END IF;
+    RETURN 'rotated';
+EXCEPTION
+    WHEN unique_violation OR SQLSTATE 'BF011' THEN
+        RAISE EXCEPTION SQLSTATE 'BF011' USING MESSAGE = 'Ambiguous webhook';
+    WHEN SQLSTATE 'BF010' THEN
+        RAISE EXCEPTION SQLSTATE 'BF010' USING MESSAGE = 'Webhook unavailable';
+    WHEN raise_exception THEN
+        IF SQLERRM = 'Invalid rotation arguments' THEN RAISE EXCEPTION 'Invalid rotation arguments'; END IF;
+        IF SQLERRM = 'Guild not registered' THEN RAISE EXCEPTION 'Guild not registered'; END IF;
+        RAISE EXCEPTION 'Rotation failed';
+    WHEN OTHERS THEN
+        RAISE EXCEPTION USING ERRCODE = SQLSTATE, MESSAGE = 'Rotation failed';
+END;
+$$;
+REVOKE ALL ON FUNCTION bananafederation.rotate_webhook_token(text,text,text,text,boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION bananafederation.rotate_webhook_token(text,text,text,text,boolean) TO :"bridge_role";
 \endif
 
 COMMIT;

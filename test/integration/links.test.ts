@@ -332,3 +332,43 @@ it('refuses a hash index on the correct message link column', async (t) => {
     await assert.rejects(channelIndex.up(params), /expected.*btree/i);
     assert.equal(await channelIndexOid(), oid);
 });
+
+it('upgrades populated links with a private nullable pending token and rolls back', async () => {
+    const { default: runner } = await import('../../src/core/db/migrator');
+    const { channel } = await bridge('upgrade5');
+    const name = '00005-webhook-token-pending.js';
+    assert.deepEqual(
+        (await runner.up()).map((m) => m.name),
+        [name]
+    );
+    const columns = () => db.getQueryInterface().describeTable('channel_links');
+    assert.equal((await columns()).fluxerWebhookTokenPending.allowNull, true);
+    assert.deepEqual(
+        await db.query(
+            'SELECT "fluxerWebhookTokenPending" FROM channel_links WHERE id=$1',
+            { bind: [channel.id], type: QueryTypes.SELECT }
+        ),
+        [{ fluxerWebhookTokenPending: null }]
+    );
+    assert.ok(
+        !(
+            'fluxerWebhookTokenPending' in
+            ((await channels.findById(channel.id)) ?? {})
+        )
+    );
+    const pending = (value: string | null) =>
+        db.query(
+            'UPDATE channel_links SET "fluxerWebhookTokenPending"=$1 WHERE id=$2',
+            { bind: [value, channel.id] }
+        );
+    await pending('T'.repeat(64));
+    await assert.rejects(
+        runner.down({ step: 1 }),
+        /Recover pending webhook rotations/
+    );
+    await pending(null);
+    await runner.down({ step: 1 });
+    assert.ok(!('fluxerWebhookTokenPending' in (await columns())));
+    await runner.up();
+    assert.deepEqual(await runner.pending(), []);
+});

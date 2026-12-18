@@ -341,7 +341,7 @@ This is a review rule. The runners do not check file hashes.
 ### Adding a migration
 
 1. Choose the ledger that owns the data.
-2. Add the next numbered TypeScript file beside [base 00004](../src/core/db/migrations/00004-message-link-channel-index.ts)
+2. Add the next numbered TypeScript file beside [base 00005](../src/core/db/migrations/00005-webhook-token-pending.ts)
    or [module 00021](../src/core/db/moduleMigrations/00021-ownership.ts).
 3. Implement `up` and `down` using the neighboring migration's query interface.
 4. For a module migration, import the file in [moduleMigrator.ts](../src/core/db/moduleMigrator.ts).
@@ -364,11 +364,12 @@ Keeping these assumptions together limits what needs review when Fluxer changes 
 
 **Warning.** Never give the running bridge the Fluxer owner's credentials.
 [Setup SQL](../deploy/fluxer-bridge.sql) expects a separately provisioned login, default `bananafederation_bridge`.
-The owner registers each guild and bot. The login gets schema usage and execution of five functions by default. Only `-v message_ownership=on` adds the sixth, `give_messages_to_member`.
+The owner registers each guild and bot. The login gets schema usage and execution of five functions by default. Installer 3 independently enables `give_messages_to_member` with `-v message_ownership=on` and `rotate_webhook_token` with `-v webhook_rotation=on`.
 
 | Function in `bananafederation` | Purpose                                                                                        |
 | ------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `storage_contract`             | Read installer version, physical layout and declared ownership fields.                         |
+| `storage_contract`             | Read installer version, physical layout and declared ownership and rotation fields.                         |
+| `rotate_webhook_token` | Probe or replace an incoming bot webhook token in place for a registered guild. |
 | `guild_allowed`                | Check the guild and bot registration.                                                          |
 | `set_webhook_names`            | Change display names on eligible webhook messages.                                             |
 | `give_webhook_threads`         | Transfer eligible webhook-owned threads to the bot.                                            |
@@ -379,6 +380,14 @@ The owner registers each guild and bot. The login gets schema usage and executio
 Name-sync must use the barrel. Only fluxer-db itself and tools may import its `rewrite/` files directly.
 The barrel re-exports repair operations, so the path check does not restrict individual exported symbols.
 The test also bans direct server imports of `pg` and checks the four files that construct Sequelize instances.
+
+[Offline rotation](operations.md#rotate-a-fluxer-webhook-token) requires installer 3 and the bridge login.
+The definer function uses the webhook ID and JSON-quoted token key from Fluxer `fluxer-release@2026.1130.3209`.
+It changes both keys and the token in one update. It preserves the ID, version and secondary rows.
+Base migration 00005 adds nullable text `channel_links."fluxerWebhookTokenPending"` outside the model and relay cache.
+The tool commits this recovery value before changing Fluxer. A fresh connection waits for the writer's transaction lock before probing after a timeout.
+Only a confirmed result permits promotion or cleanup. Resolve pending tokens before downgrade.
+Name sync and ownership retain version 2 compatibility.
 
 **Warning.** The offline history tool connects as the owner of `fluxer_kv`. Stop the bridge and Fluxer before `--apply`.
 

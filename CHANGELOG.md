@@ -4,6 +4,8 @@
 
 ### Added
 
+- Offline [Fluxer webhook token rotation](docs/operations.md#rotate-a-fluxer-webhook-token) with recovery and optional HTTP checks. Installer 3 requires explicit opt-in. Base migration 00005 stores pending credentials.
+
 - Optional two-way typing indicators in linked channels. Set `BF_RELAY_TYPING=true` to show the bridge bot typing.
 - Name sync checks the Fluxer installer version and storage layout before writes. It retries automatically after a repair. Offline history repair uses the same layout check.
 - A documented migration path from the previous bridge on PostgreSQL.

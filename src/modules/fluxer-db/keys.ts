@@ -2,13 +2,13 @@
  * Fluxer's key format for rows in its `fluxer_kv` table, for the few
  * writes BananaFederation makes there directly (docs/design/history-rewrite.md).
  *
- * Source, Fluxer commit 583f230:
+ * Source, Fluxer fluxer-release@2026.1130.3209:
  * - Each key part is `JSON.stringify(encodeValue(part))`, joined with
  *   U+001F (fluxer_api/src/api/database/PostgresKvQueryExecutor.ts keyFromColumns, valueKey).
  * - A bigint encodes as {"__fluxer_type":"bigint","value":"<decimal>"},
  *   in that key order (PostgresKvQueryExecutor.ts encodeValue).
  * - A message's bucket is its 10-day window:
- *   (id >> 22) / 864000000 (fluxer_common/js/fluxer-snowflake/src/SnowflakeBuckets.ts makeBucket).
+ *   (id >> 22) / 864000000 (packages/snowflake/src/SnowflakeBuckets.ts makeBucket).
  */
 
 import { TIMESTAMP_SHIFT, snowflakeMillis } from '../../core/util/snowflake';
