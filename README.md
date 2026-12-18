@@ -38,7 +38,7 @@ For a first install, you’ll need Docker with Compose, a Discord server and a F
 and a dedicated bot for each. Enable Message Content for the Discord bot.
 PostgreSQL is required. The [all-in-one setup](docker-compose-aio.yml) includes PostgreSQL 16.
 
-There’s no published container image yet. [Build a local image](#build-an-isolated-candidate) from the [Dockerfile](Dockerfile).
+On Linux amd64, [pull a pinned image from GHCR](docs/installation.md#container-images) or [build a local image](#build-an-isolated-candidate) from the [Dockerfile](Dockerfile).
 Follow the [installation guide](docs/installation.md) to configure the bots and start the bridge.
 Then [link two private channels](docs/installation.md#start-and-link) and send a message each way.
 

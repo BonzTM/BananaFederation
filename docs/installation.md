@@ -30,13 +30,35 @@ The bridge allows one send per destination channel every 8 seconds, matching Flu
 2. Enable Message Content for the Discord bot.
 3. Enable Server Members before turning on identity sync.
 4. Create a bot application on the intended Fluxer instance.
-5. Build the local image from the repository root with `docker build -t bananafederation:local .`.
+5. [Pull a published image](#container-images) or build the local image from the repository root with `docker build -t bananafederation:local .`.
 6. Create a private environment file with `install -m 600 .env.example .env`.
 7. Set `BF_DISCORD_TOKEN` and `BF_FLUXER_TOKEN` to the respective bot tokens.
 8. Set `BF_DISCORD_APP_ID` and `BF_FLUXER_APP_ID` to the application IDs for the invite links.
 9. For self-hosted Fluxer, set `BF_FLUXER_BASE_URL` to the browser origin, such as `https://chat.example.org`.
 
 The [Discord client](../src/wiring/discordEvents.ts) requests Guilds, Guild Messages and Message Content. [Add-ons](../src/core/modules/intents.ts) request additional intents. The [Fluxer client](../src/wiring/fluxerEvents.ts) sets intents to zero. The [example](../.env.example) lists URL overrides and optional owner IDs. The two token settings also accept a `_FILE` suffix with a readable, read-only container path.
+
+## Container images
+
+The [publishing workflow](../.github/workflows/image.yml) targets Linux amd64 and pushes to `ghcr.io/bonztm/bananafederation`.
+
+- Pushes to `main` publish `edge` and `sha-<first seven commit hex digits>`.
+- Published releases use the release tag without its leading `v` (for example, `v1.2.3` becomes `1.2.3`). Only stable releases also update `latest`.
+  The names `edge`, `latest` and the prefix `sha-` are reserved.
+- Manual runs publish only `sha-<first seven commit hex digits>`.
+
+`edge` is an unreleased build of `main`. Publishing runs independently of the [verification workflow](../.github/workflows/code-quality.yml).
+Before deploying it, confirm that verification passed for the same commit.
+
+The repository and its package are private. Use a personal access token with `read:packages`.
+Keep the token in a private file at `$HOME/.config/ghcr-token` outside the checkout. Never put the token on the command line.
+
+Pin both the tag and digest for deployments. The [bridge service](../docker-compose.yml) sets `pull_policy: never`.
+
+1. Copy the full `ghcr.io/bonztm/bananafederation:<tag>@sha256:<digest>` reference from the workflow job summary.
+2. Export it as `BF_IMAGE` in the shell that runs Compose.
+3. Sign in with `docker login ghcr.io --username "YOUR_GITHUB_USERNAME" --password-stdin < "$HOME/.config/ghcr-token"`.
+4. Run `docker pull "$BF_IMAGE"` before starting Compose.
 
 ## Choose one PostgreSQL setup
 
