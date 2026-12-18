@@ -1,3 +1,4 @@
+import { storageProblem } from '../../src/modules/fluxer-db/layout';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
@@ -59,8 +60,7 @@ describe('name sync on Postgres', { skip: !url }, () => {
     let bridgeDb: Sequelize;
     let fluxer: Sequelize;
 
-    before(async () => {
-        bridgeDb = await freshDatabase(BRIDGE);
+    async function createBridgeTables(bridgeDb: Sequelize) {
         const qi = bridgeDb.getQueryInterface();
         await qi.createTable('guild_links', {
             id: { type: DataTypes.UUID, primaryKey: true },
@@ -85,6 +85,9 @@ describe('name sync on Postgres', { skip: !url }, () => {
             { bind: [GUILD_LINK] }
         );
         await runModuleMigrations(bridgeDb, createRecordingLogger());
+    }
+
+    async function seedCopies(bridgeDb: Sequelize) {
         await bridgeDb.query(
             `INSERT INTO channel_links (id, "guildLinkId", "fluxerChannelId", "fluxerWebhookId", "fluxerWebhookToken")
              VALUES ($1, $2, '300', '7', 'bridge-token')`,
@@ -109,16 +112,130 @@ describe('name sync on Postgres', { skip: !url }, () => {
             `INSERT INTO ${TABLES.archiveMessages} ("messageId", "channelId", "guildId", "authorId", "createdAt", raw, redacted, "fetchedAt")
              VALUES ('13', '200', '100', '500', now(), '{}'::jsonb, false, now())`
         );
+    }
 
+    before(async () => {
+        bridgeDb = await freshDatabase(BRIDGE);
+        await createBridgeTables(bridgeDb);
+        await seedCopies(bridgeDb);
         fluxer = await freshDatabase(FLUXER);
-        await fluxer.query(`
-            CREATE TABLE fluxer_kv (
-                table_name text NOT NULL, partition_key text COLLATE "C" NOT NULL,
-                row_key text COLLATE "C" NOT NULL, row_data jsonb NOT NULL,
-                expires_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now(),
-                sort_id bigint, PRIMARY KEY (table_name, row_key))`);
+        // Fluxer 583f230 fluxer_api/src/api/database/PostgresKvQueryExecutor.ts
+        // ensurePostgresKvSchemaOnce with the default table name.
+        await fluxer.query(`CREATE TABLE IF NOT EXISTS fluxer_kv (
+                table_name text NOT NULL,
+                partition_key text COLLATE "C" NOT NULL,
+                row_key text COLLATE "C" NOT NULL,
+                row_data jsonb NOT NULL,
+                expires_at timestamptz,
+                updated_at timestamptz NOT NULL DEFAULT now(),
+                sort_id bigint,
+                PRIMARY KEY (table_name, row_key)
+            )`);
         await fluxer.query(bridgeFunctions());
     });
+
+    it('limits all five definer functions to the owner and bridge with a fixed search path', async () => {
+        const functions = await fluxer.query<{
+            name: string;
+            definer: boolean;
+            settings: string[];
+            grants: string[];
+        }>(
+            `SELECT p.proname AS name, p.prosecdef AS definer, p.proconfig AS settings,
+                   ARRAY(SELECT CASE WHEN a.grantee = p.proowner THEN 'owner'
+                                     WHEN a.grantee = 'bananafederation_bridge'::regrole THEN 'bridge'
+                                     ELSE 'unexpected' END
+                         FROM aclexplode(coalesce(p.proacl, acldefault('f',p.proowner))) a
+                         WHERE a.privilege_type = 'EXECUTE' ORDER BY 1) AS grants
+            FROM pg_proc p WHERE p.pronamespace = 'bananafederation'::regnamespace
+            ORDER BY p.proname`,
+            { type: QueryTypes.SELECT }
+        );
+        assert.deepEqual(
+            functions.map((fn) => fn.name),
+            [
+                'give_webhook_threads',
+                'guild_allowed',
+                'lower_created_buckets',
+                'set_webhook_names',
+                'storage_contract',
+            ]
+        );
+        for (const fn of functions) {
+            assert.equal(fn.definer, true, fn.name);
+            assert.deepEqual(
+                fn.settings,
+                ['search_path=pg_catalog, pg_temp'],
+                fn.name
+            );
+            assert.deepEqual(fn.grants, ['bridge', 'owner'], fn.name);
+        }
+    });
+
+    for (const [change, expected] of [
+        ['', null],
+        [
+            'ALTER TABLE public.fluxer_kv DROP COLUMN sort_id',
+            /missing column sort_id/,
+        ],
+        [
+            'ALTER TABLE public.fluxer_kv ALTER COLUMN sort_id TYPE text',
+            /sort_id has type text, expected bigint/,
+        ],
+        [
+            'ALTER TABLE public.fluxer_kv DROP CONSTRAINT fluxer_kv_pkey, ADD PRIMARY KEY (row_key, table_name)',
+            /different primary key/,
+        ],
+        [
+            'DROP FUNCTION bananafederation.storage_contract()',
+            /storage_contract missing.*Re-run/,
+        ],
+    ] as const) {
+        it(
+            'checks storage as the bridge after ' + (change || 'installation'),
+            async () => {
+                const transaction = await fluxer.transaction();
+                try {
+                    if (change) await fluxer.query(change, { transaction });
+                    await fluxer.query(
+                        'SET LOCAL ROLE bananafederation_bridge',
+                        { transaction }
+                    );
+                    const problem = await storageProblem({
+                        rows: <T extends object>(sql: string) =>
+                            fluxer.query<T>(sql, {
+                                transaction,
+                                type: QueryTypes.SELECT,
+                            }),
+                    });
+                    if (expected) assert.match(problem ?? '', expected);
+                    else assert.equal(problem, null);
+                } finally {
+                    await transaction.rollback();
+                }
+            }
+        );
+    }
+
+    for (const relation of [
+        'public.fluxer_kv',
+        'bananafederation.allowed_guilds',
+    ]) {
+        it('denies bridge reads of ' + relation, async () => {
+            await assert.rejects(
+                fluxer.transaction(async (transaction) => {
+                    await fluxer.query(
+                        'SET LOCAL ROLE bananafederation_bridge',
+                        { transaction }
+                    );
+                    await fluxer.query(`SELECT 1 FROM ${relation} LIMIT 0`, {
+                        transaction,
+                    });
+                }),
+                /permission denied for table/
+            );
+        });
+    }
 
     it('leaves a fresh database alone and upgrades the old schema once', async () => {
         const migrate = readFileSync(
@@ -286,7 +403,7 @@ describe('name sync on Postgres', { skip: !url }, () => {
                     }),
             });
             const bot = '1565044763378319360';
-            await writer.check();
+            assert.equal(await writer.check(createRecordingLogger()), true);
             const logger = createRecordingLogger();
             assert.equal(await writer.allows('100', bot, logger), true);
             assert.equal(await writer.allows('101', bot, logger), false);

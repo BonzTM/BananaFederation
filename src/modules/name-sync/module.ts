@@ -154,18 +154,6 @@ function userChanged(before: User | PartialUser, after: User): boolean {
     );
 }
 
-// The host logs the thrown error. Keep driver metadata and credentials out of it.
-function startupError(error: unknown, password: string): Error {
-    const message =
-        error instanceof Error ? error.message : 'Unknown database error';
-    const detail = /\w+:\/\/|(?:password|pwd|host|dbname)\s*=/i.test(message)
-        ? 'Database connection failed (connection details omitted)'
-        : message.split(password).join('[redacted]');
-    return new Error(
-        `Fluxer name sync startup failed. Check deploy/fluxer-bridge.sql and database access. ${detail}`
-    );
-}
-
 /**
  * Name sync: when a Discord member's name changes, every Fluxer copy of
  * their messages shows the new name (docs/design/history-rewrite.md).
@@ -179,20 +167,17 @@ export function createNameSyncModule(deps: NameSyncAddonDeps): FeatureModule {
         name: MODULE_NAME,
         async start(context: ModuleContext) {
             const logger: ModuleLogger = context.logger;
-            const pool = openFluxerDb(
-                deps.fluxerDb,
-                'bananafederation-name-sync'
-            );
-            const writer = new FluxerNameWriter(pool);
             const store = new PostgresNameStore(deps.sequelize);
             try {
-                await writer.check();
                 await store.retryFailed();
-                db = pool;
-            } catch (error) {
-                await pool.close();
-                throw startupError(error, deps.fluxerDb.password);
+            } catch {
+                throw new Error(
+                    'Name sync could not initialize the bridge name store.'
+                );
             }
+            db = openFluxerDb(deps.fluxerDb, 'bananafederation-name-sync');
+            const writer = new FluxerNameWriter(db);
+            await writer.check(logger);
             task = nameTask(deps, context, store, db, writer);
             detach = listen(deps.discordClient, store, logger);
             task.start(FIRST_DELAY_MS);
@@ -221,6 +206,7 @@ function nameTask(
     const seededAt = new Map<string, number>();
     return new RepeatingTask(
         async () => {
+            if (!(await scope.check(context.logger))) return false;
             const links = await applyLinks(deps, sync, context);
             const bot = deps.fluxerClientRef.current?.user?.id;
             let more = false;

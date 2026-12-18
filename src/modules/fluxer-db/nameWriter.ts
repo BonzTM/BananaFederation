@@ -1,7 +1,31 @@
+import { getSystemErrorMap } from 'node:util';
+import { storageProblem } from './layout';
 import type { ModuleLogger } from '../../core/modules/isolation';
 import { FluxerKeyError, snowflake, bucketOf, messageRowKey } from './keys';
 import type { FluxerDb } from './pool';
 import { chunks } from '../../core/util/chunks';
+
+const networkCodes = new Set(
+    Array.from(getSystemErrorMap().values(), ([name]) => name)
+);
+networkCodes.add('ENOTFOUND');
+
+/** Only log SQLSTATE or known system codes, never driver text or connection details. */
+function failureCode(error: unknown): string {
+    if (!error || typeof error !== 'object') return '';
+    const { parent, original, cause } = error as Record<string, unknown>;
+    for (const source of [parent, original, cause, error]) {
+        if (!source || typeof source !== 'object' || !('code' in source))
+            continue;
+        const code = source.code;
+        if (
+            typeof code === 'string' &&
+            (/^[0-9A-Z]{5}$/.test(code) || networkCodes.has(code))
+        )
+            return ` (${code})`;
+    }
+    return '';
+}
 
 /** One Fluxer copy of a Discord member's message. */
 export interface CopyRef {
@@ -71,8 +95,34 @@ export class FluxerNameWriter {
         return false;
     }
 
-    /** Check database access without needing a linked guild or a connected bot. */
-    async check(): Promise<void> {
+    private ready = false;
+    private readonly problems = new Set<string>();
+
+    /** Check each pass, including before the first empty write probes. */
+    async check(logger: ModuleLogger): Promise<boolean> {
+        let problem;
+        try {
+            problem = await storageProblem(this.db);
+            if (!problem && !this.ready) await this.probe();
+        } catch (error) {
+            problem = `Fluxer database check failed${failureCode(error)}. Check connectivity and permissions. Retrying next cycle.`;
+        }
+        if (problem) {
+            this.ready = false;
+            if (!this.problems.has(problem)) {
+                logger.error(`[name-sync] ${problem}`);
+                this.problems.add(problem);
+            }
+            return false;
+        }
+        if (!this.ready)
+            logger.info('[name-sync] Fluxer storage check passed.');
+        this.problems.clear();
+        this.ready = true;
+        return true;
+    }
+
+    private async probe(): Promise<void> {
         await this.db.rows('SELECT bananafederation.guild_allowed($1, $2)', [
             '1',
             '1',

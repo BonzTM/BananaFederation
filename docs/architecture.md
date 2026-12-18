@@ -344,10 +344,11 @@ Keeping these assumptions together limits what needs review when Fluxer changes 
 
 **Warning.** Never give the running bridge the Fluxer owner's credentials.
 [Setup SQL](../deploy/fluxer-bridge.sql) expects a separately provisioned login, default `bananafederation_bridge`.
-The owner registers each guild and bot. The login gets schema usage and execution of four scoped functions.
+The owner registers each guild and bot. The login gets schema usage and execution of five functions.
 
 | Function in `bananafederation` | Purpose |
 | --- | --- |
+| `storage_contract` | Read installer version, column types and primary key from catalog metadata only. |
 | `guild_allowed` | Check the guild and bot registration. |
 | `set_webhook_names` | Change display names on eligible webhook messages. |
 | `give_webhook_threads` | Transfer eligible webhook-owned threads to the bot. |
@@ -360,8 +361,13 @@ The test also bans direct server imports of `pg` and checks the four files that 
 
 **Warning.** The offline history tool connects as the owner of `fluxer_kv`. Stop the bridge and Fluxer before `--apply`.
 
-The [offline history tool](../src/tools/historyRewrite.ts) also queries `fluxer_kv` directly.
-Its privileged access is separate from [online maintenance](operations.md#enhanced-fluxer-access).
+The [offline history tool](../src/tools/historyRewrite.ts) opens connections and delegates storage queries to [fluxer-db](../src/modules/fluxer-db/rewrite/side.ts).
+The boundary test rejects both Fluxer storage markers elsewhere in server source.
+The [contract](../src/modules/fluxer-db/contract.ts) records the physical layout, logical keys and fields from Fluxer 583f230.
+Offline preflight also rejects a shadow relation. Both paths use the same [comparison](../src/modules/fluxer-db/layout.ts).
+At startup and before each pass, name sync checks the installed version and physical layout before calling any write function.
+Failure pauses only name maintenance. The scheduler retries without restarting the bridge.
+The offline tool’s privileged access is separate from [online maintenance](operations.md#enhanced-fluxer-access).
 A changed key format can miss rows. Changed fields or bucket semantics can invalidate name updates, thread ownership or search repair.
 The [layout check](../src/modules/fluxer-db/rewrite/preflight.ts) cannot prove that Fluxer still interprets the data the same way.
 

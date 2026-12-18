@@ -2,14 +2,13 @@
  * Fluxer's key format for rows in its `fluxer_kv` table, for the few
  * writes BananaFederation makes there directly (docs/design/history-rewrite.md).
  *
- * Source, Fluxer commit 58062ed2:
+ * Source, Fluxer commit 583f230:
  * - Each key part is `JSON.stringify(encodeValue(part))`, joined with
- *   U+001F (fluxer_api/src/api/database/PostgresKvQueryExecutor.ts:105,
- *   281-287).
+ *   U+001F (fluxer_api/src/api/database/PostgresKvQueryExecutor.ts keyFromColumns, valueKey).
  * - A bigint encodes as {"__fluxer_type":"bigint","value":"<decimal>"},
- *   in that key order (PostgresKvQueryExecutor.ts:205-229).
+ *   in that key order (PostgresKvQueryExecutor.ts encodeValue).
  * - A message's bucket is its 10-day window:
- *   (id >> 22) / 864000000 (packages/snowflake/src/SnowflakeBuckets.ts).
+ *   (id >> 22) / 864000000 (fluxer_common/js/fluxer-snowflake/src/SnowflakeBuckets.ts makeBucket).
  */
 
 import { TIMESTAMP_SHIFT, snowflakeMillis } from '../../core/util/snowflake';
@@ -74,7 +73,7 @@ export function messageRowKey(channelId: string, messageId: string): string {
 
 /**
  * Row key of a `message_reactions` row: channel, bucket, message, emoji
- * ID (0 for a Unicode emoji), emoji name and user (Tables.ts:752-757).
+ * ID (0 for a Unicode emoji), emoji name and user (Tables.ts MessageReactions).
  */
 export function reactionRowKey(fields: {
     channelId: string;

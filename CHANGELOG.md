@@ -4,6 +4,7 @@
 
 ### Added
 
+- Name sync checks the Fluxer installer version and storage layout before writes. It retries automatically after a repair. Offline history repair uses the same layout check.
 - A documented migration path from the previous bridge on PostgreSQL.
 - Independent BananaFederation repository, source provenance, branding and check-only CI.
 - Offline image checks for the dashboard, session cookie, OAuth redirects, startup migrations and probes.

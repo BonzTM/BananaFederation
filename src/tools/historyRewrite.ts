@@ -9,23 +9,25 @@
  *
  * BananaFederation's database: BF_DB_HOST, BF_DB_PORT, BF_DB_NAME, BF_DB_USER and
  * BF_DB_PASS (or BF_DB_PASS_FILE). Fluxer's database: BF_FLUXER_DB_HOST,
- * _PORT, _NAME, _USER and _PASS (or _PASS_FILE), as the owner of fluxer_kv.
+ * _PORT, _NAME, _USER and _PASS (or _PASS_FILE), as the Fluxer database owner.
  * BF_FLUXER_APP_ID is the Fluxer bot's user ID, for its reactions.
  * The report holds counts only: no message text.
  */
 import { environment } from '../core/config/source';
 import { rewriteSettings } from '../core/config/config';
 import { readFileSync } from 'node:fs';
-import { QueryTypes, Sequelize, type Transaction } from 'sequelize';
-import { bucketOf, snowflake } from '../modules/fluxer-db';
+import { Sequelize } from 'sequelize';
+import { lowerBuckets, snowflake } from '../modules/fluxer-db';
 import { checkFluxerLayout, parseRewrite } from '../modules/fluxer-db';
-import { lowerCreatedBucket } from '../modules/fluxer-db';
-import { RewriteJob, type FluxerSide } from '../modules/fluxer-db';
+import {
+    RewriteJob,
+    fluxerSide,
+    transactionAdapter,
+} from '../modules/fluxer-db';
 import { BridgeSource, otherSessions } from '../modules/fluxer-db';
 import { BridgeThreads, ThreadJob, threadFluxer } from '../modules/fluxer-db';
 
 const STATEMENT_TIMEOUT_MS = 300_000;
-const KEYS_PER_READ = 5_000;
 
 type RewriteSettings = ReturnType<typeof rewriteSettings>;
 function connect(db: ReturnType<RewriteSettings['bridge']>): Sequelize {
@@ -44,65 +46,6 @@ function connect(db: ReturnType<RewriteSettings['bridge']>): Sequelize {
     });
 }
 
-function fluxerSide(db: Sequelize): FluxerSide {
-    const tx = (t: Transaction) => ({
-        rows: <T extends object>(sql: string, bind: readonly unknown[]) =>
-            db.query<T>(sql, {
-                bind: [...bind],
-                type: QueryTypes.SELECT,
-                transaction: t,
-            }),
-        run: async (sql: string, bind: readonly unknown[]) => {
-            await db.query(sql, { bind: [...bind], transaction: t });
-        },
-    });
-    return {
-        threadIds: async () => {
-            const rows = await db.query<{ id: string }>(
-                `SELECT row_data->'thread_id'->>'value' AS id FROM fluxer_kv
-                 WHERE table_name = 'thread_state'`,
-                { type: QueryTypes.SELECT }
-            );
-            return new Set(rows.map((r) => r.id));
-        },
-        messageRows: async (keys) => {
-            const out = new Map<string, Record<string, unknown>>();
-            for (let i = 0; i < keys.length; i += KEYS_PER_READ) {
-                const rows = await db.query<{
-                    row_key: string;
-                    row_data: Record<string, unknown>;
-                }>(
-                    `SELECT row_key, row_data FROM fluxer_kv
-                     WHERE table_name = 'messages' AND row_key = ANY($1::text[])`,
-                    {
-                        bind: [keys.slice(i, i + KEYS_PER_READ)],
-                        type: QueryTypes.SELECT,
-                    }
-                );
-                for (const row of rows) out.set(row.row_key, row.row_data);
-            }
-            return out;
-        },
-        transaction: (work) => db.transaction((t) => work(tx(t))),
-    };
-}
-
-/**
- * Fluxer resets created_bucket on every new message, and its search
- * rebuild never scans below it (docs/design/history-rewrite.md). This sets
- * it back to each channel's oldest rewritten copy.
- */
-async function lowerBuckets(bridgeDb: Sequelize, fluxerDb: Sequelize) {
-    const oldest = await new BridgeSource(bridgeDb).oldestNative();
-    const side = fluxerSide(fluxerDb);
-    await side.transaction(async (tx) => {
-        for (const [channelId, messageId] of oldest) {
-            await lowerCreatedBucket(tx, channelId, bucketOf(messageId));
-        }
-    });
-    console.log(JSON.stringify({ mode: 'buckets', channels: oldest.size }));
-}
-
 /** The thread move, its dry run, or the list of files it needs copied. */
 async function threads(
     config: RewriteSettings,
@@ -118,23 +61,7 @@ async function threads(
         if (apply) await requireStopped(bridgeDb, fluxerDb);
         const job = new ThreadJob({
             bridge: new BridgeThreads(bridgeDb),
-            fluxer: threadFluxer(fluxerDb, (t) => ({
-                rows: <T extends object>(
-                    sql: string,
-                    bind: readonly unknown[]
-                ) =>
-                    fluxerDb.query<T>(sql, {
-                        bind: [...bind],
-                        type: QueryTypes.SELECT,
-                        transaction: t,
-                    }),
-                run: async (sql: string, bind: readonly unknown[]) => {
-                    await fluxerDb.query(sql, {
-                        bind: [...bind],
-                        transaction: t,
-                    });
-                },
-            })),
+            fluxer: threadFluxer(fluxerDb, transactionAdapter(fluxerDb)),
             botUserId,
             apply: apply && !filesOnly,
             log: (line) => {
@@ -195,7 +122,8 @@ async function main(): Promise<void> {
         await checkFluxerLayout(fluxerDb);
         if (apply) await requireStopped(bridgeDb, fluxerDb);
         if (mode === '--buckets') {
-            await lowerBuckets(bridgeDb, fluxerDb);
+            const channels = await lowerBuckets(bridgeDb, fluxerDb);
+            console.log(JSON.stringify({ mode: 'buckets', channels }));
             return;
         }
         const botUserId = config.botUserId();

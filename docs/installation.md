@@ -88,8 +88,10 @@ The base relay needs no Fluxer database credentials. Set `BF_ADDONS_ENABLED=true
 
 **Warning.** Name maintenance can modify Fluxer data. Apply mode can also change community structure. Review the [write boundaries](operations.md#write-boundaries) first. Never supply the Fluxer owner login to the bridge.
 
+The bridge requires `public.fluxer_kv`. Fluxer can use a different table name or schema. If `public.fluxer_kv` is absent, the [installer](../deploy/fluxer-bridge.sql) stops with `relation "public.fluxer_kv" does not exist`. Without an installed check, name sync reports `storage_contract missing`. If the check already exists, it reports `missing relation or columns for public.fluxer_kv`. Name sync blocks writes in both cases. Verify that Fluxer actually uses this relation before enabling maintenance.
+
 1. Create a dedicated unprivileged `bananafederation_bridge` login on self-hosted Fluxer.
-2. As Fluxer owner, follow [enhanced Fluxer access](operations.md#enhanced-fluxer-access) for each linked guild.
+2. As Fluxer owner, follow [enhanced Fluxer access](operations.md#enhanced-fluxer-access) for each linked guild. Re-run `deploy/fluxer-bridge.sql` when the bridge reports an older installer version.
 3. Set `BF_FLUXER_DB_HOST`, `BF_FLUXER_DB_PORT`, `BF_FLUXER_DB_NAME`, `BF_FLUXER_DB_USER` and `BF_FLUXER_DB_PASS` or `BF_FLUXER_DB_PASS_FILE`.
 4. Enable `BF_ADDON_GUILD_SYNC=true` and `BF_ADDON_NAME_SYNC=true` with add-ons enabled.
 5. Recreate the bridge with `docker compose up -d bananafederation`.

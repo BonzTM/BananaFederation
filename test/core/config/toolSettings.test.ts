@@ -65,6 +65,8 @@ function database(result: Recorded) {
 }
 function rewriteFakes(result: Recorded) {
     return {
+        fluxerSide: () => ({}),
+        lowerBuckets: async () => 0,
         parseRewrite,
         otherSessions: async () => [],
         checkFluxerLayout: async () => {},

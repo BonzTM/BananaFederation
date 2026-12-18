@@ -77,7 +77,22 @@ Inside a registered guild the bridge role can change the display name of any web
 
 Rerunning updates that guild's bot and preserves other guilds. New channels, threads and hooks need no registration. Name sync skips unregistered guilds and retries automatically. After restoring Fluxer's database from a dump, rerun the script for each linked guild and restart the bridge.
 
-**Offline maintenance.** [History repair](design/history-rewrite.md) changes message IDs and references. Validate the exact Fluxer version, schema markers, triggers, KV layout and index semantics. The automated layout check covers columns, types, relation resolution and primary key. It cannot prove API compatibility. Stop all writers. Keep a network fence in place throughout. Session inspection is a point-in-time check. Plan without `--apply` first. Use a protected file manifest for thread moves. The bucket operation now requires `--buckets --apply`. Never reuse owner credentials in the running bridge. Verify API reads, replies, pins, search, attachments, edits and deletion rights in rehearsal before an independent production decision.
+### Name sync storage checks
+
+Check the `[name-sync]` logs. A failed check blocks renames, thread transfers and bucket updates. The relay and other modules continue. If the Fluxer database is down at startup, name sync still starts and schedules retries. The bridge logs each cause once until recovery. Database failures include the SQLSTATE or network error code when available. It checks at startup, after two minutes and then every minute while blocked. A successful check resumes work automatically.
+
+| Log text | Operator action |
+| --- | --- |
+| `Fluxer installer version unknown (storage_contract missing)`, an invalid response or an older version than required | Re-run `deploy/fluxer-bridge.sql` from this release as the Fluxer owner with the correct login, guild and bot. Keep the bridge login unprivileged. |
+| `Fluxer's storage changed` | Review the named missing or extra column, type or primary key against the [contract](../src/modules/fluxer-db/contract.ts). Use a compatible bridge release before writing. Do not alter Fluxer's tables to bypass the check. |
+| `Fluxer database check failed` | Check availability, login settings and function permissions. Restore connectivity or the scoped grants. |
+| `Fluxer storage check passed` | Initial success or recovery. Check the guild registration if work still skips a link. |
+| `Skipping Fluxer guild` | Register that guild and bot with the installer. Other authorized links continue. |
+| `Skipping link` with an invalid guild ID | Correct the link’s Fluxer guild ID. |
+
+The check sees catalog metadata only. Review logical keys, JSON fields and bucket rules separately on Fluxer upgrades.
+
+**Offline maintenance.** A thread with a matching user settings override counts as skipped in a dry run and aborts `--apply` with earlier threads still committed. [History repair](design/history-rewrite.md) changes message IDs and references. Validate the exact Fluxer version, schema markers, triggers, KV layout and index semantics. The automated layout check covers columns, types, relation resolution and primary key. It cannot prove API compatibility. Stop all writers. Keep a network fence in place throughout. Session inspection is a point-in-time check. Plan without `--apply` first. Use a protected file manifest for thread moves. The bucket operation now requires `--buckets --apply`. Never reuse owner credentials in the running bridge. Verify API reads, replies, pins, search, attachments, edits and deletion rights in rehearsal before an independent production decision.
 
 ## Diagnostics
 

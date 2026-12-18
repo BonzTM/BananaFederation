@@ -1,3 +1,5 @@
+import { PRIMARY_KEYS } from '../contract';
+export { PRIMARY_KEYS } from '../contract';
 import type { KvRow } from './plan';
 
 /**
@@ -79,53 +81,14 @@ export function rekey(
     };
 }
 
-/** Primary key columns (Fluxer fluxer_api/src/api/Tables.ts). */
-export const PRIMARY_KEYS: Readonly<Record<string, readonly string[]>> = {
-    channels: ['channel_id', 'soft_deleted'],
-    channel_state: ['channel_id'],
-    channel_message_buckets: ['channel_id', 'bucket'],
-    channel_empty_buckets: ['channel_id', 'bucket'],
-    messages: ['channel_id', 'bucket', 'message_id'],
-    message_reactions: [
-        'channel_id',
-        'bucket',
-        'message_id',
-        'emoji_id',
-        'emoji_name',
-        'user_id',
-    ],
-    channel_pins: ['channel_id', 'pinned_timestamp', 'message_id'],
-    attachment_lookup: ['channel_id', 'attachment_id', 'filename'],
-    messages_by_author_id_v2: ['author_id', 'message_id'],
-    read_states: ['user_id', 'channel_id'],
-    thread_state: ['thread_id'],
-    thread_stats: ['thread_id'],
-    threads_by_parent: ['parent_id', 'thread_id'],
-    active_threads_by_guild: ['guild_id', 'thread_id'],
-    archived_threads_by_parent: [
-        'parent_id',
-        'is_private',
-        'archive_timestamp',
-        'thread_id',
-    ],
-    thread_members: ['thread_id', 'user_id'],
-    thread_members_by_user: [
-        'user_id',
-        'guild_id',
-        'parent_id',
-        'is_private',
-        'thread_id',
-    ],
-    attachment_decay_by_id: ['attachment_id'],
-    attachment_decay_by_expiry: [
-        'expiry_bucket',
-        'expires_at',
-        'attachment_id',
-    ],
-};
-
 export function primaryKey(table: string): readonly string[] {
-    const columns = PRIMARY_KEYS[table];
+    // Thread moves select matching settings rows and fail here during re-keying.
+    // Dry runs count the thread as skipped. Apply aborts the run and leaves
+    // previously processed threads committed.
+    if (table === 'user_guild_settings')
+        throw new Error(`No primary key known for ${table}`);
+    const keys: Readonly<Record<string, readonly string[]>> = PRIMARY_KEYS;
+    const columns = keys[table];
     if (!columns) throw new Error(`No primary key known for ${table}`);
     return columns;
 }

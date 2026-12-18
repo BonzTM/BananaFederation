@@ -198,6 +198,17 @@ function checkReachability(graph: Map<string, Set<string>>) {
 
 it('checks import boundaries, runtime cycles and database ownership', (t) => {
     const { edges, files } = scan();
+    for (const file of files) {
+        if (
+            file.startsWith('src/') &&
+            !file.startsWith('src/modules/fluxer-db/')
+        )
+            assert.doesNotMatch(
+                readFileSync(file, 'utf8'),
+                /fluxer_kv|__fluxer_type/i,
+                file + ' must keep Fluxer storage details inside fluxer-db'
+            );
+    }
     edges.forEach(enforce);
     checkReachability(valueGraph(files, edges));
     const pools = files

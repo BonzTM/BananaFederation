@@ -1,3 +1,5 @@
+import { STORAGE } from '../contract';
+import { layoutDifference } from '../layout';
 import { QueryTypes, type Sequelize } from 'sequelize';
 
 const operations = ['--threads', '--thread-files', '--buckets'] as const;
@@ -20,20 +22,19 @@ export function parseRewrite(args: readonly string[]) {
 
 /** Reject a shadow relation, an unexpected row layout or a different key. */
 export async function checkFluxerLayout(db: Sequelize): Promise<void> {
-    const [layout] = await db.query<{ compatible: boolean }>(
-        `SELECT to_regclass('fluxer_kv') = to_regclass('public.fluxer_kv')
-         AND (SELECT jsonb_object_agg(attname, format_type(atttypid, atttypmod))
-              FROM pg_attribute WHERE attrelid=to_regclass('public.fluxer_kv')
-                AND attnum>0 AND NOT attisdropped) =
-            '{"table_name":"text","partition_key":"text","row_key":"text",
-              "row_data":"jsonb","expires_at":"timestamp with time zone",
-              "updated_at":"timestamp with time zone","sort_id":"bigint"}'::jsonb
-         AND EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid=to_regclass('public.fluxer_kv')
-                     AND contype='p' AND pg_get_constraintdef(oid)='PRIMARY KEY (table_name, row_key)')
-         AS compatible`,
-        { type: QueryTypes.SELECT }
+    const [layout] = await db.query<{ resolved: boolean }>(
+        `SELECT to_regclass($1) = to_regclass($2) AS resolved,
+            (SELECT jsonb_object_agg(attname, format_type(atttypid, atttypmod))
+             FROM pg_attribute WHERE attrelid=to_regclass($2)
+             AND attnum>0 AND NOT attisdropped) AS column_types,
+            (SELECT pg_get_constraintdef(oid) FROM pg_constraint
+             WHERE conrelid=to_regclass($2) AND contype='p') AS primary_key`,
+        {
+            type: QueryTypes.SELECT,
+            bind: [STORAGE.relation.split('.')[1], STORAGE.relation],
+        }
     );
-    if (layout?.compatible !== true)
+    if (layout?.resolved !== true || layoutDifference(layout))
         throw new Error(
             'Unsupported Fluxer storage layout. Review the adapter before continuing.'
         );

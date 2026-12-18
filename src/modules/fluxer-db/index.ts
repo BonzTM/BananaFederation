@@ -16,3 +16,4 @@ export { ThreadJob, BridgeThreads, threadFluxer } from './rewrite/threadJob';
 export { BridgeSource, otherSessions } from './rewrite/sources';
 export { checkFluxerLayout, parseRewrite } from './rewrite/preflight';
 export { lowerCreatedBucket } from './rewrite/channelState';
+export { fluxerSide, transactionAdapter, lowerBuckets } from './rewrite/side';

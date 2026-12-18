@@ -74,7 +74,7 @@ Set the old value explicitly wherever you relied on a default. Keep every existi
    docker compose -p <fluxer-project> -f <fluxer-compose-file> exec -T <fluxer-postgres-service> psql -X -U <fluxer-owner> -d <fluxer-db> < deploy/migrate-from-bifrost.sql
    ```
 
-2. Install the functions once per linked Fluxer guild with its [guild ID and bot user ID](operations.md#enhanced-fluxer-access).
+2. Install the functions once per linked Fluxer guild with its [guild ID and bot user ID](operations.md#enhanced-fluxer-access). Re-run `deploy/fluxer-bridge.sql` when the bridge reports an older installer version.
 
    ```sh
    docker compose -p <fluxer-project> -f <fluxer-compose-file> exec -T <fluxer-postgres-service> psql -X -U <fluxer-owner> -d <fluxer-db> -v bridge_role=bifrost_bridge -v guild_id=<guild-id> -v bot_id=<bot-id> < deploy/fluxer-bridge.sql

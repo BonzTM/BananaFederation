@@ -69,6 +69,24 @@ DROP FUNCTION IF EXISTS bananafederation.give_webhook_threads(text, text, text[]
 DROP FUNCTION IF EXISTS bananafederation.lower_created_buckets(jsonb);
 DROP TABLE IF EXISTS bananafederation.allowed_targets;
 
+-- Bump installer_version when the bridge requires a new installation.
+CREATE OR REPLACE FUNCTION bananafederation.storage_contract()
+RETURNS TABLE (installer_version integer, column_types jsonb, primary_key text)
+LANGUAGE sql STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+    SELECT 1 AS installer_version,
+        (SELECT jsonb_object_agg(attname, format_type(atttypid, atttypmod))
+         FROM pg_attribute WHERE attrelid = to_regclass('public.fluxer_kv')
+         AND attnum > 0 AND NOT attisdropped),
+        (SELECT pg_get_constraintdef(oid) FROM pg_constraint
+         WHERE conrelid = to_regclass('public.fluxer_kv') AND contype = 'p');
+$$;
+
+REVOKE ALL ON FUNCTION bananafederation.storage_contract() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION bananafederation.storage_contract() TO :"bridge_role";
+
 -- A pass can verify a guild and bot without reading the scope table directly.
 CREATE OR REPLACE FUNCTION bananafederation.guild_allowed(p_guild text, p_bot text)
 RETURNS boolean
