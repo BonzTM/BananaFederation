@@ -16,18 +16,38 @@ export class OwnershipPaused extends Error {}
 export class OwnershipLockTimeout extends OwnershipPaused {}
 export class OwnershipNonMember extends Error {}
 
-export async function ownershipProblem(db: Pick<FluxerDb, 'rows'>) {
+export async function ownershipCapability(db: Pick<FluxerDb, 'rows'>) {
     const problem = await storageProblem(db);
-    if (problem) return problem;
+    if (problem) return { problem, messages: false, threads: false };
     const rows = await db.rows(
         `SELECT has_function_privilege(
-        to_regprocedure('bananafederation.give_messages_to_member(text,text,text[],text[],boolean)'), 'EXECUTE') AS available`,
+        to_regprocedure('bananafederation.give_messages_to_member(text,text,text[],text[],boolean)'), 'EXECUTE') AS available,
+        has_function_privilege(to_regprocedure('bananafederation.give_threads_to_member(text,text,text[],boolean)'), 'EXECUTE') AS threads`,
         []
     );
-    return z.tuple([z.object({ available: z.literal(true) })]).safeParse(rows)
-        .success
-        ? null
-        : 'give_messages_to_member missing or EXECUTE denied. Re-run deploy/fluxer-bridge.sql with -v message_ownership=on.';
+    const [caps] = z
+        .tuple([
+            z.object({
+                available: z.boolean().nullable(),
+                threads: z.boolean().nullish(),
+            }),
+        ])
+        .parse(rows);
+    const messages = caps.available === true;
+    const threads =
+        messages &&
+        caps.threads === true &&
+        !(await storageProblem(db, true, true));
+    const missing = messages
+        ? 'give_threads_to_member'
+        : 'give_messages_to_member';
+    return {
+        messages,
+        threads,
+        problem: threads
+            ? null
+            : `${missing} unavailable or incompatible. Re-run deploy/fluxer-bridge.sql with -v message_ownership=on.`,
+    };
 }
 
 function remoteError(error: unknown): never {
@@ -53,6 +73,48 @@ export class FluxerOwnershipWriter {
         private readonly db: Pick<FluxerDb, 'rows'>,
         private readonly guard: () => Promise<void>
     ) {}
+    async giveThreadsToMember(
+        guild: string,
+        user: string,
+        threads: readonly string[],
+        apply: boolean,
+        current?: () => Promise<boolean>
+    ) {
+        id.parse(guild);
+        id.parse(user);
+        const batch = z.array(id).max(OWNERSHIP_BATCH).parse(threads);
+        const pending = new Set(batch);
+        if (pending.size !== batch.length)
+            throw new Error('Duplicate thread candidate');
+        await this.check(current, true);
+        const rows = await this.db
+            .rows(
+                'SELECT * FROM bananafederation.give_threads_to_member($1,$2,$3::text[],$4)',
+                [guild, user, batch, apply]
+            )
+            .catch(remoteError);
+        const results = z
+            .array(z.object({ thread_id: id, outcome: result.shape.outcome }))
+            .max(batch.length)
+            .parse(rows);
+        for (const row of results) {
+            if (
+                !pending.delete(row.thread_id) ||
+                row.outcome === (apply ? 'eligible' : 'given')
+            )
+                throw new Error('Unexpected thread response');
+        }
+        return results;
+    }
+    private async check(
+        current: (() => Promise<boolean>) | undefined,
+        threads: boolean
+    ) {
+        const problem = await storageProblem(this.db, true, threads);
+        if (problem) throw new Error(problem);
+        await this.guard();
+        if (current && !(await current())) throw new OwnershipPaused();
+    }
     async giveToMember(
         guild: string,
         user: string,
@@ -66,10 +128,7 @@ export class FluxerOwnershipWriter {
         const pending = new Set(batch.map((c) => c.messageId));
         if (pending.size !== batch.length)
             throw new Error('Duplicate ownership candidate');
-        const problem = await storageProblem(this.db);
-        if (problem) throw new Error(problem);
-        await this.guard();
-        if (current && !(await current())) throw new OwnershipPaused();
+        await this.check(current, false);
         const rows = await this.db
             .rows(
                 'SELECT * FROM bananafederation.give_messages_to_member($1,$2,$3::text[],$4::text[],$5)',

@@ -31,6 +31,10 @@ class MirrorStore {
     messages: ThreadMessage[] = [];
     mappings: NewMapping[] = [];
 
+    archived = new Set<string>();
+    async hasFluxerThreadMapping(id: string) {
+        return this.archived.has(id);
+    }
     async findThreadPair(side: SnapshotSide, threadId: string) {
         const key = side === 'discord' ? 'discordId' : 'fluxerId';
         return this.pairs.find((p) => p[key] === threadId) ?? null;
@@ -279,6 +283,14 @@ describe('a thread started on Fluxer', () => {
         assert.equal(s.store.mappings.length, 0);
         assert.equal(await s.parked.waiting('fluxer', 'f-post'), true);
         assert.equal(s.parked.size, 1);
+    });
+
+    it('does not recreate a deleted Discord post from a member-owned archived mapping', async () => {
+        const s = await setup(post({ ownerId: '801' }));
+        s.store.archived.add('f-post');
+        await s.relay.created('fluxer', inFluxerPost('r1'), 'reply');
+        assert.deepEqual(s.calls, []);
+        assert.equal(s.store.mappings.length, 0);
     });
 
     it('waits for a thread the sync itself may be creating', async () => {

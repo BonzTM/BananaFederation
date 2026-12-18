@@ -1,6 +1,11 @@
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import { STORAGE, MIN_INSTALLER_VERSION, ownershipLayout } from './contract';
+import {
+    STORAGE,
+    MIN_INSTALLER_VERSION,
+    messageLayout,
+    ownershipLayout,
+} from './contract';
 import type { FluxerDb } from './pool';
 
 const layout = z.object({
@@ -34,7 +39,8 @@ function outdated(version: number | string, required: number): string {
 
 export async function storageProblem(
     db: Pick<FluxerDb, 'rows'>,
-    ownership = true
+    ownership = true,
+    threads = false
 ): Promise<string | null> {
     const required = ownership ? MIN_INSTALLER_VERSION : 1;
     let rows;
@@ -69,7 +75,8 @@ export async function storageProblem(
     if (
         ownership &&
         !difference &&
-        !isDeepStrictEqual(rows[0].ownership_layout, ownershipLayout)
+        !isDeepStrictEqual(rows[0].ownership_layout, ownershipLayout) &&
+        (threads || !isDeepStrictEqual(rows[0].ownership_layout, messageLayout))
     )
         return 'Fluxer ownership layout mismatch. Re-run deploy/fluxer-bridge.sql.';
     return difference

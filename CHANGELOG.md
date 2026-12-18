@@ -4,6 +4,8 @@
 
 ### Added
 
+- Message ownership now restores the OP label and owner controls for linked starters of Fluxer forum and media posts. Module migration 00022 tracks post transfers. Re-run installer 3 with `-v message_ownership=on` and [check bot permissions](docs/operations.md#enable-ownership).
+
 - Offline [Fluxer webhook token rotation](docs/operations.md#rotate-a-fluxer-webhook-token) with recovery and optional HTTP checks. Installer 3 requires explicit opt-in. Base migration 00005 stores pending credentials.
 
 - Optional two-way typing indicators in linked channels. Set `BF_RELAY_TYPING=true` to show the bridge bot typing.

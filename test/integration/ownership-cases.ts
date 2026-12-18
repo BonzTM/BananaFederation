@@ -239,6 +239,10 @@ export function ownershipCases(db: () => Sequelize) {
         await assert.rejects(f.call(), /permission denied for function/);
     });
     refusalCases(check);
+    it('previews without waiting for another session holding the thread lock', () =>
+        lockedPreview(db()));
+    threadCases(check);
+    invalidThreadCalls(check);
 }
 const refusals = [
     ['native author', '802', native, '', {}],
@@ -325,6 +329,9 @@ export async function ownershipLifecycle(db: Sequelize, id: string) {
     await ownershipPass(
         store,
         {
+            async giveThreadsToMember() {
+                return [];
+            },
             async giveToMember() {
                 return [];
             },
@@ -344,6 +351,47 @@ export async function ownershipLifecycle(db: Sequelize, id: string) {
         { bind: [id] }
     );
     assert.deepEqual(rows, [{ refused: 5, status: 'done' }]);
+    await verifyThreadLedger(db, id, restart, next);
+}
+
+async function verifyThreadLedger(
+    db: Sequelize,
+    id: string,
+    store: OwnershipStore,
+    job: Awaited<ReturnType<OwnershipStore['due']>>[number]
+) {
+    // The active mapped starter was refused. Neither it nor an unsynced mapping qualifies.
+    await db.query(
+        `INSERT INTO ${T.ownershipCopies} ("guildLinkId","discordUserId","fluxerUserId","fluxerMessageId",outcome)
+ VALUES ($1,'500','806','1017','already'),($1,'500','806','1018','given')`,
+        { bind: [id] }
+    );
+    assert.deepEqual(await store.pendingThreads(id, job, []), [
+        { id: '1017', previous: null },
+    ]);
+    assert.deepEqual(await store.pendingThreads(id, job, ['1017']), []);
+    assert.deepEqual(
+        await store.pendingThreads(id, { ...job, fluxerUserId: '801' }, []),
+        []
+    );
+    await store.recordThreads(id, job, [{ id: '1017', outcome: 'retry1' }]);
+    // A busy pass two seconds later must not consume another attempt.
+    await db.query(
+        `UPDATE ${T.ownershipCopies} SET "threadRetryAt"="threadRetryAt"-interval '2 seconds' WHERE "fluxerMessageId"='1017'`
+    );
+    assert.deepEqual(
+        await new OwnershipStore(db).pendingThreads(id, job, []),
+        []
+    );
+    await store.recordThreads(id, job, [{ id: '1017', outcome: 'retry2' }]);
+    await db.query(
+        `UPDATE ${T.ownershipCopies} SET "threadRetryAt"=now()-interval '1 second' WHERE "fluxerMessageId"='1017'`
+    );
+    assert.deepEqual(await new OwnershipStore(db).pendingThreads(id, job, []), [
+        { id: '1017', previous: 'retry1' },
+    ]);
+    await store.recordThreads(id, job, [{ id: '1017', outcome: 'given' }]);
+    assert.deepEqual(await store.pendingThreads(id, job, []), []);
 }
 
 async function verifyCandidates(
@@ -398,4 +446,208 @@ async function verifyCandidates(
     );
     assert.deepEqual(ledger, [{ outcome: 'given' }]);
     assert.equal(await store.run(id, job, async () => assert.fail()), null);
+}
+
+type Check = (name: string, work: (f: Fixture) => Promise<void>) => void;
+const post = tag('1565044763378319363');
+const threadRequest =
+    'SELECT * FROM bananafederation.give_threads_to_member($1,$2,$3::text[],$4)';
+function transfer(f: Fixture, apply = true) {
+    return f.query(threadRequest, [
+        '100',
+        '801',
+        [post.value, null, 'bad', '9223372036854775808'],
+        apply,
+    ]);
+}
+// Tables.ts Channels/Messages and shard_impl.rs message_row_key, snowflake_to_bucket.
+async function forum(
+    f: Fixture,
+    thread: object | null = {},
+    parent = {},
+    starter: object | null = {}
+) {
+    if (thread !== null)
+        await f.insert('channels', key(post, false), {
+            channel_id: post,
+            soft_deleted: false,
+            guild_id: guild,
+            type: 11,
+            parent_id: tag('809'),
+            owner_id: tag(bot),
+            ...thread,
+        });
+    await f.insert('channels', key(tag('809'), false), {
+        channel_id: tag('809'),
+        soft_deleted: false,
+        guild_id: guild,
+        type: 15,
+        ...parent,
+    });
+    if (starter)
+        await f.insert(
+            'messages',
+            key(post, bucket, post),
+            {
+                message_id: post,
+                channel_id: post,
+                bucket,
+                author_id: user,
+                webhook_id: hook,
+                ...starter,
+            },
+            key(post, bucket),
+            post.value
+        );
+}
+
+async function lockedPreview(db: Sequelize) {
+    const rowKey = key(post, false);
+    await db.transaction(async (tx) => {
+        await fixture(db, tx).insert('channels', rowKey, {
+            channel_id: post,
+            soft_deleted: false,
+            guild_id: guild,
+            type: 11,
+            parent_id: tag('809'),
+            owner_id: tag(bot),
+        });
+    });
+    try {
+        await db.transaction(async (tx) => {
+            await fixture(db, tx).query(
+                "SELECT 1 FROM fluxer_kv WHERE table_name='channels' AND row_key=$1 FOR UPDATE",
+                [rowKey]
+            );
+            await isolated(db, async (f) => {
+                await forum(f, null);
+                await f.query("SET LOCAL statement_timeout='2s'");
+                assert.deepEqual(await transfer(f, false), [
+                    { thread_id: post.value, outcome: 'eligible' },
+                ]);
+            });
+        });
+    } finally {
+        await db.query(
+            "DELETE FROM fluxer_kv WHERE table_name='channels' AND row_key=$1",
+            { bind: [rowKey] }
+        );
+    }
+}
+function threadCases(check: Check) {
+    for (const table of ['channels', 'webhooks'])
+        check('refuses expired thread ownership row in ' + table, async (f) => {
+            await forum(f);
+            await f.query(
+                "UPDATE fluxer_kv SET expires_at=now()-interval '1 day' WHERE table_name=$1 AND row_key=$2",
+                [
+                    table,
+                    table === 'channels'
+                        ? key(post, false)
+                        : key(hook, 'fixture'),
+                ]
+            );
+            assert.deepEqual(await transfer(f), []);
+        });
+    check('changes only the forum owner and repeats as already', async (f) => {
+        await forum(f);
+        const expected = await f.snapshot();
+        assert.deepEqual(await transfer(f, false), [
+            { thread_id: post.value, outcome: 'eligible' },
+        ]);
+        assert.deepEqual(await f.snapshot(), expected);
+        const row = expected.find(
+            (r) => r.table_name === 'channels' && r.row_key === key(post, false)
+        );
+        assert.ok(row);
+        row.row_data = { ...(row.row_data as object), owner_id: user };
+        assert.deepEqual(await transfer(f), [
+            { thread_id: post.value, outcome: 'given' },
+        ]);
+        assert.deepEqual(await f.snapshot(), expected);
+        assert.deepEqual(await transfer(f), [
+            { thread_id: post.value, outcome: 'already' },
+        ]);
+        assert.deepEqual(await f.snapshot(), expected);
+    });
+    check('accepts media posts', async (f) => {
+        await forum(f, {}, { type: 16 });
+        assert.deepEqual(await transfer(f), [
+            { thread_id: post.value, outcome: 'given' },
+        ]);
+    });
+    refusedThreads(check);
+}
+function refusedThreads(check: Check) {
+    for (const [name, t, p, m] of [
+        ['wrong thread guild', { guild_id: tag('999') }, {}, {}],
+        ['non-thread', { type: 0 }, {}, {}],
+        ['wrong parent guild', {}, { guild_id: tag('999') }, {}],
+        ['text parent', {}, { type: 0 }, {}],
+        ['human owner', { owner_id: tag('805') }, {}, {}],
+        ['webhook owner', { owner_id: hook }, {}, {}],
+        ['missing starter', {}, {}, null],
+        ['unowned starter', {}, {}, { author_id: null }],
+        ['another author', {}, {}, { author_id: tag('805') }],
+        ['unknown webhook', {}, {}, { webhook_id: tag('900') }],
+        ['foreign webhook', {}, {}, {}],
+        ['non-bridge creator', {}, {}, {}],
+    ] as const)
+        check('refuses thread: ' + name, async (f) => {
+            await forum(f, t, p, m);
+            if (name === 'foreign webhook' || name === 'non-bridge creator')
+                await f.query(
+                    "UPDATE fluxer_kv SET row_data=row_data||$1::jsonb WHERE table_name='webhooks'",
+                    [
+                        JSON.stringify(
+                            name === 'foreign webhook'
+                                ? { guild_id: tag('999') }
+                                : { creator_id: user }
+                        ),
+                    ]
+                );
+            const before = await f.snapshot();
+            assert.deepEqual(await transfer(f), []);
+            assert.deepEqual(await f.snapshot(), before);
+        });
+}
+
+function invalidThreadCalls(check: Check) {
+    for (const [name, g, u, ids, pattern] of [
+        ['bad guild', 'bad', '801', [msg], /Invalid ownership request/],
+        [
+            'overflow',
+            '100',
+            '9223372036854775808',
+            [msg],
+            /Invalid ownership request/,
+        ],
+        ['null list', '100', '801', null, /Invalid ownership request/],
+        [
+            '501 threads',
+            '100',
+            '801',
+            Array(501).fill(msg),
+            /Invalid ownership request/,
+        ],
+        ['unregistered', '999', '801', [msg], /Guild not registered/],
+        ['nonmember', '100', '805', [msg], /Invalid ownership target/],
+        ['bot', '100', '803', [msg], /Invalid ownership target/],
+        ['system', '100', '804', [msg], /Invalid ownership target/],
+        ['bridge bot', '100', bot, [msg], /Invalid ownership target/],
+    ] as const)
+        check('rejects thread request: ' + name, async (f) => {
+            await assert.rejects(
+                f.query(threadRequest, [g, u, ids, true]),
+                pattern
+            );
+        });
+    check('denies thread execution with schema usage alone', async (f) => {
+        await f.query('CREATE ROLE thread_test_denied NOLOGIN');
+        await f.query(
+            'GRANT USAGE ON SCHEMA bananafederation TO thread_test_denied'
+        );
+        await f.query('SET LOCAL ROLE thread_test_denied');
+        await assert.rejects(transfer(f), /permission denied for function/);
+    });
 }

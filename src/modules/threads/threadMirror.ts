@@ -91,6 +91,7 @@ export interface ThreadMirrorPorts {
 export interface ThreadMirrorDeps {
     readonly store: Pick<ThreadRelayStore, 'findThreadPair'> &
         Pick<ThreadRelayStore, 'saveThreadMessage'> & {
+            hasFluxerThreadMapping(id: string): Promise<boolean>;
             insertMapping(mapping: NewMapping, now: Date): Promise<unknown>;
         };
     readonly ports: ThreadMirrorPorts;
@@ -229,6 +230,8 @@ export class ThreadMirror {
         if (!(await this.deps.mayWrite(link.guildLinkId))) return null;
         const info = await this.deps.ports.fluxerThread(event.channelId);
         if (!info || this.mayBeOwn(info, link)) return null;
+        // A member can still own the Fluxer post after its Discord source was deleted.
+        if (await this.deps.store.hasFluxerThreadMapping(info.id)) return null;
         // Discord has no private forum posts.
         if (info.private === true && info.forum) return this.refuse(info);
         const isStarter = event.id === info.id;

@@ -1,3 +1,4 @@
+import * as threadOwnership from './moduleMigrations/00022-thread-ownership';
 import * as ownership from './moduleMigrations/00021-ownership';
 import type { QueryInterface, Sequelize } from 'sequelize';
 import { SequelizeStorage, Umzug, type RunnableMigration } from 'umzug';
@@ -112,6 +113,11 @@ const MIGRATIONS: RunnableMigration<QueryInterface>[] = [
     },
     { name: '00020-history-outcomes', up: outcomes.up, down: outcomes.down },
     { name: '00021-ownership', up: ownership.up, down: ownership.down },
+    {
+        name: '00022-thread-ownership',
+        up: threadOwnership.up,
+        down: threadOwnership.down,
+    },
 ];
 
 /** Ordered ledger names for upgrade and image verification. */

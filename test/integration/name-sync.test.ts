@@ -209,7 +209,9 @@ describe('name sync on Postgres', { skip: !url }, () => {
         assert.deepEqual(
             functions.map((fn) => fn.name),
             [
-                ...(ownership ? ['give_messages_to_member'] : []),
+                ...(ownership
+                    ? ['give_messages_to_member', 'give_threads_to_member']
+                    : []),
                 'give_webhook_threads',
                 'guild_allowed',
                 'lower_created_buckets',
@@ -225,6 +227,7 @@ describe('name sync on Postgres', { skip: !url }, () => {
                 [
                     'search_path=pg_catalog, pg_temp',
                     ...(fn.name === 'give_messages_to_member' ||
+                    fn.name === 'give_threads_to_member' ||
                     fn.name === 'rotate_webhook_token'
                         ? ['lock_timeout=3s']
                         : []),

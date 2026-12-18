@@ -88,6 +88,7 @@ DROP FUNCTION IF EXISTS bananafederation.give_webhook_threads(text, text, text[]
 DROP FUNCTION IF EXISTS bananafederation.lower_created_buckets(jsonb);
 DROP TABLE IF EXISTS bananafederation.allowed_targets;
 
+DROP FUNCTION IF EXISTS bananafederation.give_threads_to_member(text, text, text[], boolean);
 DROP FUNCTION IF EXISTS bananafederation.give_messages_to_member(text, text, text[], text[], boolean);
 DROP FUNCTION IF EXISTS bananafederation.rotate_webhook_token(text,text,text,text,boolean);
 DROP FUNCTION IF EXISTS bananafederation.guild_allowed(text, text);
@@ -125,7 +126,10 @@ AS $$
   "channels": [
     "channel_id",
     "soft_deleted",
-    "guild_id"
+    "guild_id",
+    "owner_id",
+    "type",
+    "parent_id"
   ],
   "messages": [
     "channel_id",
@@ -400,6 +404,97 @@ $$;
 
 REVOKE ALL ON FUNCTION bananafederation.give_messages_to_member(text, text, text[], text[], boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION bananafederation.give_messages_to_member(text, text, text[], text[], boolean) TO :"bridge_role";
+
+CREATE FUNCTION bananafederation.give_threads_to_member(
+    p_guild text, p_user text, p_threads text[], p_apply boolean)
+RETURNS TABLE(thread_id text, outcome text)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+SET lock_timeout = '3s'
+AS $$
+DECLARE
+    digits CONSTANT text := '^[0-9]{1,19}$';
+    prefix CONSTANT text := '{"__fluxer_type":"bigint","value":"';
+    g text := prefix || p_guild || '"}';
+    u text := prefix || p_user || '"}';
+    bot text;
+    t text;
+    k text;
+    data jsonb;
+BEGIN
+    IF p_guild IS NULL OR p_user IS NULL OR p_guild !~ digits OR p_user !~ digits
+       OR p_threads IS NULL OR cardinality(p_threads) > 500 OR p_apply IS NULL THEN
+        RAISE EXCEPTION 'Invalid ownership request';
+    END IF;
+    IF p_guild::numeric > 9223372036854775807 OR p_user::numeric > 9223372036854775807 THEN
+        RAISE EXCEPTION 'Invalid ownership request';
+    END IF;
+    IF p_apply THEN
+        SELECT bot_id INTO bot FROM bananafederation.allowed_guilds WHERE guild_id = p_guild FOR SHARE;
+    ELSE
+        SELECT bot_id INTO bot FROM bananafederation.allowed_guilds WHERE guild_id = p_guild;
+    END IF;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Guild not registered'; END IF;
+    IF p_user = bot OR NOT EXISTS (
+        SELECT FROM public.fluxer_kv
+        WHERE table_name = 'users' AND row_key = u
+          AND (expires_at IS NULL OR expires_at > now())
+          AND coalesce(row_data->>'bot', 'false') = 'false'
+          AND coalesce(row_data->>'system', 'false') = 'false'
+    ) THEN RAISE EXCEPTION 'Invalid ownership target'; END IF;
+    IF NOT EXISTS (
+        SELECT FROM public.fluxer_kv WHERE table_name = 'guild_members'
+          AND row_key = g || chr(31) || u AND (expires_at IS NULL OR expires_at > now())
+    ) THEN RAISE EXCEPTION 'Invalid ownership target' USING ERRCODE = 'BF001'; END IF;
+
+    -- Tables.ts Channels/Messages, PostgresKvQueryExecutor.rowKey/encodeValue,
+    -- shard_impl.rs snowflake_to_bucket and message_row_key.
+    FOR thread_id IN SELECT DISTINCT id FROM unnest(p_threads) ids(id) WHERE id ~ digits ORDER BY id LOOP
+        CONTINUE WHEN thread_id::numeric > 9223372036854775807;
+        t := prefix || thread_id || '"}';
+        k := t || chr(31) || 'false';
+        IF p_apply THEN
+            SELECT row_data INTO data FROM public.fluxer_kv WHERE table_name='channels'
+              AND row_key=k AND (expires_at IS NULL OR expires_at>now()) FOR UPDATE;
+        ELSE
+            SELECT row_data INTO data FROM public.fluxer_kv WHERE table_name='channels'
+              AND row_key=k AND (expires_at IS NULL OR expires_at>now());
+        END IF;
+        CONTINUE WHEN NOT FOUND OR data->'channel_id' IS DISTINCT FROM t::jsonb
+            OR data->'guild_id' IS DISTINCT FROM g::jsonb OR data->'type' IS DISTINCT FROM '11'::jsonb
+            OR NOT EXISTS (
+                SELECT FROM public.fluxer_kv WHERE table_name='channels'
+                  AND row_key=prefix || (data->'parent_id'->>'value') || '"}' || chr(31) || 'false'
+                  AND row_data->'channel_id'=data->'parent_id' AND row_data->'guild_id'=g::jsonb
+                  AND row_data->'type' IN ('15'::jsonb,'16'::jsonb)
+                  AND (expires_at IS NULL OR expires_at>now())
+            );
+        CONTINUE WHEN data->'owner_id' IS DISTINCT FROM (prefix || bot || '"}')::jsonb
+                  AND data->'owner_id' IS DISTINCT FROM u::jsonb;
+        CONTINUE WHEN NOT EXISTS (
+            SELECT FROM public.fluxer_kv m JOIN public.fluxer_kv w
+              ON w.table_name='webhooks' AND w.row_data->'webhook_id'=m.row_data->'webhook_id'
+            WHERE m.table_name='messages'
+              AND m.row_key=t || chr(31) || ((thread_id::bigint >> 22) / 864000000)::text || chr(31) || t
+              AND m.row_data->'channel_id'=t::jsonb AND m.row_data->'message_id'=t::jsonb
+              AND m.row_data->'author_id'=u::jsonb AND jsonb_typeof(m.row_data->'webhook_id')='object'
+              AND w.row_data->'guild_id'=g::jsonb AND w.row_data->'creator_id'=(prefix || bot || '"}')::jsonb
+              AND (m.expires_at IS NULL OR m.expires_at>now())
+              AND (w.expires_at IS NULL OR w.expires_at>now())
+        );
+        outcome := CASE WHEN data->'owner_id'=u::jsonb THEN 'already'
+                        WHEN p_apply THEN 'given' ELSE 'eligible' END;
+        IF outcome='given' THEN
+            UPDATE public.fluxer_kv SET row_data=row_data || jsonb_build_object('owner_id',u::jsonb),
+                updated_at=now() WHERE table_name='channels' AND row_key=k;
+        END IF;
+        RETURN NEXT;
+    END LOOP;
+END;
+$$;
+REVOKE ALL ON FUNCTION bananafederation.give_threads_to_member(text, text, text[], boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION bananafederation.give_threads_to_member(text, text, text[], boolean) TO :"bridge_role";
 \endif
 
 \if :install_rotation

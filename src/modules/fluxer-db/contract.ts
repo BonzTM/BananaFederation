@@ -133,7 +133,7 @@ export const OTHER_FIELDS = {
     Record<keyof typeof PRIMARY_KEYS, readonly string[]>
 >;
 
-export const ownershipLayout = {
+export const messageLayout = {
     users: [...PRIMARY_KEYS.users, ...OTHER_FIELDS.users],
     guild_members: PRIMARY_KEYS.guild_members,
     webhooks: [...PRIMARY_KEYS.webhooks, ...OTHER_FIELDS.webhooks],
@@ -143,6 +143,11 @@ export const ownershipLayout = {
         ...PRIMARY_KEYS.messages_by_author_id_v2,
         ...OTHER_FIELDS.messages_by_author_id_v2,
     ],
+};
+
+export const ownershipLayout = {
+    ...messageLayout,
+    channels: [...messageLayout.channels, 'owner_id', 'type', 'parent_id'],
 };
 
 export const ROTATION_INSTALLER_VERSION = 3;

@@ -9,13 +9,24 @@ import {
     type OwnershipCopy,
     type OwnershipResult,
 } from '../fluxer-db';
-import type { OwnershipStore, Summary } from './ownershipStore';
+import type { OwnershipStore, Summary, Job } from './ownershipStore';
 
 type Store = Pick<
     OwnershipStore,
-    'seed' | 'due' | 'copies' | 'run' | 'fail' | 'waitForMember'
+    | 'seed'
+    | 'due'
+    | 'copies'
+    | 'run'
+    | 'fail'
+    | 'waitForMember'
+    | 'pendingThreads'
+    | 'recordThreads'
+    | 'current'
 >;
-type Writer = Pick<FluxerOwnershipWriter, 'giveToMember'>;
+type Writer = Pick<
+    FluxerOwnershipWriter,
+    'giveToMember' | 'giveThreadsToMember'
+>;
 
 const LOCK_LOG_INTERVAL_MS = 10 * 60_000;
 
@@ -71,6 +82,109 @@ function summarize(
     return summary;
 }
 
+type Pending = Awaited<ReturnType<Store['pendingThreads']>>;
+function refused(previous: Pending[number]['previous']) {
+    if (previous === 'retry2') return 'refused';
+    return previous === 'retry1' ? 'retry2' : 'retry1';
+}
+
+async function transferThreads(
+    store: Store,
+    writer: Writer,
+    link: LinkedGuild,
+    job: Job,
+    apply: boolean,
+    logger: ModuleLogger,
+    starters: string[]
+) {
+    const backlog = await store.pendingThreads(link.id, job, starters);
+    const fresh = starters.map((id) => ({ id, previous: null }));
+    for (const group of [fresh, backlog]) {
+        if (!group.length) continue;
+        const rows = await writer.giveThreadsToMember(
+            link.fluxerGuildId,
+            job.fluxerUserId,
+            group.map((t) => t.id),
+            apply,
+            () => store.current(link.id, job)
+        );
+        const outcomes = new Map(
+            rows.map((row) => [row.thread_id, row.outcome])
+        );
+        if (apply) {
+            await store.recordThreads(
+                link.id,
+                job,
+                group.map(({ id, previous }) => ({
+                    id,
+                    outcome: outcomes.get(id) ?? refused(previous),
+                }))
+            );
+        }
+        const count = (value: string) =>
+            rows.filter((row) => row.outcome === value).length;
+        logger.info(
+            `[ownership] threads ${apply ? 'given=' + count('given') : 'preview eligible=' + count('eligible')} already=${count('already')} refused=${group.length - rows.length}`
+        );
+    }
+}
+
+function ownedStarters(batch: OwnershipCopy[], rows: OwnershipResult[]) {
+    const owned = new Set(
+        rows.filter((r) => r.outcome !== 'eligible').map((r) => r.message_id)
+    );
+    return batch
+        .filter((c) => c.channelId === c.messageId && owned.has(c.messageId))
+        .map((c) => c.messageId);
+}
+
+async function transferMember(
+    store: Store,
+    writer: Writer,
+    link: LinkedGuild,
+    apply: boolean,
+    logger: ModuleLogger,
+    now: Date,
+    locks: OwnershipLockLog,
+    threads: boolean,
+    job: Job
+) {
+    const batch = await store.copies(link.id, job, apply, now);
+    let starters: string[] = [];
+    const summary = await store.run(link.id, job, async (current) => {
+        const rows = batch.length
+            ? await writer.giveToMember(
+                  link.fluxerGuildId,
+                  job.fluxerUserId,
+                  batch,
+                  apply,
+                  current
+              )
+            : [];
+        if (batch.length) locks.reset(link.id);
+        if (threads) starters = ownedStarters(batch, rows);
+        return summarize(batch, rows, apply);
+    });
+    if (!summary) return false;
+    if (batch.length)
+        logger.info(
+            apply
+                ? `[ownership] given=${summary.given} already=${summary.already} refused=${summary.refused}`
+                : `[ownership] preview eligible=${summary.eligible}`
+        );
+    if (threads)
+        await transferThreads(
+            store,
+            writer,
+            link,
+            job,
+            apply,
+            logger,
+            starters
+        );
+    return summary.more;
+}
+
 export async function ownershipPass(
     store: Store,
     writer: Writer,
@@ -78,34 +192,25 @@ export async function ownershipPass(
     apply: boolean,
     logger: ModuleLogger,
     now: Date,
-    locks: OwnershipLockLog
+    locks: OwnershipLockLog,
+    threads = true
 ) {
     await store.seed(link.id);
     let more = false;
     for (const job of await store.due(link.id)) {
         try {
-            const batch = await store.copies(link.id, job, apply, now);
-            const summary = await store.run(link.id, job, async (current) => {
-                const rows = batch.length
-                    ? await writer.giveToMember(
-                          link.fluxerGuildId,
-                          job.fluxerUserId,
-                          batch,
-                          apply,
-                          current
-                      )
-                    : [];
-                if (batch.length) locks.reset(link.id);
-                return summarize(batch, rows, apply);
-            });
-            if (!summary) continue;
-            more ||= summary.more;
-            if (batch.length)
-                logger.info(
-                    apply
-                        ? `[ownership] given=${summary.given} already=${summary.already} refused=${summary.refused}`
-                        : `[ownership] preview eligible=${summary.eligible}`
-                );
+            more =
+                (await transferMember(
+                    store,
+                    writer,
+                    link,
+                    apply,
+                    logger,
+                    now,
+                    locks,
+                    threads,
+                    job
+                )) || more;
         } catch (error) {
             if (error instanceof OwnershipLockTimeout)
                 locks.skipped(link.id, logger);

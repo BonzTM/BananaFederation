@@ -1,4 +1,4 @@
-import { ownershipProblem } from '../../../src/modules/fluxer-db/ownershipWriter';
+import { ownershipCapability } from '../../../src/modules/fluxer-db/ownershipWriter';
 import { rotationProblem } from '../../../src/modules/fluxer-db/rotation';
 import {
     ownershipLayout,
@@ -371,6 +371,6 @@ it('keeps name sync and ownership working on v2 without a rotation reinstall', a
         await new FluxerNameWriter(db).check(createRecordingLogger()),
         true
     );
-    assert.equal(await ownershipProblem(db), null);
+    assert.equal((await ownershipCapability(db)).messages, true);
     assert.match((await rotationProblem(db)) ?? '', /-v webhook_rotation=on/);
 });

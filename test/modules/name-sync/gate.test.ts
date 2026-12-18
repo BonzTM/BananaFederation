@@ -225,13 +225,19 @@ function recordBridge(queries: string[], candidate = false) {
                         waiting: false,
                     },
                 ];
+            if (sql.includes('threadOutcome')) return [];
             if (sql.includes('WITH copies'))
-                return [{ channelId: '1', messageId: '2' }];
+                return [{ channelId: '2', messageId: '2' }];
             return [{}];
         },
     } as unknown as NameSyncAddonDeps['sequelize'];
 }
-function remote(calls: string[], version = 2, available = true) {
+function remote(
+    calls: string[],
+    version = 2,
+    available = true,
+    threads = true
+) {
     return async (sql: string) => {
         calls.push(sql);
         if (sql.includes('storage_contract'))
@@ -240,12 +246,21 @@ function remote(calls: string[], version = 2, available = true) {
                     installer_version: version,
                     column_types: STORAGE.columns,
                     primary_key: STORAGE.primaryKey,
-                    ownership_layout: ownershipLayout,
+                    ownership_layout: threads
+                        ? ownershipLayout
+                        : {
+                              ...ownershipLayout,
+                              channels: [
+                                  'channel_id',
+                                  'soft_deleted',
+                                  'guild_id',
+                              ],
+                          },
                 },
             ];
         if (sql.includes('FROM bananafederation.give_messages'))
             return [{ message_id: '2', outcome: 'eligible' }];
-        if (sql.includes('to_regprocedure')) return [{ available }];
+        if (sql.includes('to_regprocedure')) return [{ available, threads }];
         return [{ allowed: true, changed: 0 }];
     };
 }
@@ -265,7 +280,11 @@ for (const mode of ['apply', 'dry-run']) {
             await setImmediate();
             assert.ok(!bridge.some((q) => q.includes('addon_ownership')));
             assert.ok(
-                !calls.some((q) => q.includes('give_messages_to_member'))
+                !calls.some((q) =>
+                    /give_(messages|threads)_to_member|has_function_privilege/.test(
+                        q
+                    )
+                )
             );
             assert.equal(
                 calls.some((q) => q.includes('guild_allowed')),
@@ -371,4 +390,112 @@ it('isolates a failed ownership privilege query from other maintenance', async (
         )
     );
     assert.doesNotMatch(JSON.stringify(logger.entries), /private/);
+});
+it('keeps message ownership with the older message-only installer and warns once', async (t) => {
+    const calls: string[] = [],
+        bridge: string[] = [];
+    const logger = await start(t, remote(calls, 3, true, false), {
+        bridge,
+        enabled: true,
+        candidate: true,
+        mode: () => 'dry-run',
+    });
+    for (const delay of [120000, 60000]) {
+        t.mock.timers.tick(delay);
+        await setImmediate();
+    }
+    assert.equal(
+        calls.filter((sql) =>
+            sql.includes('FROM bananafederation.give_messages')
+        ).length,
+        2
+    );
+    assert.ok(
+        !calls.some((sql) => sql.includes('FROM bananafederation.give_threads'))
+    );
+    assert.ok(!bridge.some((sql) => sql.includes('threadOutcome')));
+    assert.equal(
+        logger.entries.filter(
+            (e) =>
+                e.level === 'warn' &&
+                e.message.includes('-v message_ownership=on')
+        ).length,
+        1
+    );
+});
+it('rechecks the kill switch between message and thread dispatch', async (t) => {
+    const calls: string[] = [],
+        bridge: string[] = [];
+    let stopped = false;
+    const query = remote(calls, 3);
+    const logger = await start(
+        t,
+        async (sql) => {
+            const rows = await query(sql);
+            if (sql.includes('FROM bananafederation.give_messages')) {
+                stopped = true;
+                return [{ message_id: '2', outcome: 'already' }];
+            }
+            return rows;
+        },
+        {
+            bridge,
+            enabled: true,
+            candidate: true,
+            mode: () => (stopped ? 'read-only' : 'dry-run'),
+        }
+    );
+    t.mock.timers.tick(120000);
+    await setImmediate();
+    assert.ok(bridge.some((sql) => sql.includes('threadOutcome')));
+    assert.ok(
+        !calls.some((sql) => sql.includes('FROM bananafederation.give_threads'))
+    );
+    assert.ok(!logger.entries.some((e) => e.message.includes('failed')));
+});
+
+it('does not consume thread retries across repeated failures to give threads to the bot', async (t) => {
+    const calls: string[] = [],
+        bridge: string[] = [];
+    const query = remote(calls, 3);
+    await start(
+        t,
+        async (sql) => {
+            const rows = await query(sql);
+            if (sql.includes('FROM bananafederation.give_messages'))
+                return [{ message_id: '2', outcome: 'already' }];
+            if (sql.includes('FROM bananafederation.give_threads')) return [];
+            return rows;
+        },
+        { enabled: true, candidate: true, bridge }
+    );
+    let fails = true;
+    t.mock.method(
+        FluxerNameWriter.prototype,
+        'giveWebhookThreads',
+        async () => {
+            if (fails) throw new Error('timeout');
+            return 0;
+        }
+    );
+    for (let i = 0; i < 6; i++) {
+        t.mock.timers.tick(i === 0 ? 120000 : 60000);
+        await setImmediate();
+    }
+    assert.equal(
+        calls.filter((sql) =>
+            sql.includes('FROM bananafederation.give_messages')
+        ).length,
+        6
+    );
+    assert.ok(!bridge.some((sql) => sql.includes('threadOutcome')));
+    fails = false;
+    t.mock.timers.tick(60000);
+    await setImmediate();
+    assert.equal(
+        calls.filter((sql) =>
+            sql.includes('FROM bananafederation.give_threads')
+        ).length,
+        1
+    );
 });

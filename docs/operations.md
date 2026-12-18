@@ -84,7 +84,7 @@ The [importer](../src/modules/history/importer.ts) retries automatically after a
 ## Enhanced Fluxer access
 
 **Warning.** These are operator procedures for an approved maintenance window. They change Fluxer-side access. They are separate from normal application migrations.
-Installer version 3 grants five functions by default. Omitting `-v webhook_rotation=on` removes [rotation](#rotate-a-fluxer-webhook-token). Each run without `-v message_ownership=on` removes the ownership function for **all registered guilds**. Read the [ownership warning](#message-ownership) before opting in. Use the same option on every run to retain access.
+Installer version 3 grants five functions by default. Omitting `-v webhook_rotation=on` removes [rotation](#rotate-a-fluxer-webhook-token). Each run without `-v message_ownership=on` removes both ownership functions for **all registered guilds**. Read the [ownership warning](#message-ownership) before opting in. Use the same option on every run to retain access.
 
 1. Create a dedicated unprivileged `bananafederation_bridge` login. Give it no table access, ownership or role memberships. Keep its password in a runtime secret.
 2. Extract the installer into a private directory on the Docker host. The SQL must come from the same image that will run. Replace `<new-image>` with its immutable digest or local image ID. Stop if either command fails.
@@ -441,39 +441,93 @@ The dashboard and chat share [channel linking](../src/modules/links/linkChannel.
 The bridge host holds webhook tokens and can post arbitrary text. With this capability, an attacker who compromises the host can make that text appear under a real member's name and avatar in that server.
 Fluxer's rows do not record the Discord author. The database cannot verify authorship. This is why ownership is off by default.
 Protect the login even when the switch is off. Use a dedicated bot and webhook credentials.
-A member can edit or delete transferred messages. Fluxer's “delete my messages” includes them.
-Deleting a bridged copy can delete the Discord original where deletes are mirrored.
 Inform existing linked members before enabling this. They receive no new confirmation.
+
+### What members should know
+
+- Once transferred, your bridged messages show your Fluxer name and avatar. You can edit or delete them on Fluxer.
+- Edits you make on Fluxer stay there. A later edit to the Discord original replaces your Fluxer edit. [Fluxer update handling](../src/wiring/fluxerEvents.ts) skips messages with a webhook ID. Transferred copies keep that ID.
+- Where we mirror deletes, deleting the Fluxer copy can also delete the Discord original.
+- Fluxer’s “delete my messages” includes these copies.
+- Changing your Discord display name no longer changes these copies. They use your Fluxer profile.
+- In transferred forum and media posts you started, you’re the original poster. You can rename, archive, lock and tag the post on Fluxer. Unlocking it or changing moderated tags requires moderator permissions.
+- Changes you make to the post on Fluxer are copied to the Discord post, including locking it.
+- The profile popout and author menu on these messages still show the webhook version.
+
+### Enable ownership
+
+**Discord moderation warning.** [Two-way thread settings](../src/modules/threads/threadSettings.ts) let a linked owner rename, archive, lock or tag a post on Fluxer and have the bot apply the change on Discord. This lets a member lock the Discord post through the bot even when they lack Discord’s moderator permission to lock it directly.
+
+**Before applying**, check the bot’s roles in Fluxer server settings and the permission overrides on each parent forum or media channel. Verify effective **Manage Threads** there or **Administrator** on the server. The bot needs this access to keep syncing thread settings after the member gains owner rights.
+
+After message transfers the bridge checks bot-owned posts whose starter already belongs to the linked member. It also checks older transfers. Unlinked starters stay with the bot. Fluxer shows OP only on the owner’s messages in forum and media posts. Text-channel threads have no OP label. A database transfer sends no gateway event. If OP is stale, wait for a real thread settings update or schedule a cold restart of the Fluxer gateway to reload active threads. Then reload open clients. A client reload alone can reuse stale gateway data.
+
+Fluxer release `2026.1130.3209` dispatches `THREAD_UPDATE` only when `changes.length > 0` (`ThreadModifyService.ts`, `updateThread`). `ThreadMappers.ts` excludes the owner from `serializeThreadForAudit`, so an unchanged patch cannot refresh it. `ThreadDispatch.ts` uses `threadUpdateEvent` with `mapThreadToResponse`, which includes `owner_id`. The gateway loads active threads through `threads/load.gleam` (`fetch`) and `threads/store.gleam` (`install_payload`, `thread_update`). The API reads their channels through `ThreadRpcData.ts` (`loadThreadCollectionRpcData`) and `ThreadViews.ts` (`loadThreadViews`).
+
+If only message transfers are installed, they continue. Re-run the current installer with `-v message_ownership=on` to enable post transfers. Preserve `-v webhook_rotation=on` if enabled.
 
 1. [Extract the installer from the image that will run](#enhanced-fluxer-access). As Fluxer owner, repeat the psql command for each guild with `-v message_ownership=on` before `-f`. Only lowercase `on` is valid. Keep the original role, guild and bot arguments. Version 2 or 3 describes the layout in both modes.
 2. Set `BF_ADDONS_MODE=dry-run` and `BF_ADDONS_ALLOW_APPLY=false`. An existing per-link apply approval can otherwise allow writes.
 3. Enable `BF_ADDONS_ENABLED`, `BF_ADDON_IDENTITY`, `BF_ADDON_NAME_SYNC` and `BF_ADDON_MESSAGE_OWNERSHIP`. Configure the dedicated Fluxer login. Restart the bridge.
 4. Check the Discord-led link's kill switch and mode. Read the per-batch `[ownership] preview eligible=` counts. Check completed previews with `SELECT status, count(*), sum(eligible) FROM addon_ownership_jobs GROUP BY status` on the bridge. Repeated previews revisit copies. Do not sum repeated logs.
 5. **Back up Fluxer's database before the first apply.** Verify restoration. Preserve the bridge database and ledger too.
-6. Review all enabled add-ons and previously approved links. Enable `BF_ADDONS_ALLOW_APPLY=true` only after approval. Use the existing per-guild apply control. Check given, already and refused counts. A refusal is final for that message ID.
+6. Review all enabled add-ons and previously approved links. Enable `BF_ADDONS_ALLOW_APPLY=true` only after approval. Use the existing per-guild apply control. Check given, already and refused counts. Message refusals are final. The database omits refused threads without a reason. The bridge retries mapped refusals twice, at least ten minutes apart. If the bot ownership step fails, message transfers continue and post retries wait.
 7. To stop transfers, use the guild kill switch or disable `BF_ADDON_MESSAGE_OWNERSHIP` and restart. Allow any in-flight batch to finish.
 
 Linked members see their current Fluxer name and avatar after reloading. New copies wait at least ten minutes.
 The webhook can still edit and delete them. Search still lists them as webhook-authored until Fluxer reindexes.
 The profile popout and author menu still use the webhook form. History opt-outs skip future transfers.
-Unlinking stops new transfers. It leaves earlier messages with the first account, even after relinking to a different account.
+Unlinking stops new transfers. It leaves earlier messages and posts with the first account, even after relinking to a different account.
 
 A batch already in flight can finish after unlink. The bridge records completed transfers in the ledger.
 A member outside the Fluxer guild waits 24 hours for another check. A lock timeout or mode change skips the batch without a failure penalty.
 The Fluxer pool allows 10 seconds to connect, 15 seconds per server statement and 17 seconds for the client to receive a response.
 The ownership function limits each lock wait to three seconds. Preview takes no row locks.
 
+### Upgrade or roll back post ownership
+
+**Deploy the new bridge image first.** The previous image rejects the extended channel layout and pauses message transfers if you install the new SQL first. Both installers can report version 3.
+
+Use verified local image references for `NEW_IMAGE` and `PREVIOUS_IMAGE`. Set `GUILD_ID` and `BOT_ID` to the registered Fluxer IDs. Run psql as the Fluxer owner. Repeat the installer command per guild. Preserve any custom `-v bridge_role=...` and add `-v webhook_rotation=on` if rotation must remain enabled. Stop on any error.
+
+~~~sh
+BF_IMAGE="${NEW_IMAGE:?}" docker compose up -d bananafederation
+docker compose logs bananafederation
+~~~
+
+Confirm the new image started and module migration `00022-thread-ownership` applied. Then install its SQL.
+
+~~~sh
+sql_dir=$(mktemp -d)
+docker run --rm --network none --entrypoint cat "${NEW_IMAGE:?}" /app/deploy/fluxer-bridge.sql > "$sql_dir/new.sql"
+psql -X -v ON_ERROR_STOP=1 -v guild_id="${GUILD_ID:?}" -v bot_id="${BOT_ID:?}" -v message_ownership=on -f "$sql_dir/new.sql"
+~~~
+
+**For rollback, restore the previous installer before starting the previous image.** Stop the bridge first. Remove the thread grant by dropping the function the older installer does not know about. This affects all registered guilds and leaves transferred posts with their owners.
+
+~~~sh
+sql_dir=$(mktemp -d)
+docker run --rm --network none --entrypoint cat "${PREVIOUS_IMAGE:?}" /app/deploy/fluxer-bridge.sql > "$sql_dir/previous.sql"
+docker compose stop bananafederation
+psql -X -v ON_ERROR_STOP=1 -c 'DROP FUNCTION IF EXISTS bananafederation.give_threads_to_member(text,text,text[],boolean)'
+psql -X -v ON_ERROR_STOP=1 -v guild_id="${GUILD_ID:?}" -v bot_id="${BOT_ID:?}" -v message_ownership=on -f "$sql_dir/previous.sql"
+BF_IMAGE="${PREVIOUS_IMAGE:?}" docker compose up -d bananafederation
+~~~
+
+Keep `BF_IMAGE` in your deployment configuration aligned with the running image.
+
 ### Disable ownership or roll back the installer
 
-**Warning.** Disabling the switch leaves the database grant in place. Dropping the function affects every registered guild.
+**Warning.** Disabling the switch leaves the database grant in place. Dropping the functions affects every registered guild.
 Neither action reverses transfers. Back up the current functions, grants and guild registrations before changing the installer.
 
 1. Set `BF_ADDON_MESSAGE_OWNERSHIP=false`. Restart the bridge. Allow any in-flight batch to finish.
-2. [Extract the installer from the image that will run](#enhanced-fluxer-access). As Fluxer owner, repeat the psql command with the original role, guild and bot arguments. Omit `message_ownership` to remove the function. Do not pass `off`.
+2. [Extract the installer from the image that will run](#enhanced-fluxer-access). As Fluxer owner, repeat the psql command with the original role, guild and bot arguments. Omit `message_ownership` to remove both functions. Do not pass `off`.
 
 For immediate withdrawal without reinstalling, run this as the Fluxer owner on the Fluxer database.
 
 ~~~sql
+DROP FUNCTION IF EXISTS bananafederation.give_threads_to_member(text, text, text[], boolean);
 DROP FUNCTION bananafederation.give_messages_to_member(text, text, text[], text[], boolean);
 ~~~
 
@@ -487,7 +541,7 @@ Verify that `SELECT installer_version FROM bananafederation.storage_contract()` 
 ### Manual reversal
 
 **Warning.** Stop the bridge and Fluxer. Back up both databases. Rehearse on a restore.
-This removes ownership only. It cannot restore edits, deleted messages or a mirrored deletion.
+This procedure reverses message ownership only. It leaves post owners and their rights in place. Review `"threadOutcome"` against the backup separately. It cannot restore edits, deleted messages or a mirrored deletion.
 Use a private working directory. Export the reviewed guild link's ledger with psql on the bridge.
 Replace the example UUID. Review `already` separately against pre-apply backups because a lost reply can produce that outcome.
 Check `refused` rows against the pre-apply backup alongside `given` and `already` because a stop between transfer and ledger write followed by a relink can leave a message owned by the first account but recorded as refused for the new account.

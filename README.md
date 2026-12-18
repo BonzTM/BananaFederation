@@ -30,7 +30,7 @@ You can start with one pair of channels, then bring over your Discord server str
 - Manage server and channel links from a web dashboard.
 - On self-hosted Fluxer, use database access to keep Discord display names current on bridged messages.
 - [Rotate a Fluxer webhook token](docs/operations.md#rotate-a-fluxer-webhook-token) offline without changing the webhook ID.
-- Optionally [give linked members ownership](docs/operations.md#message-ownership) of past and future Discord copies on self-hosted Fluxer. This requires the installer option `-v message_ownership=on` and the bridge switch.
+- Optionally [give linked members ownership](docs/operations.md#message-ownership) of past and future Discord copies on self-hosted Fluxer. This requires the installer option `-v message_ownership=on` and the bridge switch. Share [what members should know](docs/operations.md#what-members-should-know) before enabling transfers.
 - On self-hosted Fluxer, use the offline database tool to restore original Discord timestamps on imported messages. [Thread moves](docs/design/history-rewrite.md#threads---threads) preserve user overrides and report skipped threads.
 
 ## Get started

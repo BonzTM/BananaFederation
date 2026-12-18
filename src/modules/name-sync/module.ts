@@ -1,6 +1,6 @@
 import {
     FluxerOwnershipWriter,
-    ownershipProblem,
+    ownershipCapability,
     OwnershipPaused,
 } from '../fluxer-db';
 import { OwnershipStore } from './ownershipStore';
@@ -240,8 +240,16 @@ function nameTask(
                     await store.seed(link.discordGuildId, link.id);
                     seededAt.set(link.id, Date.now());
                 }
-                if (apply) more = (await run(link)) || more;
-                if (enabled) more = (await own.run(link, apply)) || more;
+                const maintenance = apply ? await run(link) : null;
+                if (maintenance?.more) more = true;
+                if (own && enabled?.messages)
+                    more =
+                        (await own.run(
+                            link,
+                            apply,
+                            enabled.threads &&
+                                (!apply || maintenance?.threadsReady === true)
+                        )) || more;
             }
             return more;
         },
@@ -286,9 +294,15 @@ function linkPass(
             },
         });
         const more = await names.pass(link);
-        await giveThreads(writer, deps, logger, store, link);
+        const threadsReady = await giveThreads(
+            writer,
+            deps,
+            logger,
+            store,
+            link
+        );
         await keepBuckets(writer, store, logger, link.id);
-        return more;
+        return { more, threadsReady };
     };
 }
 
@@ -299,9 +313,9 @@ async function giveThreads(
     logger: ModuleLogger,
     store: PostgresNameStore,
     link: LinkedGuild
-): Promise<void> {
+): Promise<boolean> {
     const botId = deps.fluxerClientRef.current?.user?.id;
-    if (!botId) return;
+    if (!botId) return false;
     try {
         const changed = await writer.giveWebhookThreads(
             botId,
@@ -310,8 +324,10 @@ async function giveThreads(
         );
         if (changed > 0)
             logger.info(`[name-sync] ${changed} threads given to the bot`);
+        return true;
     } catch (error) {
         logger.warn(`[name-sync] Thread owners not fixed: ${describe(error)}`);
+        return false;
     }
 }
 
@@ -376,7 +392,7 @@ function ownershipStep(
 ) {
     const store = new OwnershipStore(deps.sequelize);
     const locks = new OwnershipLockLog(Date.now);
-    const run = async (link: LinkedGuild, apply: boolean) => {
+    const run = async (link: LinkedGuild, apply: boolean, threads: boolean) => {
         const guard = async () => {
             const settings = await sync.loadSettings(link.id);
             if (
@@ -394,7 +410,8 @@ function ownershipStep(
                 apply,
                 context.logger,
                 new Date(),
-                locks
+                locks,
+                threads
             );
         } catch {
             context.logger.warn('[ownership] failed passes=1');
@@ -408,12 +425,17 @@ function ownershipStep(
 function ownershipGate(db: FluxerDb, logger: ModuleLogger) {
     let warned: string | null = null;
     return async () => {
-        const problem = await ownershipProblem(db).catch(
-            () => 'Capability check failed. Retrying next pass.'
-        );
+        const caps = await ownershipCapability(db).catch(() => ({
+            messages: false,
+            threads: false,
+            problem: 'Capability check failed. Retrying next pass.',
+        }));
+        const { problem } = caps;
         if (problem && warned !== problem)
-            logger.warn(`[ownership] Skipping transfers. ${problem}`);
+            logger.warn(
+                `[ownership] Skipping ${caps.messages ? 'thread transfers' : 'transfers'}. ${problem}`
+            );
         warned = problem;
-        return !problem;
+        return caps;
     };
 }

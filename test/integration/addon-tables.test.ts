@@ -39,6 +39,7 @@ const MIGRATIONS = [
     '00019-archive-review',
     '00020-history-outcomes',
     '00021-ownership',
+    '00022-thread-ownership',
 ];
 
 describe('add-on tables on Postgres', { skip: !url }, () => {
