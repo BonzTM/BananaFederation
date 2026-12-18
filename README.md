@@ -4,16 +4,32 @@
 
 # BananaFederation
 
-Server owners can host BananaFederation to connect Discord and [Fluxer](https://github.com/fluxerapp/fluxer). A server means a Discord server or a Fluxer community. The code calls both a guild.
+BananaFederation is a self-hosted bridge between a Discord server and a [Fluxer](https://github.com/fluxerapp/fluxer) community.
+Fluxer is a free, self-hostable, open source chat app for friends, groups and communities.
+Linked channels carry messages, replies, files, edits and deletions in both directions.
+
+Communities can use both platforms or move to Fluxer gradually.
+[Optional features](#optional-features) can copy Discord channels, roles and emoji to Fluxer, import older conversations and give linked members ownership of their messages on self-hosted Fluxer.
+Server owners run this pre-release with Docker and PostgreSQL.
 
 [Get started](#get-started) · [Move from Bifröst](docs/migrating-from-bifrost.md) · [Development](CONTRIBUTING.md)
 
+> [!NOTE]
+> BananaFederation began as a fork of [Bifröst](https://github.com/KartoffelChipss/bifrost) — thank you to KartoffelChips and everyone who contributed.
+> BananaFederation inherited chat commands to link Discord and Fluxer channels, a webhook relay for messages and attachments, and a web dashboard.
+> It adds server sync, threads and forums, history import, a local archive, account linking, and name sync and message ownership for self-hosted Fluxer.
+> See the [credits](#credits) and [project history](PROVENANCE.md).
+
 ## What it does
 
-Members can chat from either side of a linked channel. The relay is the part of the bridge that copies replies, files, edits and single or bulk deletes. [Catch-up](docs/design/relay-catch-up.md) can recover missed messages after downtime.
+An admin [links a Discord channel to Fluxer](docs/commands.md#link-a-channel-pair) with `!b link <other-channel-id>`, then runs `!b link confirm`.
+A webhook posts each chat message under the sender’s username with their avatar when available.
+The relay mirrors single and bulk deletions.
+[Catch-up](docs/design/relay-catch-up.md) can recover missed messages after downtime.
 
 ## Optional features
 
+In this guide, a server means a Discord server or a Fluxer community.
 Start with the base relay. Each feature below is optional. Enable one at a time so you can check what changes.
 
 | Feature | What it does | What to check first |
@@ -69,6 +85,7 @@ See [image checks](CONTRIBUTING.md#build-an-isolated-candidate).
 
 See [local development](CONTRIBUTING.md#local-development).
 
+<a id="credits"></a>
 ## Standing on Bifröst’s shoulders
 
 BananaFederation began as a fork of [Bifröst](https://github.com/KartoffelChipss/bifrost).
