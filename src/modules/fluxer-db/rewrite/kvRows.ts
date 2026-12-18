@@ -82,11 +82,6 @@ export function rekey(
 }
 
 export function primaryKey(table: string): readonly string[] {
-    // Thread moves select matching settings rows and fail here during re-keying.
-    // Dry runs count the thread as skipped. Apply aborts the run and leaves
-    // previously processed threads committed.
-    if (table === 'user_guild_settings')
-        throw new Error(`No primary key known for ${table}`);
     const keys: Readonly<Record<string, readonly string[]>> = PRIMARY_KEYS;
     const columns = keys[table];
     if (!columns) throw new Error(`No primary key known for ${table}`);

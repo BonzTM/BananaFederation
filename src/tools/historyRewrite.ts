@@ -30,12 +30,17 @@ import { BridgeThreads, ThreadJob, threadFluxer } from '../modules/fluxer-db';
 const STATEMENT_TIMEOUT_MS = 300_000;
 
 type RewriteSettings = ReturnType<typeof rewriteSettings>;
-function connect(db: ReturnType<RewriteSettings['bridge']>): Sequelize {
+function connect(
+    db: ReturnType<RewriteSettings['bridge']>,
+    fresh = false
+): Sequelize {
     return new Sequelize(db.database, db.user, db.password, {
         host: db.host,
         port: db.port,
         dialect: 'postgres',
         logging: false,
+        // Skip Sequelize's separate version probe for the one-shot PostgreSQL 16 read.
+        ...(fresh ? { databaseVersion: '16.0.0', retry: { max: 0 } } : {}),
         pool: { max: 2, min: 0, acquire: 30_000, idle: 10_000 },
         dialectOptions: {
             statement_timeout: STATEMENT_TIMEOUT_MS,
@@ -54,13 +59,15 @@ async function threads(
 ): Promise<void> {
     const botUserId = config.botUserId();
     snowflake(botUserId);
-    const bridgeDb = connect(config.bridge());
-    const fluxerDb = connect(config.fluxer());
+    const settings = { bridge: config.bridge(), fluxer: config.fluxer() };
+    const bridgeDb = connect(settings.bridge);
+    const fluxerDb = connect(settings.fluxer);
     try {
         await checkFluxerLayout(fluxerDb);
         if (apply) await requireStopped(bridgeDb, fluxerDb);
         const job = new ThreadJob({
             bridge: new BridgeThreads(bridgeDb),
+            fresh: (side) => connect(settings[side], true),
             fluxer: threadFluxer(fluxerDb, transactionAdapter(fluxerDb)),
             botUserId,
             apply: apply && !filesOnly,
@@ -70,6 +77,11 @@ async function threads(
             now: () => new Date(),
         });
         const report = await job.run();
+        if (job.exitCode) process.exitCode = job.exitCode;
+        if (report.stopped && filesOnly)
+            throw new Error(
+                'Database connection failure. File listing incomplete.'
+            );
         if (filesOnly) {
             for (const move of job.fileMoves) console.log(JSON.stringify(move));
             return;
@@ -86,7 +98,9 @@ async function threads(
                 2
             )
         );
-        if (apply) console.error(`OLD_THREAD_IDS ${oldThreadIds.join(',')}`);
+        if (apply) {
+            console.error(`OLD_THREAD_IDS ${oldThreadIds.join(',')}`);
+        }
     } finally {
         await Promise.all([bridgeDb.close(), fluxerDb.close()]);
     }
@@ -108,6 +122,15 @@ async function requireStopped(
 }
 
 async function main(): Promise<void> {
+    if (process.argv.length === 3 && process.argv[2] === '--help') {
+        console.log(
+            'Usage: historyRewrite.js [--threads [--apply] | --thread-files | --buckets --apply | --apply]'
+        );
+        console.log(
+            'Stop both services before applying. --threads moves channel overrides with each thread. Apply continues after data errors. Connection failures stop the run. Failures exit 1 after the summary.'
+        );
+        return;
+    }
     const { apply, mode } = parseRewrite(process.argv.slice(2));
     const config = rewriteSettings(environment(), (path) =>
         readFileSync(path, 'utf8')

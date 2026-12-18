@@ -1,4 +1,10 @@
-import { QueryTypes, type Sequelize, type Transaction } from 'sequelize';
+import {
+    ConnectionError,
+    TimeoutError,
+    QueryTypes,
+    type Sequelize,
+    type Transaction,
+} from 'sequelize';
 import { TABLES } from '../../../core/db/schema';
 import type { Tx } from './fluxerWrites';
 import { idOf, type StoredRow } from './kvRows';
@@ -9,6 +15,7 @@ import {
     type FileMove,
     type ThreadCopy,
     type ThreadStats,
+    type ThreadPlan,
 } from './threadPlan';
 
 /** Threads handled per run at most (261 on 2026-11-27). */
@@ -49,7 +56,7 @@ export async function threadRows(tx: Tx, oldId: string): Promise<StoredRow[]> {
             OR (table_name = ANY($3::text[]) AND row_data->'thread_id'->>'value' = $1)
             OR (table_name = 'messages' AND row_data->'message_reference'->'channel_id'->>'value' = $1)
             OR (table_name = 'channels' AND row_data->'last_message_id'->>'value' = $1)
-            OR (table_name = 'user_guild_settings' AND strpos(row_data::text, $4) > 0)
+            OR (table_name = 'user_guild_settings' AND strpos((row_data->'channel_overrides')::text, $4) > 0)
          LIMIT $5 FOR UPDATE`,
         [oldId, CHANNEL_TABLES, THREAD_TABLES, `"${oldId}"`, MAX_ROWS + 1]
     );
@@ -72,6 +79,122 @@ function text(row: Row, key: string): string {
     return value;
 }
 
+type ReverseMove = () => Promise<void>;
+
+const references = [
+    [TABLES.objectMap, 'fluxerId', 'uuid'],
+    [TABLES.historyJobs, 'fluxerId', 'uuid'],
+    [TABLES.threadMessages, 'fluxerThreadId', 'bigint'],
+] as const;
+
+async function moveReferences(
+    db: Sequelize,
+    transaction: Transaction,
+    oldId: string,
+    newId: string,
+    link: string
+) {
+    const affected: string[][] = [];
+    for (const [table, column] of references) {
+        const scoped = table === TABLES.objectMap;
+        const filter = scoped
+            ? `AND kind='thread' AND "guildLinkId"=$3 AND "createdBySync" AND state='active'`
+            : '';
+        const rows = await db.query<{ id: string }>(
+            `UPDATE ${table} SET "${column}"=$2 WHERE "${column}"=$1 ${filter} RETURNING id::text`,
+            {
+                bind: scoped ? [oldId, newId, link] : [oldId, newId],
+                transaction,
+                type: QueryTypes.SELECT,
+            }
+        );
+        affected.push(rows.map((row) => text(row, 'id')));
+    }
+    return affected;
+}
+
+async function restoreReferences(
+    db: Sequelize,
+    transaction: Transaction,
+    oldId: string,
+    newId: string,
+    affected: string[][]
+) {
+    for (const [index, [table, column, type]] of references.entries()) {
+        const ids = affected[index];
+        if (!ids.length) continue;
+        const [, count] = await db.query(
+            `UPDATE ${table} SET "${column}"=$1 WHERE "${column}"=$2 AND id=ANY($3::${type}[])`,
+            { bind: [oldId, newId, ids], transaction, type: QueryTypes.UPDATE }
+        );
+        if (count !== ids.length) throw new Error('Incomplete thread reversal');
+    }
+}
+
+async function moveHistory(
+    db: Sequelize,
+    transaction: Transaction,
+    oldId: string,
+    newId: string,
+    done: readonly DoneCopy[]
+) {
+    const history = await db.query<Row>(
+        `SELECT "discordMessageId","fluxerTargetId","fluxerMessageId","formerFluxerMessageId",
+            native,"nativeReply","contentHash" FROM ${TABLES.historyMessages}
+         WHERE "fluxerTargetId"=$1 FOR UPDATE`,
+        { bind: [oldId], transaction, type: QueryTypes.SELECT }
+    );
+
+    const run = (sql: string, bind: unknown[]) =>
+        db.query(sql, {
+            bind,
+            transaction,
+            type: QueryTypes.UPDATE,
+        });
+    if (done.length > 0) {
+        await run(
+            `UPDATE ${TABLES.historyMessages} h
+             SET "formerFluxerMessageId" = h."fluxerMessageId",
+                 "fluxerMessageId" = h."discordMessageId", native = true,
+                 "nativeReply" = d."nativeReply", "contentHash" = d."contentHash"
+             FROM jsonb_to_recordset($1::jsonb)
+               AS d("discordMessageId" text, "oldFluxerMessageId" text,
+                    "nativeReply" boolean, "contentHash" text)
+             WHERE h."discordMessageId" = d."discordMessageId"
+               AND h."fluxerMessageId" = d."oldFluxerMessageId"`,
+            [JSON.stringify(done)]
+        );
+    }
+    await run(
+        `UPDATE ${TABLES.historyMessages} SET "fluxerTargetId" = $2 WHERE "fluxerTargetId" = $1`,
+        [oldId, newId]
+    );
+    return history;
+}
+
+async function restoreHistory(
+    db: Sequelize,
+    transaction: Transaction,
+    newId: string,
+    history: Row[]
+) {
+    if (!history.length) return;
+    const [, count] = await db.query(
+        `UPDATE ${TABLES.historyMessages} h SET "fluxerTargetId"=p."fluxerTargetId",
+            "fluxerMessageId"=p."fluxerMessageId","formerFluxerMessageId"=p."formerFluxerMessageId",
+            native=p.native,"nativeReply"=p."nativeReply","contentHash"=p."contentHash"
+         FROM jsonb_populate_recordset(NULL::${TABLES.historyMessages},$1::jsonb) p
+         WHERE h."discordMessageId"=p."discordMessageId" AND h."fluxerTargetId"=$2`,
+        {
+            bind: [JSON.stringify(history), newId],
+            transaction,
+            type: QueryTypes.UPDATE,
+        }
+    );
+    if (count !== history.length)
+        throw new Error('Incomplete message reversal');
+}
+
 /** BananaFederation's side of the thread move. */
 export class BridgeThreads {
     constructor(private readonly db: Sequelize) {}
@@ -82,7 +205,7 @@ export class BridgeThreads {
     ): Promise<Map<string, string>> {
         const rows = await this.db.query<Row>(
             `SELECT DISTINCT "fluxerId", "discordId" FROM ${TABLES.objectMap}
-             WHERE kind = 'thread' AND state='active' AND "createdBySync" AND "fluxerId" IS NOT NULL AND "discordId" IS NOT NULL`,
+             WHERE kind = 'thread' AND state='active' AND "createdBySync" AND "fluxerId" IS NOT NULL AND "discordId" IS NOT NULL ORDER BY "fluxerId"`,
             { type: QueryTypes.SELECT }
         );
         const map = new Map<string, string>();
@@ -192,48 +315,39 @@ export class BridgeThreads {
         oldId: string,
         newId: string,
         done: readonly DoneCopy[],
-        link: string
+        link: string,
+        prepared: (reverse: ReverseMove) => void
     ): Promise<void> {
-        await this.db.transaction(async (transaction: Transaction) => {
-            const run = (sql: string, bind: unknown[]) =>
-                this.db.query(sql, {
-                    bind,
-                    transaction,
-                    type: QueryTypes.UPDATE,
-                });
-            if (done.length > 0) {
-                await run(
-                    `UPDATE ${TABLES.historyMessages} h
-                     SET "formerFluxerMessageId" = h."fluxerMessageId",
-                         "fluxerMessageId" = h."discordMessageId", native = true,
-                         "nativeReply" = d."nativeReply", "contentHash" = d."contentHash"
-                     FROM jsonb_to_recordset($1::jsonb)
-                       AS d("discordMessageId" text, "oldFluxerMessageId" text,
-                            "nativeReply" boolean, "contentHash" text)
-                     WHERE h."discordMessageId" = d."discordMessageId"
-                       AND h."fluxerMessageId" = d."oldFluxerMessageId"`,
-                    [JSON.stringify(done)]
-                );
-            }
-            await run(
-                `UPDATE ${TABLES.historyMessages} SET "fluxerTargetId" = $2 WHERE "fluxerTargetId" = $1`,
-                [oldId, newId]
+        return this.db.transaction(async (transaction: Transaction) => {
+            const history = await moveHistory(
+                this.db,
+                transaction,
+                oldId,
+                newId,
+                done
             );
-            await run(
-                `UPDATE ${TABLES.objectMap} SET "fluxerId" = $2 WHERE kind = 'thread' AND "fluxerId" = $1 AND "guildLinkId"=$3 AND "createdBySync" AND state='active'`,
-                [oldId, newId, link]
+            const affected = await moveReferences(
+                this.db,
+                transaction,
+                oldId,
+                newId,
+                link
             );
-            await run(
-                `UPDATE ${TABLES.historyJobs} SET "fluxerId" = $2 WHERE "fluxerId" = $1`,
-                [oldId, newId]
-            );
-            await run(
-                `UPDATE ${TABLES.threadMessages} SET "fluxerThreadId" = $2 WHERE "fluxerThreadId" = $1`,
-                [oldId, newId]
-            );
-            await run(
+            await this.db.query(
                 `DELETE FROM ${TABLES.snapshots} WHERE side = 'fluxer' AND "guildLinkId"=$1`,
-                [link]
+                { bind: [link], transaction, type: QueryTypes.DELETE }
+            );
+            prepared(() =>
+                this.db.transaction(async (tx) => {
+                    await restoreHistory(this.db, tx, newId, history);
+                    await restoreReferences(
+                        this.db,
+                        tx,
+                        oldId,
+                        newId,
+                        affected
+                    );
+                })
             );
         });
     }
@@ -250,14 +364,96 @@ export interface ThreadFluxer {
 export interface ThreadJobDeps {
     readonly bridge: BridgeThreads;
     readonly fluxer: ThreadFluxer;
+    readonly fresh: (side: Side) => Sequelize;
     readonly botUserId: string;
     readonly apply: boolean;
     readonly log: (line: string) => void;
     readonly now: () => Date;
 }
 
+function connectionFailure(error: unknown): boolean {
+    if (!error || typeof error !== 'object') return false;
+    const { original, parent, cause } = error as Row;
+    for (const value of [error, original, parent, cause]) {
+        if (!value || typeof value !== 'object') continue;
+        if (value instanceof ConnectionError || value instanceof TimeoutError)
+            return true;
+        const { code, name, message } = value as Row;
+        if (
+            typeof code === 'string' &&
+            /^(08...|28...|57P0[123]|57014|ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|EPIPE|EAI_AGAIN|ENOTFOUND|EHOSTUNREACH|ENETUNREACH)$/.test(
+                code
+            )
+        )
+            return true;
+        if (
+            typeof name === 'string' &&
+            /^(Sequelize(Connection|AccessDenied|HostNot|HostUnreachable|InvalidConnection|Timeout)|TimeoutError)/.test(
+                name
+            )
+        )
+            return true;
+        if (
+            typeof message === 'string' &&
+            /timed? ?out|connection (?:was )?(?:lost|closed|terminated|refused|reset)|lost connection|authentication failed|socket hang up|client (?:has encountered a connection error|was closed|has already been connected)/i.test(
+                message
+            )
+        )
+            return true;
+    }
+    return false;
+}
+
+type Side = 'fluxer' | 'bridge';
+interface PendingCommit {
+    plan: ThreadPlan;
+    link: string;
+    reverse: ReverseMove;
+    side: Side;
+}
+interface Attempt {
+    pending?: PendingCommit;
+    plan?: ThreadPlan;
+}
+
+// Match threadIds (Fluxer Tables.ThreadState) or the scoped bridge mapping.
+// Lock the matching rows so a still-pending commit cannot look like a rollback.
+async function observedId(
+    fresh: ThreadJobDeps['fresh'],
+    side: Side,
+    oldId: string,
+    newId: string,
+    link: string
+): Promise<string | null> {
+    const db = fresh(side);
+    try {
+        const fluxer = side === 'fluxer';
+        const rows = await db.query<{ id: string }>(
+            fluxer
+                ? `SELECT row_data->'thread_id'->>'value' AS id FROM public.fluxer_kv
+             WHERE table_name='thread_state' AND row_data->'thread_id'->>'value' IN ($1,$2)
+             LIMIT 2 FOR UPDATE`
+                : `SELECT "fluxerId" AS id FROM ${TABLES.objectMap}
+             WHERE kind='thread' AND state='active' AND "createdBySync"
+               AND "guildLinkId"=$1 AND "discordId"=$2 LIMIT 2 FOR UPDATE`,
+            {
+                bind: fluxer ? [oldId, newId] : [link, newId],
+                type: QueryTypes.SELECT,
+                retry: { max: 0 },
+            }
+        );
+        return rows.length === 1 ? rows[0].id : null;
+    } finally {
+        await db.close();
+    }
+}
+
 export interface ThreadReport extends ThreadStats {
+    uncertain: number;
+    stopped: boolean;
+    reversalFailures: number;
     threads: number;
+    movable: number;
     moved: number;
     files: number;
     skipped: Record<string, number>;
@@ -268,7 +464,11 @@ export interface ThreadReport extends ThreadStats {
 export class ThreadJob {
     readonly fileMoves: FileMove[] = [];
     private readonly report: ThreadReport = {
+        uncertain: 0,
+        stopped: false,
+        reversalFailures: 0,
         threads: 0,
+        movable: 0,
         moved: 0,
         files: 0,
         messages: 0,
@@ -283,6 +483,11 @@ export class ThreadJob {
 
     constructor(private readonly deps: ThreadJobDeps) {}
 
+    get exitCode(): 0 | 1 {
+        const { stopped, moved, threads } = this.report;
+        return stopped || (this.deps.apply && moved < threads) ? 1 : 0;
+    }
+
     async run(): Promise<ThreadReport> {
         const { bridge, fluxer } = this.deps;
         const threads = await bridge.threadMap(await fluxer.threadIds());
@@ -295,18 +500,83 @@ export class ThreadJob {
         };
         for (const [oldId, newId] of [...threads].slice(0, MAX_THREADS)) {
             this.report.threads++;
+            const attempt: Attempt = {};
             try {
-                await this.thread(oldId, newId, shared);
+                await this.thread(oldId, newId, shared, attempt);
             } catch (error) {
-                const reason =
-                    error instanceof Error ? error.message : String(error);
-                this.report.skipped[reason] =
-                    (this.report.skipped[reason] ?? 0) + 1;
-                if (this.deps.apply) throw error;
+                await this.recover(attempt, oldId, newId, error);
+                if (this.report.stopped) break;
             }
         }
 
         return this.report;
+    }
+
+    private async shouldReverse(
+        pending: PendingCommit,
+        oldId: string,
+        newId: string
+    ): Promise<boolean> {
+        const { side, link, plan } = pending;
+        let id: string | null;
+        try {
+            id = await observedId(this.deps.fresh, side, oldId, newId, link);
+        } catch {
+            id = null;
+        }
+        if (id !== oldId && id !== newId) {
+            this.report.uncertain++;
+            this.deps.log(`THREAD_MOVE_UNCERTAIN old=${oldId} new=${newId}`);
+            return false;
+        }
+        if (side === 'fluxer' && id === newId) {
+            this.complete(plan, oldId, newId, true);
+            return false;
+        }
+        if (side === 'bridge' && id === oldId) {
+            this.deps.log(
+                `thread ${oldId}: bridge rollback confirmed after a connection error, stopping`
+            );
+            return false;
+        }
+        return true;
+    }
+
+    private async recover(
+        attempt: Attempt,
+        oldId: string,
+        newId: string,
+        error: unknown
+    ): Promise<void> {
+        this.report.stopped = connectionFailure(error);
+        const { pending } = attempt;
+        if (
+            pending &&
+            this.report.stopped &&
+            !(await this.shouldReverse(pending, oldId, newId))
+        )
+            return;
+        if (pending && (pending.side === 'fluxer' || this.report.stopped)) {
+            try {
+                await pending.reverse();
+            } catch (reversalError) {
+                this.report.stopped ||= connectionFailure(reversalError);
+                this.report.reversalFailures++;
+                this.deps.log(
+                    `THREAD_REVERSAL_FAILED old=${oldId} new=${newId} Fluxer rolled back, verify bridge state`
+                );
+                return;
+            }
+        }
+        if (this.report.stopped) {
+            this.deps.log(
+                `thread ${oldId}: database connection failure, stopping`
+            );
+            return;
+        }
+        const reason = error instanceof Error ? error.message : String(error);
+        this.report.skipped[reason] = (this.report.skipped[reason] ?? 0) + 1;
+        this.deps.log(`thread ${oldId} skipped: ${reason}`);
     }
 
     private async thread(
@@ -315,19 +585,18 @@ export class ThreadJob {
         shared: Omit<
             Parameters<typeof planThread>[0],
             'oldId' | 'newId' | 'copies' | 'starterRaw' | 'rows' | 'now'
-        >
+        >,
+        attempt: Attempt
     ): Promise<void> {
         const { bridge, fluxer } = this.deps;
         if (await fluxer.taken(newId))
             throw new Error('new thread ID is taken');
         const copies = await bridge.copiesIn(oldId);
         const starterRaw = await bridge.archived(newId);
-        let done: readonly DoneCopy[] = [];
-        let link = '';
+
         await fluxer.transaction(async (tx) => {
             const rows = await threadRows(tx, oldId);
             const scope = await bridge.scopeFor(oldId, newId, rows);
-            link = scope.link;
             if (!shared.webhookIds.has(scope.hook))
                 throw new Error('Unknown thread webhook');
             const plan = planThread({
@@ -340,22 +609,46 @@ export class ThreadJob {
                 rows,
                 now: this.deps.now(),
             });
-            this.count(plan.stats, plan.files);
+            this.report.movable++;
+            attempt.plan = plan;
             if (!this.deps.apply) return;
-            await deleteRows(tx, plan.deletes);
-            await insertStrict(tx, plan.inserts);
-            await tx.run(
-                `UPDATE fluxer_kv SET row_data = row_data - 'search_backfilled_at', updated_at = now()
-                 WHERE table_name = 'guild_thread_state' AND row_data->'guild_id'->>'value'=$1`,
-                [scope.guild]
+            await writeThread(tx, plan, scope.guild);
+            // Capture the reversal before COMMIT so a lost acknowledgement is recoverable.
+            await bridge.recordThread(
+                oldId,
+                newId,
+                plan.done,
+                scope.link,
+                (reverse) => {
+                    attempt.pending = {
+                        plan,
+                        link: scope.link,
+                        reverse,
+                        side: 'bridge',
+                    };
+                }
             );
-            done = plan.done;
+            if (!attempt.pending) throw new Error('Missing bridge reversal');
+            attempt.pending.side = 'fluxer';
         });
+        attempt.pending = undefined;
+        if (!attempt.plan) throw new Error('Missing thread plan');
+        this.complete(attempt.plan, oldId, newId, false);
+    }
+
+    private complete(
+        completed: ThreadPlan,
+        oldId: string,
+        newId: string,
+        confirmed: boolean
+    ): void {
+        this.count(completed.stats, completed.files);
         if (!this.deps.apply) return;
-        await bridge.recordThread(oldId, newId, done, link);
         this.report.moved++;
         this.report.oldThreadIds.push(oldId);
-        this.deps.log(`thread ${oldId} -> ${newId}: ${done.length} copies`);
+        this.deps.log(
+            `thread ${oldId} -> ${newId}: ${completed.done.length} copies${confirmed ? ', commit confirmed after a connection error, stopping' : ''}`
+        );
     }
 
     private count(stats: ThreadStats, files: readonly FileMove[]): void {
@@ -363,8 +656,22 @@ export class ThreadJob {
             this.report[key] += stats[key];
         }
         this.report.files += files.length;
-        this.fileMoves.push(...files);
+        for (const file of files) this.fileMoves.push(file);
     }
+}
+
+async function writeThread(
+    tx: Tx,
+    plan: ThreadPlan,
+    guild: string
+): Promise<void> {
+    await deleteRows(tx, plan.deletes);
+    await insertStrict(tx, plan.inserts);
+    await tx.run(
+        `UPDATE fluxer_kv SET row_data = row_data - 'search_backfilled_at', updated_at = now()
+         WHERE table_name = 'guild_thread_state' AND row_data->'guild_id'->>'value'=$1`,
+        [guild]
+    );
 }
 
 /** Inserts rows; an existing key fails the transaction, so nothing is lost. */

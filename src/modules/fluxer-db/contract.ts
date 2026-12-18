@@ -20,8 +20,7 @@ export const MIN_INSTALLER_VERSION = 1;
 
 // Fluxer fluxer_api/src/api/Tables.ts symbols below define each ordered key
 // and reference the row columns. Keys are row fields too. Remaining fields
-// pass through unchanged. The settings scan searches the whole JSON document.
-// The offline rewrite still refuses to move matching settings rows.
+// pass through unchanged.
 export const PRIMARY_KEYS = {
     // Channels
     channels: ['channel_id', 'soft_deleted'],

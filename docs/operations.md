@@ -92,7 +92,95 @@ Check the `[name-sync]` logs. A failed check blocks renames, thread transfers an
 
 The check sees catalog metadata only. Review logical keys, JSON fields and bucket rules separately on Fluxer upgrades.
 
-**Offline maintenance.** A thread with a matching user settings override counts as skipped in a dry run and aborts `--apply` with earlier threads still committed. [History repair](design/history-rewrite.md) changes message IDs and references. Validate the exact Fluxer version, schema markers, triggers, KV layout and index semantics. The automated layout check covers columns, types, relation resolution and primary key. It cannot prove API compatibility. Stop all writers. Keep a network fence in place throughout. Session inspection is a point-in-time check. Plan without `--apply` first. Use a protected file manifest for thread moves. The bucket operation now requires `--buckets --apply`. Never reuse owner credentials in the running bridge. Verify API reads, replies, pins, search, attachments, edits and deletion rights in rehearsal before an independent production decision.
+**Offline maintenance.** With `--threads`, both modes count valid plans as `movable`. Only completed moves count as `moved`. A write failure can make these totals differ on apply. The tool moves each user’s channel override to the new thread ID. A conflicting override blocks that thread. Both modes log skipped IDs and count reasons. Apply continues after thread data errors and exits 1 after the summary if any thread failed. Connection loss, timeouts and authentication failures stop the run immediately with `stopped` set to true and exit status 1. Check `OLD_THREAD_IDS` for completed moves. Fluxer and the bridge commit separately. After a connection failure during either commit, the tool checks the affected database once on a fresh connection. A confirmed Fluxer commit counts as moved. The tool only reverses a recorded bridge move when Fluxer rolled back. A failed reversal emits `THREAD_REVERSAL_FAILED` and increments `reversalFailures`. [Check both databases](#thread_move_uncertain) before retrying.
+
+[History repair](design/history-rewrite.md) changes message IDs and references. Validate the exact Fluxer version, schema markers, triggers, KV layout and index semantics. The automated layout check covers columns, types, relation resolution and primary key. It cannot prove API compatibility. Stop all writers. Keep a network fence in place throughout. Session inspection is a point-in-time check. Plan without `--apply` first. Use a protected file manifest for thread moves. The bucket operation now requires `--buckets --apply`. Never reuse owner credentials in the running bridge. Verify API reads, replies, pins, search, attachments, edits and deletion rights in rehearsal before an independent production decision.
+
+### THREAD_MOVE_UNCERTAIN
+
+**Warning.** Keep both services stopped and all writers fenced. Wait for the failed sessions to finish. Never reverse a move based on a log line alone.
+
+`THREAD_MOVE_UNCERTAIN old=<id> new=<id>` means the connection failed during commit and one fresh read could not establish the result. The tool leaves the records alone, increments `uncertain`, stops and exits 1. Use the same checks after `THREAD_REVERSAL_FAILED`. A reversal can itself lose its acknowledgement.
+
+1. Set the psql variables `old` and `new` to the logged IDs in each session. Set `link` to the verified guild link UUID on the bridge.
+2. On Fluxer, run this read-only query. Planning uses the same `thread_state` rows in `public.fluxer_kv` (`threadFluxer.threadIds`, Fluxer `Tables.ts` symbol `ThreadState`).
+
+   ```sql
+   SELECT row_data->'thread_id'->>'value' AS id
+   FROM public.fluxer_kv
+   WHERE table_name = 'thread_state'
+     AND row_data->'thread_id'->>'value' IN (:'old', :'new');
+   ```
+
+3. On the bridge, read the mapping for the Discord thread.
+
+   ```sql
+   SELECT id, "fluxerId" AS id_in_fluxer
+   FROM public.addon_object_map
+   WHERE kind = 'thread' AND state = 'active' AND "createdBySync"
+     AND "guildLinkId" = :'link' AND "discordId" = :'new';
+   ```
+
+4. Require exactly one row from each query. Check the affected messages against the pre-run inventory. Use the following decision table only if the message IDs agree with each side’s mapping.
+
+| Fluxer | Bridge | Action |
+| --- | --- | --- |
+| New | New | Both databases moved. No action. |
+| Old | Old | Neither side needs repair. Preview again after restoring connectivity. |
+| Old | New | [Reverse the bridge record](#reverse-a-thread-move). |
+| New | Old | Preserve Fluxer’s committed move. Recover the matching bridge state from a verified post-move copy or use [coordinated recovery](#coordinated-backup-and-restore). |
+
+For missing, duplicate, unreadable or inconsistent results, keep writers stopped. Resolve access problems and repeat the checks. Use coordinated recovery if the mismatch remains.
+
+### Reverse a thread move
+
+**Warning.** This procedure writes only to the bridge. Use it only after [the checks above](#thread_move_uncertain) confirm Fluxer kept the old ID and the bridge has the new ID. Capture a recovery point first. The SQL assumes read-only copies of the pre-run bridge tables in a separate `pre_move` schema. Never substitute the live tables for those copies.
+
+1. Identify the affected primary keys and expected counts from the pre-run copy. Verify the same `old`, `new` and `link` variables. Start one transaction in the bridge database.
+
+   ```sql
+   BEGIN;
+   SET LOCAL lock_timeout = '5s';
+   SET LOCAL statement_timeout = '5min';
+   ```
+
+2. Restore the mapping and related thread IDs by primary key. Require exactly one mapping. Roll back immediately if any count differs from the inventory.
+
+   ```sql
+   UPDATE public.addon_object_map AS m SET "fluxerId" = b."fluxerId"
+   FROM pre_move.addon_object_map AS b
+   WHERE m.id = b.id AND b."fluxerId" = :'old' AND m."fluxerId" = :'new'
+     AND m."guildLinkId" = :'link' AND m."discordId" = :'new'
+     AND m.kind = 'thread' AND m.state = 'active' AND m."createdBySync"
+   RETURNING m.id;
+
+   UPDATE public.addon_history_jobs AS j SET "fluxerId" = b."fluxerId"
+   FROM pre_move.addon_history_jobs AS b
+   WHERE j.id = b.id AND b."fluxerId" = :'old' AND j."fluxerId" = :'new'
+   RETURNING j.id;
+
+   UPDATE public.addon_thread_messages AS t SET "fluxerThreadId" = b."fluxerThreadId"
+   FROM pre_move.addon_thread_messages AS b
+   WHERE t.id = b.id AND b."fluxerThreadId" = :'old' AND t."fluxerThreadId" = :'new'
+   RETURNING t.id;
+   ```
+
+3. Restore message IDs and metadata from the same backup. Leave invalidated Fluxer snapshots cleared.
+
+   ```sql
+   UPDATE public.addon_history_messages AS h
+   SET "fluxerTargetId" = b."fluxerTargetId",
+       "fluxerMessageId" = b."fluxerMessageId",
+       "formerFluxerMessageId" = b."formerFluxerMessageId",
+       native = b.native, "nativeReply" = b."nativeReply", "contentHash" = b."contentHash"
+   FROM pre_move.addon_history_messages AS b
+   WHERE h."discordMessageId" = b."discordMessageId"
+     AND b."fluxerTargetId" = :'old' AND h."fluxerTargetId" = :'new'
+   RETURNING h."discordMessageId", h."fluxerTargetId", h."fluxerMessageId";
+   ```
+
+4. Compare all returned IDs and counts with the inventory. Run `ROLLBACK;` on any mismatch. Run `COMMIT;` only if every check passes.
+5. Repeat both read-only checks. Preview with `--threads` before retrying.
 
 ## Diagnostics
 

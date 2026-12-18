@@ -40,6 +40,8 @@ The [Discord client](../src/wiring/discordEvents.ts) requests Guilds, Guild Mess
 
 ## Choose one PostgreSQL setup
 
+**Warning.** Keep database owner credentials out of the bridge configuration. All [offline history](operations.md#write-boundaries) modes that use `--apply` require Fluxer owner credentials. Supply them only to the offline process. Preview with `--threads`. Review skipped threads even if other moves succeed.
+
 Both Compose options use PostgreSQL and a local image. Set `BF_IMAGE` to override the local tag. The [database settings](../src/core/config/config.ts) default to `BF_DB_DIALECT=postgres`.
 
 ### New database with Compose

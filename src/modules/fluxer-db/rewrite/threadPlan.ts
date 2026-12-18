@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { contentHash } from '../../history';
 import {
     bigintPart,
@@ -91,6 +92,21 @@ const MOVED_BY_CHANNEL = new Set([
 ]);
 
 type Data = Record<string, unknown>;
+
+// Fluxer UserTypes.ChannelOverride values are opaque to the move.
+// PostgresKvQueryExecutor.encodeValue stores Map entries as typed pairs.
+const overrides = z.looseObject({
+    __fluxer_type: z.literal('map'),
+    value: z.array(
+        z.tuple([
+            z.looseObject({
+                __fluxer_type: z.literal('bigint'),
+                value: z.string().regex(/^\d{1,20}$/),
+            }),
+            z.looseObject({}),
+        ])
+    ),
+});
 
 /** Plans the whole move. Pure: the caller reads the rows and writes the plan. */
 export function planThread(input: ThreadInput): ThreadPlan {
@@ -469,10 +485,20 @@ class Planner {
     }
 
     private settings(row: StoredRow): void {
-        const text = JSON.stringify(row.row_data)
-            .split(`"${this.input.oldId}"`)
-            .join(`"${this.input.newId}"`);
-        this.move(row, JSON.parse(text) as Data);
+        const raw = row.row_data.channel_overrides;
+        if (raw == null) return;
+        const parsed = overrides.safeParse(raw);
+        if (!parsed.success) throw new Error('Invalid channel override');
+        const entries = parsed.data.value;
+        const { oldId, newId } = this.input;
+        const matches = entries.filter(([key]) => key.value === oldId);
+        if (!matches.length) return;
+        if (matches.length > 1)
+            throw new Error('Multiple channel overrides for the old thread');
+        if (entries.some(([key]) => key.value === newId))
+            throw new Error('Channel override already exists');
+        matches[0][0].value = bigintValue(newId).value;
+        this.move(row, { ...row.row_data, channel_overrides: parsed.data });
     }
 
     /** Channel and channel_state need the newest message, known at the end. */

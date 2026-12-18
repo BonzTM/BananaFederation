@@ -369,6 +369,10 @@ The test also bans direct server imports of `pg` and checks the four files that 
 
 **Warning.** The offline history tool connects as the owner of `fluxer_kv`. Stop the bridge and Fluxer before `--apply`.
 
+[Thread moves](../src/modules/fluxer-db/rewrite/threadJob.ts) use the same planner for preview and apply.
+The planner moves channel override keys with the thread ID. Each Fluxer transaction stays open through the bridge update.
+The databases commit separately. A lost commit acknowledgement triggers one fresh read of the affected database. Only a confirmed Fluxer rollback permits bridge reversal. [Check both databases](operations.md#thread_move_uncertain) if the outcome remains uncertain or reversal fails.
+
 The [offline history tool](../src/tools/historyRewrite.ts) opens connections and delegates storage queries to [fluxer-db](../src/modules/fluxer-db/rewrite/side.ts).
 The boundary test rejects both Fluxer storage markers elsewhere in server source.
 The [contract](../src/modules/fluxer-db/contract.ts) records the physical layout, logical keys and fields from Fluxer 583f230.

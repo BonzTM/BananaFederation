@@ -74,6 +74,10 @@ ID is in about 20 fluxer_kv tables (threads, members, channel state,
 buckets, messages, reactions, pins, attachment lookups and decay rows,
 read states, the parent's THREAD_CREATED message). The job rebuilds every
 key from the row and refuses a row whose stored key it cannot rebuild.
+In `user_guild_settings`, the user and guild key stays fixed. The move
+changes only the old channel ID key in the encoded `channel_overrides` map.
+A destination override would lose a preference, so both modes skip that thread.
+Apply continues after per-thread errors and exits 1 if any move failed. Connection failures stop the run immediately.
 Threads a webhook owns are given to the bot, so copies no longer all show
 the OP tag (`fluxer_app/.../ForumChannelUtils.ts:77-81`).
 
@@ -82,6 +86,18 @@ channel, so `deploy/copy-thread-files.mjs` copies each moved thread's files
 to the new path first (`--thread-files` lists them). The thread archive
 queue in Valkey and the search documents under old IDs are cleared, and
 the forum post search is rebuilt on its next use.
+
+#### Not moved
+
+These production Fluxer tables keep old IDs. The symbols below are in `fluxer_api/src/api/Tables.ts`.
+
+- `recent_mentions` (`RecentMentions`) — A mention may open the old channel or message until the entry expires.
+- `recent_mentions_by_guild` (`RecentMentionsByGuild`) — The guild’s mention list may link to the old channel or message.
+- `saved_messages` (`SavedMessages`) — A saved link may fail to open the moved message.
+- `message_report_submissions_by_reporter` (`MessageReportSubmissionsByReporter`) — The key retains the old channel and message IDs, so a lookup under the moved IDs may miss a previous report.
+- `forum_pinned_thread` (`ForumPinnedThread`) — A forum pin may point to the old thread ID.
+
+The row fields are defined in `database/types/UserTypes.ts` (`RecentMentionRow`, `SavedMessageRow`), `Tables.ts` (`RecentMentionsByGuildRow`) and `database/types/ThreadTypes.ts` (`ForumPinnedThreadRow`).
 
 ### Search
 
