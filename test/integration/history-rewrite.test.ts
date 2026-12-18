@@ -25,15 +25,15 @@ const url = process.env.BF_TEST_POSTGRES_URL;
 const FLUXER = 'bananafederation_test_rewrite_fluxer';
 const BRIDGE = 'bananafederation_test_rewrite_bridge';
 
-const CHANNEL = '1575322911084904448';
+const CHANNEL = '1575000000000000006';
 const THREAD = '1575346902172434432';
-const WEBHOOK = '1575407231271174147';
-const BOT = '1565044763378319360';
+const WEBHOOK = '1575400000000000009';
+const BOT = '1564000000000000004';
 const GUILD_LINK = '00000000-0000-4000-8000-000000000001';
 // Discord messages from 2019, and their 2026 Fluxer copies.
 const D1 = '573091117793280000';
 const D2 = '573091117793280001';
-const F1 = '1575609360757817344';
+const F1 = '1575600000000000011';
 const F2 = '1575609360757817345';
 const F3 = '1575609360757817346';
 const DATE = '*Originally posted 2019-05-01 10:19 UTC*';

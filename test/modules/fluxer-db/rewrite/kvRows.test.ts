@@ -7,12 +7,12 @@ import {
     rekey,
 } from '../../../../src/modules/fluxer-db/rewrite/kvRows';
 
-// A channel_pins key read from the live Fluxer database on 2026-11-27.
+// Synthetic channel ID in the channel_pins format observed on 2026-11-27.
 const PIN_KEY =
-    '{"__fluxer_type":"bigint","value":"1575322794562945024"}\u001f{"__fluxer_type":"date","value":"2026-11-26T18:15:10.978Z"}\u001f{"__fluxer_type":"bigint","value":"1575501535868092416"}';
+    '{"__fluxer_type":"bigint","value":"1575000000000000005"}\u001f{"__fluxer_type":"date","value":"2026-11-26T18:15:10.978Z"}\u001f{"__fluxer_type":"bigint","value":"1575501535868092416"}';
 // jsonb returns typed values with their keys reordered.
 const PIN_DATA = {
-    channel_id: { value: '1575322794562945024', __fluxer_type: 'bigint' },
+    channel_id: { value: '1575000000000000005', __fluxer_type: 'bigint' },
     message_id: { value: '1575501535868092416', __fluxer_type: 'bigint' },
     pinned_timestamp: {
         value: '2026-11-26T18:15:10.978Z',

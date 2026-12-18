@@ -9,9 +9,9 @@ import {
     snowflakeTime,
 } from '../../../src/modules/fluxer-db/keys';
 
-// Keys read from the live Fluxer database on 2026-11-27.
-const CHANNEL = '1575322911084904448';
-const MESSAGE = '1575609360757817344';
+// Synthetic IDs in the Fluxer key format observed on 2026-11-27.
+const CHANNEL = '1575000000000000006';
+const MESSAGE = '1575600000000000011';
 const B = (id: string) => `{"__fluxer_type":"bigint","value":"${id}"}`;
 
 describe('Fluxer row keys', () => {
@@ -34,14 +34,14 @@ describe('Fluxer row keys', () => {
     it('builds a reaction key exactly as Fluxer stores it', () => {
         const key = reactionRowKey({
             channelId: CHANNEL,
-            messageId: '1575543761256054784',
+            messageId: '1575600000000000010',
             emojiId: '0',
             emojiName: '🦃',
-            userId: '1565044763378319360',
+            userId: '1564000000000000004',
         });
         assert.equal(
             key,
-            `${B(CHANNEL)}\u001f434\u001f${B('1575543761256054784')}\u001f${B('0')}\u001f"🦃"\u001f${B('1565044763378319360')}`
+            `${B(CHANNEL)}\u001f434\u001f${B('1575600000000000010')}\u001f${B('0')}\u001f"🦃"\u001f${B('1564000000000000004')}`
         );
     });
 

@@ -16,7 +16,7 @@ const key = (...parts: unknown[]) =>
     parts.map((p) => JSON.stringify(p)).join('\u001f');
 const msg = '1565044763378319361';
 const native = '1565044763378319362';
-const bot = '1565044763378319360';
+const bot = '1564000000000000004';
 const guild = tag('100');
 const user = tag('801');
 const hook = tag('807');

@@ -298,14 +298,14 @@ describe('giveWebhookThreads', () => {
             },
         });
         assert.equal(
-            await writer.giveWebhookThreads('1565044763378319360', '100', {
+            await writer.giveWebhookThreads('1564000000000000004', '100', {
                 threads: ['12'],
                 hooks: ['7'],
             }),
             3
         );
         assert.deepEqual(calls, [
-            ['1565044763378319360', '100', ['12'], ['7']],
+            ['1564000000000000004', '100', ['12'], ['7']],
         ]);
     });
 
@@ -334,10 +334,10 @@ describe('lowerBuckets', () => {
                 return [{ changed: 1 }] as unknown as T[];
             },
         });
-        const oldest = new Map([['1575322911084904448', '573091117793280000']]);
+        const oldest = new Map([['1575000000000000006', '573091117793280000']]);
         assert.equal(await writer.lowerBuckets(oldest), 1);
         assert.deepEqual(JSON.parse(String(calls[0]?.[0])), [
-            { channel_id: '1575322911084904448', bucket: 158 },
+            { channel_id: '1575000000000000006', bucket: 158 },
         ]);
     });
 

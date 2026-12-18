@@ -398,6 +398,8 @@ The [layout check](../src/modules/fluxer-db/rewrite/preflight.ts) cannot prove t
 
 ## Testing
 
+Use only synthetic IDs in test fixtures. Never paste IDs, names or content from a real community.
+
 Use [Node 24](../.nvmrc) and [pnpm 10.27.0](../package.json) from the repository root.
 Install with `corepack pnpm install --frozen-lockfile`.
 For [local development](../README.md#local-development), run `pnpm start` or [`task dev:bot`](../Taskfile.dev.yml).

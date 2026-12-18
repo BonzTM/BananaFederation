@@ -253,7 +253,7 @@ for (const table of Object.keys(
 
 function keyFixture() {
     // fluxer_common/js/fluxer-snowflake/src/SnowflakeBuckets.ts makeBucket
-    const id = BigInt('1575609360757817344');
+    const id = BigInt('1575600000000000011');
     const bucket = Number((id >> BigInt(22)) / BigInt(864000000));
     const channel = BigInt(27);
     const name = '🎉"\u001f';

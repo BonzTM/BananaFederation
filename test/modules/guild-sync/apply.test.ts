@@ -975,7 +975,7 @@ describe('bridging after history', () => {
 
 describe('excluded channels', () => {
     const ADMIN = '126729786981744640';
-    const STAFF = '452223817377382440';
+    const STAFF = '450000000000000001';
     const guild = () =>
         discordGuild({
             channels: [

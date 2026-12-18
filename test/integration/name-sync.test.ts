@@ -54,7 +54,7 @@ function bridgeFunctions(role = 'bananafederation_bridge'): string {
         .replace(/:'bridge_role'/g, `'${role}'`)
         .replace(/:"bridge_role"/g, `"${role}"`)
         .replace(":'guild_id'", "'100'")
-        .replace(":'bot_id'", "'1565044763378319360'");
+        .replace(":'bot_id'", "'1564000000000000004'");
 }
 
 describe('name sync on Postgres', { skip: !url }, () => {
@@ -276,7 +276,7 @@ describe('name sync on Postgres', { skip: !url }, () => {
             );
             await run('SET LOCAL ROLE bifrost_bridge');
             const [result] =
-                await run(`SELECT bananafederation.guild_allowed('100','1565044763378319360') AS allowed,
+                await run(`SELECT bananafederation.guild_allowed('100','1564000000000000004') AS allowed,
                 bananafederation.set_webhook_names('{}','test','{}') AS changed,
                 to_regprocedure('bananafederation.set_webhook_names(text[],text)') AS obsolete`);
             assert.deepEqual(result, [
@@ -411,7 +411,7 @@ describe('name sync on Postgres', { skip: !url }, () => {
                         type: QueryTypes.SELECT,
                     }),
             });
-            const bot = '1565044763378319360';
+            const bot = '1564000000000000004';
             assert.equal(await writer.check(createRecordingLogger()), true);
             const logger = createRecordingLogger();
             assert.equal(await writer.allows('100', bot, logger), true);
@@ -715,13 +715,13 @@ describe('name sync on Postgres', { skip: !url }, () => {
             0
         );
         assert.equal(
-            await writer.giveWebhookThreads('1565044763378319360', '101', {
+            await writer.giveWebhookThreads('1564000000000000004', '101', {
                 threads: ['905'],
                 hooks: ['7'],
             }),
             0
         );
-        const bot = '1565044763378319360';
+        const bot = '1564000000000000004';
         const scope = {
             threads: ['901', '902', '903', '905', '906', '907'],
             hooks: ['7', '55'],

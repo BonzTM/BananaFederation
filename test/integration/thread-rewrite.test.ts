@@ -25,11 +25,11 @@ const EPOCH = BigInt(1_420_070_400_000);
 const idAt = (iso: string, n = 0) =>
     (((BigInt(Date.parse(iso)) - EPOCH) << BigInt(22)) + BigInt(n)).toString();
 
-const GUILD = '1564288093618438144';
-const PARENT = '1575323110188515328';
-const WEBHOOK = '1575407231271174147';
-const BOT = '1565044763378319360';
-const USER = '1564283596645072896';
+const GUILD = '1564000000000000003';
+const PARENT = '1575000000000000007';
+const WEBHOOK = '1575400000000000009';
+const BOT = '1564000000000000004';
+const USER = '1564000000000000002';
 const OLD = '1575348674089713664';
 const COPY_OLD = '1575348674089713700';
 const PIN_MSG = '1575348674089713800';
@@ -199,7 +199,7 @@ async function seedFluxer(db: Sequelize): Promise<void> {
             embeds: [{ color: 0x0b0d0e, author: { name: 'jake ↩️' } }],
             attachments: [
                 {
-                    attachment_id: big('1575325732261855235'),
+                    attachment_id: big('1575000000000000008'),
                     filename: 'a.png',
                 },
             ],
@@ -233,12 +233,12 @@ async function seedFluxer(db: Sequelize): Promise<void> {
     });
     await kv(db, 'attachment_lookup', {
         channel_id: big(OLD),
-        attachment_id: big('1575325732261855235'),
+        attachment_id: big('1575000000000000008'),
         filename: 'a.png',
         message_id: big(COPY_OLD),
     });
     await kv(db, 'attachment_decay_by_id', {
-        attachment_id: big('1575325732261855235'),
+        attachment_id: big('1575000000000000008'),
         channel_id: big(OLD),
         message_id: big(COPY_OLD),
         filename: 'a.png',
@@ -656,8 +656,8 @@ describe('thread rewrite on Postgres', { skip: !url }, () => {
         );
         assert.deepEqual(dry.fileMoves, [
             {
-                from: `attachments/${OLD}/1575325732261855235/a.png`,
-                to: `attachments/${NEW}/1575325732261855235/a.png`,
+                from: `attachments/${OLD}/1575000000000000008/a.png`,
+                to: `attachments/${NEW}/1575000000000000008/a.png`,
             },
         ]);
         const left = await rows(
