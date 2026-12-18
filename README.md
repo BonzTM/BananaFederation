@@ -48,6 +48,7 @@ Already running Bifröst? Start with the [migration guide](docs/migrating-from-b
 - [Installation](docs/installation.md) covers Compose options, credentials and storage.
 - [Configuration](.env.example) lists environment variables and their defaults.
 - [Operations](docs/operations.md) covers monitoring, backups, recovery and rollback.
+- [Architecture](docs/architecture.md) traces message delivery and shows where to change the bridge.
 - [Privacy](docs/privacy.md) explains what the bridge stores and how opt-outs and deletions work.
 - [Relay catch-up](docs/design/relay-catch-up.md) explains which messages the bridge can recover.
 
@@ -69,7 +70,7 @@ pnpm run verify
 
 `verify` checks formatting, lint and types, runs unit tests, audits dependencies,
 builds the bridge and dashboard, and checks product names.
-Use `pnpm test` for unit tests alone or `pnpm run build` to compile the bridge.
+Use `pnpm test` for unit, wiring and architecture tests or `pnpm run build` to compile the bridge.
 
 **Warning** — Integration tests drop databases. Use a disposable PostgreSQL 16 instance.
 Set `BF_TEST_POSTGRES_URL` for `pnpm run test:integration` and check that no tests were skipped.

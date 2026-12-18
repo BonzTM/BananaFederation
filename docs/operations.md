@@ -205,7 +205,7 @@ BF_TEST_HISTORY_SCALE=1 timeout 120 node --import tsx --test --test-name-pattern
 
 The larger test seeds 500,000 deliveries at migration 00019 and checks the upgrade, a second startup, delivery IDs, hashes, and reservation settlement. `exclusiveUpperMs` spans the first table alteration through commit acknowledgement. It includes client overhead and any lock wait. `migrationMs` also includes validation and migration bookkeeping. Measure storage latency, concurrent writes and actual gateway behavior separately.
 
-Run the [local checks](../README.md#local-development). Run `corepack pnpm run test:integration` with `BF_TEST_POSTGRES_URL` set only for this command. Require zero skipped tests. Run `corepack pnpm audit` and `git diff --check`. Build the image from a clean source context. Run the [image check](../README.md#build-an-isolated-candidate) to initialize disposable PostgreSQL twice on isolated networks. A local synthetic restore checks the procedure. It cannot establish off-host availability, real platform behavior or the recovery time of a live installation.
+See [architecture and test coverage](architecture.md#testing). Run the [local checks](../README.md#verification). Run `corepack pnpm run test:integration` with `BF_TEST_POSTGRES_URL` set only for this command. Require zero skipped tests. Run `corepack pnpm audit` and `git diff --check`. Build the image from a clean source context. Run the [image check](../README.md#build-an-isolated-candidate) to initialize disposable PostgreSQL twice on isolated networks. A local synthetic restore checks the procedure. It cannot establish off-host availability, real platform behavior or the recovery time of a live installation.
 
 ## Dashboard link operations
 
