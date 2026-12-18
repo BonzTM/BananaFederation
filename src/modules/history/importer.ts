@@ -14,6 +14,8 @@ import type { GuildWriter } from '../guild-sync';
 import {
     MessageError,
     describeError,
+    skipReason,
+    errorDetail,
     isTargetError,
     isTransient,
     isUnknownWebhook,
@@ -32,7 +34,7 @@ import {
     PASS_BUDGET_MS,
     SEND_INTERVAL_MS,
 } from '../../core/platforms/limits';
-import { MAX_JOBS, type HistoryStore } from './store';
+import { CLOSED_THREAD, MAX_JOBS, type HistoryStore } from './store';
 import { HistorySurvey } from './survey';
 import { threadOrder, threadTurns, type ThreadOrder } from './threadOrder';
 import type {
@@ -319,6 +321,14 @@ export class HistoryImporter {
         const copied = snapshot
             ? await this.createJobs(link, snapshot, skip)
             : new Set<string>();
+        if (open && snapshot) {
+            await store.closeGoneThreads(
+                link.id,
+                [...copied, ...snapshot.threads.map((t) => t.id)],
+                [...snapshot.threadGaps, ...(snapshot.privateThreadGaps ?? [])],
+                this.deps.now()
+            );
+        }
         const jobs = open
             ? await store.listOpenJobs(link.id)
             : await store.listJobs(link.id);
@@ -326,7 +336,9 @@ export class HistoryImporter {
         return {
             jobs: jobs.filter(
                 (job) =>
-                    !skip.has(job.discordId) && !inAdminChannel(job, adminId)
+                    job.lastError !== CLOSED_THREAD &&
+                    !skip.has(job.discordId) &&
+                    !inAdminChannel(job, adminId)
             ),
             unbridged: unbridgedOf(snapshot),
             channelTypes: new Map(
@@ -570,11 +582,14 @@ export class HistoryImporter {
     private async reportDone(link: LinkedGuild) {
         const totals = await this.deps.store.jobTotals(link.id);
         if (totals.jobs === 0 || totals.open > 0) return;
-        const { imported, skipped, failed } = totals;
-        const text = `History import finished: ${imported} messages copied, ${skipped} messages skipped, ${failed} jobs failed.`;
+        const { imported, skipped, failed, closed } = totals;
+        const count = (n: number, word: string) =>
+            `${n} ${word}${n === 1 ? '' : 's'}`;
+        const extra = closed ? `, ${count(closed, 'job')} closed` : '';
+        const text = `History import finished: ${count(imported, 'message')} copied, ${count(skipped, 'message')} skipped, ${count(failed, 'job')} failed${extra}.`;
         await this.deps.report(
             link.id,
-            `done:${imported}:${skipped}:${failed}`,
+            `done:${imported}:${skipped}:${failed}:${closed}`,
             text
         );
     }
@@ -603,8 +618,10 @@ export class HistoryImporter {
      */
     private async onError(link: LinkedGuild, job: HistoryJob, error: unknown) {
         const detail = describeError(error);
+        const safeDetail =
+            error instanceof MessageError ? errorDetail(error) : detail;
         this.deps.logger.warn(
-            `[history] ${job.kind} ${job.discordId}: ${detail}`
+            `[history] ${job.kind} ${job.discordId}: ${safeDetail}`
         );
         const counts = countsFor(job, faultOf(error));
         const transient = isTransient(error);
@@ -629,7 +646,7 @@ export class HistoryImporter {
             return;
         }
         if (error instanceof MessageError)
-            await this.skip(link, job, error.messageId, detail);
+            await this.skip(link, job, error.messageId, skipReason(error));
         else await this.fail(link, job, detail, patch);
     }
 
@@ -690,7 +707,6 @@ export class HistoryImporter {
         const { store, now, logger } = this.deps;
         const blocked = this.skipBlocked(link.id, job);
         if (blocked) return this.fail(link, job, `${blocked}: ${detail}`);
-        this.linkSkips.set(link.id, (this.linkSkips.get(link.id) ?? 0) + 1);
         await store.updateJob(
             job.id,
             {
@@ -705,8 +721,10 @@ export class HistoryImporter {
                 retryAt: null,
                 lastError: `skipped message ${messageId}: ${detail}`,
             },
-            now()
+            now(),
+            detail
         );
+        this.linkSkips.set(link.id, (this.linkSkips.get(link.id) ?? 0) + 1);
         logger.warn(
             `[history] Skipped message ${messageId} in ${job.kind} ${job.discordId}: ${detail}`
         );
@@ -747,8 +765,8 @@ export class HistoryImporter {
 
     /**
      * Moves the checkpoint back to before the streak's first skip and
-     * takes the streak off `skipped`. Skipped messages have no record to
-     * undo. A streak begun before streakFromId existed
+     * takes the streak off `skipped`. The store removes matching skip records.
+     * A streak begun before streakFromId existed
      * has nowhere to go back to and stays as it is.
      */
     private restoreStreak(linkId: string, job: HistoryJob): JobPatch {

@@ -58,7 +58,7 @@ const hosted = 'https://web.fluxer.app';
 function invite(origin: string) {
     return field(
         'Invite',
-        `[Fluxer](${origin}/oauth2/authorize?client_id=456&scope=bot&permissions=536947712) | [Discord](https://discord.com/oauth2/authorize?client_id=123&permissions=536947712&integration_type=0&scope=bot)`,
+        `[Fluxer](${origin}/oauth2/authorize?client_id=456&scope=bot&permissions=536996864) | [Discord](https://discord.com/oauth2/authorize?client_id=123&permissions=536996864&integration_type=0&scope=bot)`,
         false
     );
 }

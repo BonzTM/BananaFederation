@@ -4,34 +4,31 @@
 
 # BananaFederation
 
-**Connecting communities, one bunch at a time.**
+Server owners can host BananaFederation to connect Discord and [Fluxer](https://github.com/fluxerapp/fluxer). A server means a Discord server or a Fluxer community. The code calls both a guild.
 
-BananaFederation is a self-hosted bridge for communities that want to stay together across Discord and [Fluxer](https://github.com/fluxerapp/fluxer), an open-source chat platform you can host yourself.
-Members can talk from either side and move at their own pace.
-You can start with one pair of channels, then bring over your Discord server structure and conversation history.
-
-[Get started](#get-started) · [Move from Bifröst](docs/migrating-from-bifrost.md) · [Development](#development)
+[Get started](#get-started) · [Move from Bifröst](docs/migrating-from-bifrost.md) · [Development](CONTRIBUTING.md)
 
 ## What it does
 
-- Relay messages both ways, including replies, attachments, edits, single deletes and bulk deletes.
-- Optionally relay typing indicators both ways. They show the bridge bot’s name instead of the person’s name.
-- Catch up on missed messages in linked channels after downtime, going back 24 hours by default.
-- Check bridge health at `/livez` and `/readyz` and collect Prometheus metrics at `/metrics`.
+Members can chat from either side of a linked channel. The relay is the part of the bridge that copies replies, files, edits and single or bulk deletes. [Catch-up](docs/design/relay-catch-up.md) can recover missed messages after downtime.
 
-**Optional features**
+## Optional features
 
-- Mirror pins and reactions with server sync. The bot reacts once per emoji.
-- Bridge threads and forum posts in both directions with server sync.
-- Sync categories, channels, roles, supported permissions, emoji and stickers from Discord to Fluxer. Preview changes in dry-run mode or apply them.
-- Import older Discord messages into Fluxer channels, threads and forum posts.
-- Keep a local archive of Discord messages, their authors’ profiles and attached files.
-- Let members link accounts to sync Discord nicknames, mapped roles, bans and timeouts to Fluxer.
-- Manage server and channel links from a web dashboard.
-- On self-hosted Fluxer, use database access to keep Discord display names current on bridged messages.
-- [Rotate a Fluxer webhook token](docs/operations.md#rotate-a-fluxer-webhook-token) offline for channel links or history imports without changing the webhook ID.
-- Optionally [give linked members ownership](docs/operations.md#message-ownership) of past and future Discord copies on self-hosted Fluxer. This requires the installer option `-v message_ownership=on` and the bridge switch. Share [what members should know](docs/operations.md#what-members-should-know) before enabling transfers.
-- On self-hosted Fluxer, use the offline database tool to restore original Discord timestamps on imported messages. [Thread moves](docs/design/history-rewrite.md#threads---threads) preserve user overrides and report skipped threads.
+Start with the base relay. Each feature below is optional. Enable one at a time so you can check what changes.
+
+| Feature | What it does | What to check first |
+|---|---|---|
+| [Typing](docs/configuration.md#typing) | The bot shows when someone types on the other side. | People see the bot’s name. |
+| [Server sync](docs/commands.md#server-sync) | The bridge copies Discord channels, roles, permissions, emoji and stickers to Fluxer. | Preview the changes to avoid giving people unintended access. |
+| [Threads and forums](docs/design/two-way-thread-settings.md) | Server sync also copies posts, replies, pins and reactions. | Messages can cross even during a preview. Changes to Fluxer posts can reach Discord. |
+| [History import](docs/operations.md#history-import-results) | The bridge brings older Discord conversations into the channels that server sync creates. | Check who will see those conversations on Fluxer. |
+| [Archive](docs/privacy.md) | The bridge saves Discord messages and files locally. | Provide private storage for personal data. |
+| [Account linking](docs/members.md) | Members can link accounts so their nicknames and roles follow them to Fluxer. | Bans and timeouts can follow them too. |
+| [Dashboard](docs/dashboard.md) | Admins can link servers and channels in a browser. | Set up login on both platforms and restrict access over HTTPS. |
+| [Name sync](docs/installation.md#name-sync) | The bridge updates names on older messages when members change their Discord names. | This requires server sync and access to your own Fluxer database. Enable the archive to include live messages and threads. |
+| [Message ownership](docs/operations.md#message-ownership) | Linked members can edit and delete their Discord messages on Fluxer. | This requires name sync and account linking. Anyone controlling the bridge host could post as a member. |
+| [Token rotation](docs/operations.md#rotate-a-fluxer-webhook-token) | Replace a leaked credential without losing control of earlier messages. | Stop the bridge while you update your Fluxer database. |
+| [History repair](docs/operations.md#offline-history-repair) | Restore the original dates of imported Discord messages. | Back up both databases before rewriting data as the Fluxer database owner. |
 
 ## Get started
 
@@ -40,7 +37,7 @@ For a first install, you’ll need Docker with Compose, a Discord server and a F
 and a dedicated bot for each. Enable Message Content for the Discord bot.
 PostgreSQL is required. The [all-in-one setup](docker-compose-aio.yml) includes PostgreSQL 16.
 
-On Linux amd64, [pull a pinned image from GHCR](docs/installation.md#container-images) or [build a local image](#build-an-isolated-candidate) from the [Dockerfile](Dockerfile).
+On Linux amd64, [pull a pinned image from GHCR](docs/installation.md#container-images) or [build a local image](CONTRIBUTING.md#build-an-isolated-candidate) from the [Dockerfile](Dockerfile).
 Follow the [installation guide](docs/installation.md) to configure the bots and start the bridge.
 Then [link two private channels](docs/installation.md#start-and-link) and send a message each way.
 
@@ -48,72 +45,29 @@ Already running Bifröst? Start with the [migration guide](docs/migrating-from-b
 
 ## Documentation
 
-- [Installation](docs/installation.md) covers Compose options, credentials and storage.
-- [Configuration](.env.example) lists environment variables and their defaults.
+- [Configuration](docs/configuration.md) lists settings and defaults.
+- [Commands](docs/commands.md) covers administration.
+- [Member guide](docs/members.md) explains account linking and deletion.
 - [Operations](docs/operations.md) covers monitoring, backups, recovery and rollback.
 - [Architecture](docs/architecture.md) traces message delivery and shows where to change the bridge.
 - [Privacy](docs/privacy.md) explains what the bridge stores and how opt-outs and deletions work.
-- [Relay catch-up](docs/design/relay-catch-up.md) explains which messages the bridge can recover.
 
 ## Development
 
-The TypeScript bridge lives in [src/](src/). The [dashboard/](dashboard/) directory contains the React app.
-The bridge serves its API from [src/modules/web/](src/modules/web/). Find tests in [test/](test/) and deployment SQL in [deploy/](deploy/).
+See [Contributing](CONTRIBUTING.md) for setup and checks.
+Read the [architecture](docs/architecture.md) before changing the bridge.
 
 ### Verification
 
-Use [Node.js 24.18.0](.nvmrc) and [pnpm 10.27.0](package.json).
-From the repository root, install dependencies and run the checks.
-
-```sh
-corepack enable
-pnpm install --frozen-lockfile
-pnpm run verify
-```
-
-`verify` checks formatting, lint and types, runs unit tests, audits dependencies,
-builds the bridge and dashboard, and checks product names.
-Use `pnpm test` for unit, wiring and architecture tests or `pnpm run build` to compile the bridge.
-
-**Warning** — Integration tests drop databases. Use a disposable PostgreSQL 16 instance.
-The [installer tests](docs/architecture.md#testing) require the PostgreSQL client (`psql`) on PATH.
-Set `BF_TEST_POSTGRES_URL` for `pnpm run test:integration` and check that no tests were skipped.
+See [verification](CONTRIBUTING.md#verification).
 
 ### Build an isolated candidate
 
-With Docker Compose, Git, OpenSSL and jq installed, run these commands from a clean checkout.
-The [image check](test/rehearsal/image.sh) uses disposable PostgreSQL on internal networks without live bot credentials.
-
-```sh
-image=$(docker build --quiet --build-arg GIT_COMMIT="$(git rev-parse HEAD)" \
-  --build-arg BUILD_DATE="$(git show -s --format=%cI HEAD)" \
-  --build-arg APP_VERSION="$(jq -er .version package.json)" .)
-docker pull postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
-bash test/rehearsal/image.sh "$image"
-```
-
-Use the resulting image ID (`$image`) as `BF_IMAGE` in the [installation guide](docs/installation.md).
+See [image checks](CONTRIBUTING.md#build-an-isolated-candidate).
 
 ### Local development
 
-For a source checkout, configure a private `.env` using the [example](.env.example).
-Run `docker compose -f docker-compose-dev.yml up` to build the bridge and start a private PostgreSQL service with development credentials.
-To run without Compose, configure a fresh PostgreSQL database in `.env`. Run `pnpm start` for the bridge.
-Use `task dev:bot` for hot reload. Both commands apply pending base migrations on startup.
-For the optional dashboard, run `pnpm --dir dashboard dev` in another terminal.
-
-The relay sends real messages even when server sync is in dry-run mode.
-Use private test channels with matching access on both sides. The default command prefix is `!b` followed by a space.
-
-Either platform can start the request. Each administrator needs Manage Guild on their own server. A restart cancels pending requests.
-
-1. In Discord, run `!b link <fluxer-guild-id>`.
-2. Verify the target and share the code with its administrator. Within 10 minutes, that administrator runs `!b link accept <code>` in the target Fluxer community.
-3. In the private Discord channel, run `!b link <fluxer-channel-id>`.
-4. Check the proposed channel before running `!b link confirm`.
-5. Send a message from each side and check that each arrives once.
-
-Only the accepting server receives the success reply. The requesting server gets no automatic notice. Run `!b list` there to check the new bridge. Before the first channel pair, it reports “No channel links found for this server.”
+See [local development](CONTRIBUTING.md#local-development).
 
 ## Standing on Bifröst’s shoulders
 
@@ -121,8 +75,7 @@ BananaFederation began as a fork of [Bifröst](https://github.com/KartoffelChips
 Thank you to KartoffelChips, 4g0tt3n Sou1, Jan Straßburger and everyone who has contributed to Bifröst.
 The relay, linking commands, webhook delivery and dashboard all build on your work.
 
-We took our own path as the project grew beyond chat. We wanted communities to bring their server structure, history and member identities with them and keep a local archive.
-The rainbow stripes in our [logo](docs/brand/banana-federation-original.png) are a nod to Bifröst, the rainbow bridge of Norse mythology.
+The rainbow stripes in the [logo](docs/brand/banana-federation-original.png) are a nod to Bifröst, the rainbow bridge of Norse mythology.
 
 ## License
 

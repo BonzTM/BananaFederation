@@ -2,10 +2,15 @@
 
 ## Unreleased
 
+Operators can review [upgrade and recovery steps](docs/operations.md#upgrade-to-a-new-image) before deploying this build.
+
 ### Added
 
-- Message ownership now restores the OP label and owner controls for linked starters of Fluxer forum and media posts. Module migration 00022 tracks post transfers. Re-run installer 3 with `-v message_ownership=on` and [check bot permissions](docs/operations.md#enable-ownership).
-- Offline [Fluxer webhook token rotation](docs/operations.md#rotate-a-fluxer-webhook-token) for channel links and history imports with recovery and optional HTTPS checks. Installer 3 requires explicit opt-in. Base migration 00005 stores pending credentials.
+- [Message ownership](docs/operations.md#enable-ownership) gives linked members past and future copies on self-hosted Fluxer, including original poster controls in forum and media posts. Migrations 00021 and 00022 track transfers. Preview respects opt-outs and the kill switch.
+- Fluxer installer 3 provides name maintenance by default. Add `-v message_ownership=on` for both ownership functions and `-v webhook_rotation=on` for rotation. Omitting either option withdraws that access across all registered servers.
+- [History import results](docs/operations.md#history-import-results) close orphaned thread jobs automatically, record recent skipped messages and announce completion once per distinct result. Migration 00023 stores skip details and notice keys.
+- Bot invites request Embed Links and Attach Files alongside the other relay permissions. See [permissions by feature](docs/installation.md#permissions-by-feature).
+- Offline [Fluxer webhook token rotation](docs/operations.md#rotate-a-fluxer-webhook-token) for channel links and history imports with recovery and optional HTTPS checks. Base migration 00005 stores pending credentials.
 - Optional two-way typing indicators in linked channels. Set `BF_RELAY_TYPING=true` to show the bridge bot typing.
 - Name sync checks the Fluxer installer version and storage layout before writes. It retries automatically after a repair. Offline history repair uses the same layout check.
 - A documented migration path from the previous bridge on PostgreSQL.
@@ -15,8 +20,6 @@
 - Bulk message deletions are mirrored between Discord and Fluxer through the same path as single deletes.
 - A workflow publishes checked Linux amd64 container images to the GitHub Container Registry. A push to `main` publishes `edge` and a commit tag. A release publishes its version.
 - An index on message links by channel link. An interrupted build is repaired at the next start.
-- Optional message ownership on self-hosted Fluxer. After a member links their accounts, the copies the bridge posted for them become their own messages, and new copies follow. Set `BF_ADDON_MESSAGE_OWNERSHIP=true`. It previews in dry-run mode, honours opt-outs and the kill switch, and keeps a ledger.
-- Fluxer installer version 2, with one scoped function for message ownership. Name sync keeps working with version 1.
 
 ### Changed
 
@@ -24,7 +27,7 @@
 - `BF_DB_DIALECT` now defaults to PostgreSQL, and `sqlite` stops startup.
 - Start the independent version series at 0.1.0. There is no published release yet.
 - Use `bananafederation` for the default database, metrics prefix, application schema in the optional Fluxer integration and Compose project names. Use `bananafederation_user` for the application database and `bananafederation_bridge` for enhanced Fluxer access. Keep the `BF_*` configuration prefix.
-- Use `bananafederation.sid` for dashboard sessions. Sign in again with dedicated OAuth clients. Use new bot registrations, webhooks and volumes.
+- Use `bananafederation.sid` for dashboard sessions. Sign in again with dedicated OAuth clients. Fresh installs use dedicated registrations and storage. Existing installations keep their names during [migration](README.md#get-started).
 - Keep inherited bans outside automated unban handling. Require an exact match with the new ban reason. A reason alone cannot prove authorship if a moderator copies it.
 - The dashboard waits for its session store. The branded login and account controls fit smaller screens.
 - Bridging two servers by chat command needs both sides. `link <id>` gives a code. Someone with Manage Guild in the other server runs `link accept <code>` there. `link confirm` is for channels only.
@@ -42,7 +45,7 @@
 - Return the required-fields response for missing or non-object link requests.
 - Check both channels before creating webhooks. If linking or autolinking fails, try to remove only the webhooks created for that pair.
 - Stop guild unlink if channel listing fails. Remove all guild link rows in one transaction. Clean up webhooks only after guild or channel removal succeeds.
-- Reconnect Fluxer after a lost gateway connection when no health push URL is set. An API outage alone does not restart a healthy connection. Recovery cancels a pending reconnect, and nothing reconnects during shutdown.
+- Reconnect Fluxer after a lost gateway connection when no health URL is set. An API outage alone does not restart a healthy connection. Recovery cancels a pending reconnect, and nothing reconnects during shutdown.
 - Reply with an error when a statistics query fails. Send an empty owner lookup by direct message.
 - Stop a link-cache read that overlaps a removal from restoring the removed entry. Clear cached message links when their channel link is removed.
 - Apply base database migrations when the bridge runs from source, with the same ledger names as the compiled build.
@@ -50,7 +53,6 @@
 
 ### Security
 
-- Require `-v message_ownership=on` to grant message ownership. Running `deploy/fluxer-bridge.sql` without it removes both ownership functions for all registered guilds. Webhook token rotation requires a separate option, `-v webhook_rotation=on`.
 - Hide link existence from unauthorized dashboard users. Restrict the owner check to the stats route.
 - Validate invite guild IDs and keep internal link errors out of dashboard responses.
 - Prevent cross-server unlink requests from revealing or deleting another server’s links or webhooks.
@@ -62,6 +64,6 @@
 
 ### Rollback
 
-Follow the [rollback procedure](docs/operations.md#upgrade-or-roll-back-post-ownership) to run the previous image. This rollback neither requires nor supports a data downgrade (migration `down`).
+Follow the [rollback procedure](docs/operations.md#upgrade-or-roll-back-post-ownership) to run the image used before this upgrade, such as an earlier `sha-` tag. This rollback neither requires nor supports a data downgrade (migration `down`).
 
 For data recovery, stop the candidate and isolate its storage. Preserve all receipts, newer activity and privacy decisions. Follow [coordinated recovery](docs/operations.md#coordinated-backup-and-restore).

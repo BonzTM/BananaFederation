@@ -1,3 +1,4 @@
+import { RELAY_PERMISSIONS } from '../../../core/platforms/permissions';
 import { platformId } from '../../../core/config/config';
 import { Router, type Request, type Response } from 'express';
 import { DISCORD_APP_ID, FLUXER_APP_ID } from '../../../core/config/env';
@@ -7,7 +8,7 @@ import {
 } from '../../../core/platforms/generateBotInvite';
 import type { InviteLinkResponse } from '../types';
 
-const BOT_PERMISSIONS = '536947712';
+const BOT_PERMISSIONS = RELAY_PERMISSIONS;
 
 const router: Router = Router();
 

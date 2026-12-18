@@ -162,3 +162,14 @@ export function flagNames(bits: bigint, direction: SyncDirection): string[] {
     }
     return names;
 }
+
+// Base relay, including embedded replies, uploads and mirrored deletes.
+export const RELAY_PERMISSIONS = String(
+    bitOf(10) |
+        bitOf(11) |
+        bitOf(13) |
+        bitOf(14) |
+        bitOf(15) |
+        bitOf(16) |
+        bitOf(29)
+);

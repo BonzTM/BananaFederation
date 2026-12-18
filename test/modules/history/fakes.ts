@@ -20,7 +20,6 @@ import type {
     JobKey,
     JobKind,
     JobPatch,
-    JobTotals,
     PayloadOptions,
     SendTarget,
     SourceMessage,
@@ -73,10 +72,42 @@ export class FakeHistoryStore implements HistoryStore {
             }));
     }
 
-    async jobTotals(guildLinkId: string): Promise<JobTotals> {
+    async closeGoneThreads(
+        id: string,
+        protectedIds: string[],
+        gaps: readonly string[]
+    ) {
+        for (const j of this.jobs) {
+            if (
+                j.guildLinkId === id &&
+                j.kind === 'thread' &&
+                j.status === 'failed' &&
+                j.failingId === 'target' &&
+                j.lastError === 'Unknown Channel' &&
+                j.fluxerId &&
+                !protectedIds.includes(j.discordId) &&
+                (gaps.length === 0 ||
+                    (j.parentDiscordId !== null &&
+                        !gaps.includes(j.parentDiscordId)))
+            ) {
+                await this.updateJob(j.id, {
+                    status: 'done',
+                    lastError: 'closed: the thread no longer exists',
+                    retryAt: null,
+                });
+            }
+        }
+    }
+
+    async jobTotals(guildLinkId: string) {
         const jobs = this.jobs.filter((j) => j.guildLinkId === guildLinkId);
         return {
             jobs: jobs.length,
+            closed: jobs.filter(
+                (j) =>
+                    j.status === 'done' &&
+                    j.lastError === 'closed: the thread no longer exists'
+            ).length,
             open: jobs.filter(
                 (j) => j.status !== 'done' && j.status !== 'failed'
             ).length,
@@ -138,7 +169,28 @@ export class FakeHistoryStore implements HistoryStore {
         });
     }
 
-    async updateJob(id: string, patch: JobPatch) {
+    skips: {
+        jobId: string;
+        messageId: string;
+        reason: string;
+        ordinal: number;
+    }[] = [];
+    async updateJob(id: string, patch: JobPatch, _now?: Date, reason?: string) {
+        if (patch.skipped !== undefined) {
+            const ordinal = patch.skipped;
+            this.skips = this.skips.filter(
+                (r) =>
+                    r.jobId !== id ||
+                    (r.ordinal <= ordinal && r.ordinal > ordinal - 100)
+            );
+            if (reason && patch.checkpointId)
+                this.skips.push({
+                    jobId: id,
+                    messageId: patch.checkpointId,
+                    reason,
+                    ordinal,
+                });
+        }
         this.jobs = this.jobs.map((j) =>
             j.id === id ? { ...j, ...patch } : j
         );

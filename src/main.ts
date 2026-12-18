@@ -1,3 +1,4 @@
+import { RELAY_PERMISSIONS } from './core/platforms/permissions';
 import { StorageError } from './core/util/storage';
 import { checkArchiveStorage } from './modules/archive';
 import { initDatabase } from './core/db/migrator';
@@ -71,7 +72,7 @@ function superviseFluxer(services: Services, stopping: () => boolean) {
 }
 
 function logInvites() {
-    const perms = '536947712';
+    const perms = RELAY_PERMISSIONS;
     const discordBotInviteLink = generateDiscordBotInviteLink(
         DISCORD_APP_ID,
         perms

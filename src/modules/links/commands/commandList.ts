@@ -26,13 +26,11 @@ const commandList: Command[] = [
     {
         name: 'help',
         discord: {
-            description:
-                'Displays a list of available commands and their descriptions.',
+            description: 'Shows commands. Requires Manage Webhooks.',
             usageArgs: [],
         },
         fluxer: {
-            description:
-                'Displays a list of available commands and their descriptions.',
+            description: 'Shows commands. Requires Manage Webhooks.',
             usageArgs: [],
         },
     },
@@ -40,12 +38,12 @@ const commandList: Command[] = [
         name: 'autolink',
         discord: {
             description:
-                'Compares unlinked channels across both guilds and proposes links based on name similarity. Run with `confirm` to execute all proposals.',
+                'Requires Manage Webhooks. Matches channels by name. Check audiences first. `autolink confirm` links every proposed pair immediately.',
             usageArgs: ['[confirm]'],
         },
         fluxer: {
             description:
-                'Compares unlinked channels across both guilds and proposes links based on name similarity. Run with `confirm` to execute all proposals.',
+                'Requires Manage Webhooks. Matches channels by name. Check audiences first. `autolink confirm` links every proposed pair immediately.',
             usageArgs: ['[confirm]'],
         },
     },
@@ -70,25 +68,25 @@ const commandList: Command[] = [
         name: 'unlink',
         discord: {
             description:
-                'Unlinks this Discord guild from its linked Fluxer guild, or removes a specific channel link by Fluxer channel ID.',
-            usageArgs: ['<fluxerGuildId | fluxerChannelId>'],
+                'Previews removing the whole bridge (Manage Guild) or one channel pair (Manage Webhooks). Run `unlink confirm` within five minutes to remove it.',
+            usageArgs: ['<fluxerGuildId | fluxerChannelId | confirm>'],
         },
         fluxer: {
             description:
-                'Unlinks this Fluxer guild from its linked Discord guild, or removes a specific channel link by Discord channel ID.',
-            usageArgs: ['<discordGuildId | discordChannelId>'],
+                'Previews removing the whole bridge (Manage Guild) or one channel pair (Manage Webhooks). Run `unlink confirm` within five minutes to remove it.',
+            usageArgs: ['<discordGuildId | discordChannelId | confirm>'],
         },
     },
     {
         name: 'list',
         discord: {
             description:
-                'Lists channel links in up to 10 messages. Owner reports go by DM.',
+                'Lists channel links with Manage Webhooks. Owners get `list all` and `list <server-id>` reports by DM.',
             usageArgs: [],
         },
         fluxer: {
             description:
-                'Lists channel links in up to 10 messages. Owner reports go by DM.',
+                'Lists channel links with Manage Webhooks. Owners get `list all` and `list <server-id>` reports by DM.',
             usageArgs: [],
         },
     },
@@ -96,12 +94,12 @@ const commandList: Command[] = [
         name: 'stats',
         discord: {
             description:
-                'Shows statistics about the bot, such as number of linked guilds and channels.',
+                'Shows bridge statistics and invites. Requires Manage Webhooks.',
             usageArgs: [],
         },
         fluxer: {
             description:
-                'Shows statistics about the bot, such as number of linked guilds and channels.',
+                'Shows bridge statistics and invites. Requires Manage Webhooks.',
             usageArgs: [],
         },
     },
@@ -161,7 +159,9 @@ export const getHelpMessage = (platform: CommandPlatform): string => {
 **Available Commands:**
 ${commandList.map((cmd) => getHelpLine(cmd)).join('\n')}
 
-Use \`${COMMAND_PREFIX}<command>\` in a server channel. The bridge ignores commands from bots and in DMs.
+Use \`${COMMAND_PREFIX}<command>\` in a server channel. The bridge ignores bot messages and prefixed DMs.
+
+Server owners: use \`${COMMAND_PREFIX}sync status\` on Discord when server sync is enabled. Members: DM the bot \`link\` without a prefix when identity is enabled.
 
 -# BananaFederation · Contact this server’s operator for support, data access or deletion requests.
     `;

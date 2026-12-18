@@ -1,3 +1,5 @@
+import { recoveryCounts } from '../../src/core/health/recoveryCounts';
+import { QueryTypes } from 'sequelize';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, it } from 'node:test';
@@ -111,6 +113,7 @@ describe('PostgresHistoryStore readiness and retry', { skip: !url }, () => {
             imported: 20_002,
             skipped: 10_001,
             failed: 0,
+            closed: 0,
         });
         assert.equal(await store.hasWaitingJob(big, new Date()), false);
     });
@@ -162,5 +165,142 @@ describe('PostgresHistoryStore readiness and retry', { skip: !url }, () => {
         const ready = await store.channelsReadyToBridge(linkId);
         assert.equal(ready.has('failed'), false);
         assert.equal(await store.retryFailed(linkId, new Date()), 0);
+    });
+    it('closes a missing thread without leaving a failed health count', async () => {
+        const store = new PostgresHistoryStore(db);
+        const now = new Date();
+        const before = await recoveryCounts(db);
+        await store.ensureJob(linkId, 'thread', '123', '20', now);
+        const thread = (await store.listJobs(linkId)).find(
+            (j) => j.discordId === '123'
+        )!;
+        await store.updateJob(
+            thread.id,
+            {
+                status: 'failed',
+                fluxerId: '456',
+                failingId: 'target',
+                lastError: 'Unknown Channel',
+            },
+            now
+        );
+        assert.equal(
+            (await recoveryCounts(db)).historyFailed,
+            before.historyFailed + 1
+        );
+        await store.closeGoneThreads(linkId, ['123'], [], now);
+        assert.equal((await store.getJob(thread.id))?.status, 'failed');
+        await db.query(
+            `INSERT INTO ${TABLES.objectMap} (id,"guildLinkId",kind,"discordId","fluxerId","createdBySync","createdAt","updatedAt")
+            VALUES (gen_random_uuid(),$1,'thread','123','456',true,now(),now())`,
+            { bind: [linkId] }
+        );
+        await store.closeGoneThreads(linkId, [], [], now);
+        assert.equal((await store.getJob(thread.id))?.status, 'failed');
+        await db.query(
+            `UPDATE ${TABLES.objectMap} SET state='tombstoned' WHERE "guildLinkId"=$1 AND kind='thread'`,
+            { bind: [linkId] }
+        );
+        await store.closeGoneThreads(linkId, [], [], now);
+        assert.equal(
+            (await recoveryCounts(db)).historyFailed,
+            before.historyFailed
+        );
+        assert.equal((await store.jobTotals(linkId)).closed, 1);
+        await db.query(
+            'INSERT INTO addon_settings ("guildLinkId","updatedAt") VALUES ($1,now()) ON CONFLICT DO NOTHING',
+            { bind: [linkId] }
+        );
+        assert.equal(await store.lastResult(linkId), null);
+        await store.saveResult(linkId, 'done:1:0:0:1');
+        assert.equal(
+            await new PostgresHistoryStore(db).lastResult(linkId),
+            'done:1:0:0:1'
+        );
+    });
+
+    it('bounds skip records and rewinds only the latest streak', async () => {
+        const store = new PostgresHistoryStore(db);
+        const job = (await store.listJobs(linkId)).find(
+            (j) => j.discordId === 'done'
+        )!;
+        const now = new Date();
+        for (let i = 1; i <= 101; i++) {
+            await store.updateJob(
+                job.id,
+                { skipped: i, checkpointId: String(i) },
+                now,
+                'HTTP 400'
+            );
+        }
+        const messages = async () =>
+            (
+                await db.query<{ id: string }>(
+                    'SELECT "discordMessageId" AS id FROM addon_history_skips WHERE "jobId"=$1 ORDER BY ordinal',
+                    { bind: [job.id], type: QueryTypes.SELECT }
+                )
+            ).map((r) => r.id);
+        await store.updateJob(job.id, { lastError: 'other' }, now);
+        assert.equal((await messages()).length, 100);
+        assert.equal((await messages())[0], '2');
+        await store.updateJob(job.id, { skipped: 99, skipStreak: 0 }, now);
+        assert.equal((await messages()).slice(-1)[0], '99');
+    });
+    for (const scenario of [
+        'different error',
+        'message fault',
+        'channel',
+        'no target',
+        'parent gap',
+        'unknown parent',
+    ]) {
+        it(`preserves a failed job with ${scenario}`, async () => {
+            const store = new PostgresHistoryStore(db);
+            const now = new Date();
+            const kind = scenario === 'channel' ? 'channel' : 'thread';
+            const parent = scenario === 'unknown parent' ? null : '20';
+            await store.ensureJob(linkId, kind, scenario, parent, now);
+            const found = (await store.listJobs(linkId)).find(
+                (j) => j.discordId === scenario
+            );
+            assert.ok(found);
+            await store.updateJob(
+                found.id,
+                {
+                    status: 'failed',
+                    fluxerId: scenario === 'no target' ? null : '456',
+                    failingId: scenario === 'message fault' ? '123' : 'target',
+                    lastError:
+                        scenario === 'different error'
+                            ? 'Missing Access'
+                            : 'Unknown Channel',
+                },
+                now
+            );
+            const original = await store.getJob(found.id);
+            const gaps = scenario === 'parent gap' ? ['20'] : ['30'];
+            await store.closeGoneThreads(linkId, [], gaps, now);
+            assert.deepEqual(await store.getJob(found.id), original);
+        });
+    }
+
+    it('counts the closure note only on done jobs', async () => {
+        const store = new PostgresHistoryStore(db);
+        const now = new Date();
+        const before = (await store.jobTotals(linkId)).closed;
+        await store.ensureJob(linkId, 'thread', 'note', '20', now);
+        const found = (await store.listJobs(linkId)).find(
+            (j) => j.discordId === 'note'
+        );
+        assert.ok(found);
+        await store.updateJob(
+            found.id,
+            {
+                status: 'failed',
+                lastError: 'closed: the thread no longer exists',
+            },
+            now
+        );
+        assert.equal((await store.jobTotals(linkId)).closed, before);
     });
 });

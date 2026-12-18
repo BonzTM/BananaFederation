@@ -17,6 +17,7 @@ export const TABLES = {
     threadDeliveries: 'addon_thread_deliveries',
     threadMessages: 'addon_thread_messages',
     historyJobs: 'addon_history_jobs',
+    historySkips: 'addon_history_skips',
     historyMessages: 'addon_history_messages',
     historyOptOuts: 'addon_history_optouts',
     historyMentions: 'addon_history_mentions',

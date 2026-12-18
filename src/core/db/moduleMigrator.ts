@@ -1,3 +1,4 @@
+import * as historyResults from './moduleMigrations/00023-history-results';
 import * as threadOwnership from './moduleMigrations/00022-thread-ownership';
 import * as ownership from './moduleMigrations/00021-ownership';
 import type { QueryInterface, Sequelize } from 'sequelize';
@@ -117,6 +118,11 @@ const MIGRATIONS: RunnableMigration<QueryInterface>[] = [
         name: '00022-thread-ownership',
         up: threadOwnership.up,
         down: threadOwnership.down,
+    },
+    {
+        name: '00023-history-results',
+        up: historyResults.up,
+        down: historyResults.down,
     },
 ];
 

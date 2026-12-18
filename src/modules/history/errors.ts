@@ -179,3 +179,74 @@ export function isUploadError(error: unknown): boolean {
     // Fluxer names the failing field in `errors`, such as attachments.0.
     return /"(attachments|files)\b/.test(JSON.stringify(errors));
 }
+
+/** Free-form errors can include message bodies, signed URLs and credentials. */
+export function skipReason(error: unknown): string {
+    const root = rootOf(error);
+    const text = describeError(root).slice(0, 2048);
+    const { url } = fields(root);
+    const source = typeof url === 'string' ? url.slice(0, 2048) : text;
+    const host = /https?:\/\/(cdn\.discordapp\.com|media\.discordapp\.net)\//i
+        .exec(source)?.[1]
+        ?.toLowerCase();
+    const status =
+        statusOf(root) ??
+        Number(
+            /\bHTTP\s+([45]\d\d)\b/i.exec(
+                text.replace(/https?:\/\/\S+/gi, '')
+            )?.[1]
+        );
+    const reason =
+        Number.isInteger(status) && status >= 400 && status <= 599
+            ? `HTTP ${status}`
+            : UPLOAD_CODES.has(String(codeOf(root)))
+              ? 'upload refused'
+              : isTransient(root)
+                ? 'temporary error'
+                : 'message copy failed';
+    return host ? `${host} ${reason}` : reason;
+}
+
+/** Never include URL credentials, query parameters or webhook tokens in logs. */
+function logUrl(value: string, hostOnly: boolean): string {
+    try {
+        const url = new URL(value);
+        if (hostOnly) return url.origin;
+        const path = url.pathname.replace(
+            /(\/webhooks\/[^/]+\/)[^/]+/gi,
+            '$1[redacted]'
+        );
+        return url.origin + path;
+    } catch {
+        return '[invalid URL]';
+    }
+}
+
+/** REST errors use status on Discord and statusCode on Fluxer. */
+export function errorDetail(error: unknown, hostOnly = false): string {
+    const root = rootOf(error);
+    const { statusCode, status, name } = fields(root);
+    const platform =
+        name === 'FluxerAPIError' || typeof statusCode === 'number'
+            ? 'Fluxer'
+            : name === 'DiscordAPIError' || typeof status === 'number'
+              ? 'Discord'
+              : '';
+    const http = statusOf(root);
+    const code = codeOf(root);
+    const labels = [
+        platform,
+        http === null ? '' : `HTTP ${http}`,
+        code === null ? '' : `code ${code}`,
+    ];
+    const title = typeof name === 'string' ? name : 'Error';
+    const message = describeError(root);
+    const text = hostOnly
+        ? `${title}: ${message}`
+        : [...labels, message].filter(Boolean).join(' ');
+    return text
+        .replace(/https?:\/\/[^\s<>"']+/gi, (url) => logUrl(url, hostOnly))
+        .replace(/[A-Za-z0-9_.~+=-]{40,}/g, '[redacted]')
+        .replace(/[\r\n\t]+/g, ' ')
+        .slice(0, hostOnly ? 240 : 512);
+}

@@ -980,6 +980,17 @@ export class PostgresGuildSyncStore
         });
     }
 
+    private async clearHistorySkips(
+        input: ForgetInput,
+        transaction: Transaction
+    ) {
+        await this.db.query(
+            `DELETE FROM ${TABLES.historySkips} s USING ${TABLES.historyJobs} j
+             WHERE s."jobId"=j.id AND j."guildLinkId"=$1 AND j.kind=$2 AND j."discordId"=$3`,
+            { bind: [input.linkId, input.kind, input.discordId], transaction }
+        );
+    }
+
     /** Runs forget statements in order and returns what each cleared. */
     private async runForget(
         input: ForgetInput,
@@ -994,6 +1005,8 @@ export class PostgresGuildSyncStore
                 statement.bind(input),
                 transaction
             );
+            if (key === 'historyJobs' && counts[key] > 0)
+                await this.clearHistorySkips(input, transaction);
         }
         return counts;
     }

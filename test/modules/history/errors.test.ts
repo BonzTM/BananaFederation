@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
     MessageError,
+    errorDetail,
+    skipReason,
     closedThreadCode,
     isTargetError,
     isTransient,
@@ -209,4 +211,50 @@ describe('history loop', () => {
         assert.equal(passed.length, 2);
         assert.deepEqual(result, { more: false, waiting: false });
     });
+});
+
+it('retains only a known CDN host and HTTP status from a skip', () => {
+    const error = new Error(
+        'private text https://cdn.discordapp.com/stickers/12.png?token=secret HTTP 404'
+    );
+    assert.equal(skipReason(error), 'cdn.discordapp.com HTTP 404');
+    assert.equal(
+        skipReason(new Error('private text token=secret')),
+        'message copy failed'
+    );
+});
+
+it('ignores query values when reading status and supports structured file errors', () => {
+    const url = 'https://cdn.discordapp.com/stickers/123.png?token=500';
+    assert.equal(
+        skipReason(new Error(url + ' HTTP 404')),
+        'cdn.discordapp.com HTTP 404'
+    );
+    assert.equal(
+        skipReason(Object.assign(new Error('gone'), { url, status: 410 })),
+        'cdn.discordapp.com HTTP 410'
+    );
+});
+
+it('keeps Discord diagnostics without signed queries, webhook credentials or long tokens', () => {
+    const token = 'a'.repeat(40);
+    const error = Object.assign(
+        new Error(
+            `invalid https://cdn.discordapp.com/file.png?sig=secret https://discord.com/api/webhooks/123/hookToken/messages/42 ${token}`
+        ),
+        { status: 400, code: 50035 }
+    );
+    const detail = errorDetail(new MessageError('123', error));
+    assert.match(detail, /Discord.*400.*50035.*invalid/);
+    assert.match(detail, /https:\/\/cdn.discordapp.com\/file.png/);
+    assert.match(detail, /webhooks\/123\/\[redacted\]\/messages\/42/);
+    assert.doesNotMatch(detail, /secret|hookToken|a{40}/);
+});
+
+it('identifies platform errors with a code but no HTTP status', () => {
+    const error = Object.assign(new Error('invalid form'), {
+        name: 'FluxerAPIError',
+        code: 'INVALID_FORM_BODY',
+    });
+    assert.match(errorDetail(error), /Fluxer.*INVALID_FORM_BODY.*invalid form/);
 });

@@ -3,6 +3,9 @@ import { describe, it } from 'node:test';
 import { PermissionFlags } from '@fluxerjs/util';
 import { PermissionFlagsBits } from 'discord.js';
 import {
+    ADMINISTRATOR,
+    RELAY_PERMISSIONS,
+    flagNames,
     DISCORD_ONLY_BITS,
     FLUXER_ONLY_BITS,
     MANAGED_BITS,
@@ -19,6 +22,20 @@ const DISCORD_ALIASES: Record<string, string> = {
     ManageEmojisAndStickers: 'ManageGuildExpressions',
 };
 const fluxerFlags: Record<string, bigint> = PermissionFlags;
+
+it('requests only base relay permissions in bot invites', () => {
+    const permissions = BigInt(RELAY_PERMISSIONS);
+    assert.deepEqual(flagNames(permissions, 'discord-to-fluxer'), [
+        'ViewChannel',
+        'SendMessages',
+        'ManageMessages',
+        'EmbedLinks',
+        'AttachFiles',
+        'ReadMessageHistory',
+        'ManageWebhooks',
+    ]);
+    assert.equal(permissions & ADMINISTRATOR, BigInt(0));
+});
 
 describe('permission table', () => {
     it('gives every row the same bit in discord.js and @fluxerjs/util', () => {

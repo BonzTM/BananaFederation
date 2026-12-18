@@ -1,3 +1,4 @@
+import { errorDetail } from './errors';
 import { hostname } from 'node:os';
 import type { Client as DiscordClient } from 'discord.js';
 import type { Sequelize } from 'sequelize';
@@ -103,18 +104,45 @@ function threadStateRecorder(sync: Sync) {
 
 type Report = (linkId: string, key: string, text: string) => Promise<void>;
 
+/** The history leader records completion only after Discord accepts the post. */
+export async function reportFinished(
+    store: Pick<PostgresHistoryStore, 'lastResult' | 'saveResult'>,
+    send: SendNotice,
+    id: string,
+    channel: string | null,
+    key: string,
+    text: string
+) {
+    if (!channel || (await store.lastResult(id)) === key) return;
+    await send(channel, text);
+    await store.saveResult(id, key);
+}
+
 /** Posts a history notice to the link's admin channel. */
-function reporter(sync: Sync, deps: HistoryDeps, context: ModuleContext) {
-    const notices = new NoticeBoard(deps.sendNotice, context.logger);
-    return async (id: string, key: string, text: string): Promise<void> => {
-        const settings = await sync.loadSettings(id);
-        await notices.post(
-            `history:${id}`,
-            noticeCategory(key),
-            settings.adminChannelId,
-            key,
-            text
-        );
+export function reporter(
+    results: Pick<PostgresHistoryStore, 'lastResult' | 'saveResult'>,
+    adminChannel: (id: string) => Promise<string | null>,
+    send: SendNotice,
+    logger: ModuleLogger
+): Report {
+    const notices = new NoticeBoard(send, logger);
+    const warned = new Set<string>();
+    return async (id, key, text) => {
+        const channel = await adminChannel(id);
+        const category = noticeCategory(key);
+        if (category !== 'done') {
+            return notices.post(`history:${id}`, category, channel, key, text);
+        }
+        try {
+            await reportFinished(results, send, id, channel, key, text);
+        } catch (error) {
+            const result = `${id}:${key}`;
+            if (warned.has(result)) return;
+            warned.add(result);
+            logger.warn(
+                `[history] Could not announce or save the result for link ${id}. Will retry. ${errorDetail(error, true)}`
+            );
+        }
     };
 }
 
@@ -388,7 +416,12 @@ export function createHistoryModule(deps: HistoryDeps): FeatureModule {
         name: MODULE_NAME,
         async start(context: ModuleContext) {
             const sync = new PostgresGuildSyncStore(deps.sequelize);
-            const report = reporter(sync, deps, context);
+            const report = reporter(
+                new PostgresHistoryStore(deps.sequelize),
+                async (id) => (await sync.loadSettings(id)).adminChannelId,
+                deps.sendNotice,
+                context.logger
+            );
             const importer = buildImporter(deps, context, sync, report);
             const work = buildMentionWork(deps, context, sync, report);
             stopMirror = startMirror(deps, context, sync);
