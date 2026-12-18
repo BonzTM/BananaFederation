@@ -1,3 +1,4 @@
+import { GuildRequests } from '../../src/modules/links/commands/guildRequests';
 import assert from 'node:assert/strict';
 import { it, type TestContext } from 'node:test';
 import { LinkService } from '../../src/modules/links/LinkService';
@@ -156,6 +157,7 @@ function service(record: RecordCall) {
 }
 
 interface Context {
+    captureCode?: (code: string) => void;
     dm?: boolean;
     user?: string;
     guildId?: string;
@@ -204,12 +206,30 @@ function invocation(record: RecordCall, p: Platform, options: Context) {
     };
 }
 
+function captureRequestCode(actual: unknown[]) {
+    let code = '';
+    const last = actual[actual.length - 1] as
+        | [string, { embeds?: { description: string }[] }]
+        | undefined;
+    const embed = last?.[0] === 'reply' ? last[1].embeds?.[0] : undefined;
+    if (embed)
+        embed.description = embed.description.replace(
+            /link accept ([A-HJKMNP-Z2-9]{8})`/,
+            (_, value) => {
+                code = value;
+                return 'link accept CODE`';
+            }
+        );
+    return code;
+}
+
 export function driver(
     t: TestContext,
     p: Platform,
     command: 'Link' | 'Unlink' | 'Autolink',
     footer = false,
-    enableTimers = true
+    enableTimers = true,
+    requests = new GuildRequests(() => Date.now())
 ) {
     const actual: unknown[] = [];
     let expected: Step[] = [];
@@ -238,7 +258,8 @@ export function driver(
         {},
         service(record),
         fake(record),
-        fake(record)
+        fake(record),
+        requests
     );
     return async (input: string, steps: Step[], options: Context = {}) => {
         actual.length = 0;
@@ -254,10 +275,12 @@ export function driver(
         if (options.rejects)
             await assert.rejects(run, { message: options.rejects });
         else await run;
+        const code = captureRequestCode(actual);
         assert.deepEqual(
             actual,
             expected.map((step) => step.args)
         );
+        options.captureCode?.(code);
     };
 }
 

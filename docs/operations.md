@@ -224,6 +224,21 @@ The larger test seeds 500,000 deliveries at migration 00019 and checks the upgra
 
 See [architecture and test coverage](architecture.md#testing). Run the [local checks](../README.md#verification). Run `corepack pnpm run test:integration` with `BF_TEST_POSTGRES_URL` set only for this command. Require zero skipped tests. Run `corepack pnpm audit` and `git diff --check`. Build the image from a clean source context. Run the [image check](../README.md#build-an-isolated-candidate) to initialize disposable PostgreSQL twice on isolated networks. A local synthetic restore checks the procedure. It cannot establish off-host availability, real platform behavior or the recovery time of a live installation.
 
+## Chat commands
+
+Either server can request a bridge with `!b link <remote-guild-id>`. Verify the requesting server with its administrator before accepting. Run `!b link accept <code>` in the target server within 10 minutes. Each side requires Manage Guild.
+A new request replaces that server’s previous code. At most three live requests can target one server. A fourth replaces the oldest request for that target. If 64 requests still remain across both platforms, the next request replaces the oldest overall.
+If chat requests keep expiring or getting replaced, [create the bridge in the dashboard](#dashboard-link-operations) with Manage Guild on both servers.
+
+Codes ignore case and surrounding whitespace. Malformed codes show usage without counting toward the five failed attempts.
+Restarting clears pending codes and failure counts. Existing bridges need no migration.
+After five failed code checks in one receiving server, wait until 10 minutes have passed since its first failure. Unknown, expired, replaced, used and misdirected codes give the same error.
+Use `!b link confirm` only for channel links.
+
+`!b list` sends up to 10 messages, each with at most 10 embeds and 6,000 characters of embed text. If more results remain, message 10 says “List truncated at 10 messages. Some links are omitted.”
+Owner reports for `list all` and server IDs go by DM, including bridges with no channel pairs. Open DMs before requesting a report.
+If `!b stats` cannot load statistics, check the log for `Statistics query failed:` and the database error.
+
 ## Dashboard link operations
 
 Creating a bridge requires Manage Guild on both servers. Removing it requires Manage Guild on either server. Channel listing, preview, linking and unlinking require Manage Webhooks on either server. Missing and inaccessible links return the same 403. Unknown API routes return 404. Invite links accept an optional guild ID of 15 to 25 digits.

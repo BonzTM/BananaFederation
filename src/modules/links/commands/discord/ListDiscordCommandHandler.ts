@@ -9,7 +9,13 @@ import logger from '../../../../core/logger/logger';
 import { EmbedColors } from '../../../../core/commands/embeds';
 import { DISCORD_OWNER_ID } from '../../../../core/config/env';
 import type { GuildLink } from '../../db/entities/GuildLink';
-import { channelLine, listReport } from '../listReport';
+import {
+    channelLine,
+    listReport,
+    sendList,
+    reportLookahead,
+    truncatedList,
+} from '../listReport';
 
 type Footer = ReturnType<ListDiscordCommandHandler['footer']>;
 
@@ -141,7 +147,7 @@ export default class ListDiscordCommandHandler extends DiscordCommandHandler {
                   guildLink.fluxerGuildId,
                   true
               );
-        return { empty, embeds: buildEmbeds(title, lines) };
+        return { embeds: buildEmbeds(title, lines) };
     }
 
     private async sendReport(
@@ -152,12 +158,22 @@ export default class ListDiscordCommandHandler extends DiscordCommandHandler {
     ) {
         embeds[embeds.length - 1].setFooter(footer).setTimestamp();
         if (!message.inGuild()) {
-            await message.reply({ embeds });
+            await sendList(
+                embeds,
+                (payload) => message.reply(payload),
+                () =>
+                    notice(truncatedList, EmbedColors.Warning, footer).embeds[0]
+            );
             return;
         }
         try {
             const dm = await message.author.createDM();
-            await dm.send({ embeds });
+            await sendList(
+                embeds,
+                (payload) => dm.send(payload),
+                () =>
+                    notice(truncatedList, EmbedColors.Warning, footer).embeds[0]
+            );
         } catch {
             await message.reply(
                 notice(
@@ -196,9 +212,12 @@ export default class ListDiscordCommandHandler extends DiscordCommandHandler {
 
             const embeds: EmbedBuilder[] = [];
 
-            for (const guildLink of guildLinks) {
+            for (const guildLink of guildLinks.slice(0, reportLookahead)) {
                 const report = await this.guildReport(guildLink);
-                for (const embed of report.embeds) embeds.push(embed);
+                embeds.push(
+                    ...report.embeds.slice(0, reportLookahead - embeds.length)
+                );
+                if (embeds.length === reportLookahead) break;
             }
             await this.sendReport(message, footer, embeds, true);
         } catch (err: unknown) {
@@ -236,12 +255,7 @@ export default class ListDiscordCommandHandler extends DiscordCommandHandler {
                 );
                 return;
             }
-            const { empty, embeds } = await this.guildReport(guildLink);
-            if (empty) {
-                embeds[0].setFooter(footer).setTimestamp();
-                await message.reply({ embeds });
-                return;
-            }
+            const { embeds } = await this.guildReport(guildLink);
             await this.sendReport(message, footer, embeds, false);
         } catch (err: unknown) {
             await message.reply(
@@ -281,7 +295,12 @@ export default class ListDiscordCommandHandler extends DiscordCommandHandler {
 
         try {
             const report = await this.currentReport(message, footer);
-            await message.reply(report);
+            await sendList(
+                report.embeds,
+                (payload) => message.reply(payload),
+                () =>
+                    notice(truncatedList, EmbedColors.Warning, footer).embeds[0]
+            );
         } catch (err: unknown) {
             await message.reply(
                 notice(

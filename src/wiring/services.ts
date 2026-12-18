@@ -1,3 +1,4 @@
+import { GuildRequests } from '../modules/links/commands/guildRequests';
 import sequelize from '../core/db/sequelize';
 import type { FidelityRef } from '../modules/relay';
 import { CachedChannelLinkRepository } from '../modules/links';
@@ -87,6 +88,7 @@ export function createServices() {
         cachedMessageLinkRepo
     );
     return {
+        guildRequests: new GuildRequests(Date.now),
         linkService,
         webhookService,
         healthCheckService,

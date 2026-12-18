@@ -204,7 +204,13 @@ On both platforms, [link and unlink](../src/modules/links/commands/) require Man
 **Warning.** Confirming a channel pair enables real traffic. Unlinking a guild removes all its channel pairs.
 Use the [private channel procedure](installation.md#start-and-link) for a manual check.
 
-In chat, `!b link <id>` previews a server or channel and `!b link confirm` accepts it.
+For servers, `!b link <remote-guild-id>` issues an eight-character code. Someone with Manage Guild in the named server on the other platform must run `!b link accept <code>` there within 10 minutes.
+[Wiring](../src/wiring/services.ts) shares one in-memory [request store](../src/modules/links/commands/guildRequests.ts) across both platforms. A restart clears it.
+The store checks the destination and consumes the code before `createGuildLink` checks both servers for existing bridges. A failed write requires a fresh request.
+
+Only the accepting server receives the success reply. The requesting server gets no automatic notice. Run `!b list` there to check the new bridge. Before the first channel pair, it reports “No channel links found for this server.”
+
+For channels, `!b link <remote-channel-id>` previews a pair and `!b link confirm` accepts it.
 [Unlink](../src/modules/links/commands/discord/UnlinkDiscordCommandHandler.ts) uses the same two steps with `unlink`.
 The [Discord](../src/modules/links/commands/discord/LinkDiscordCommandHandler.ts)
 and [Fluxer](../src/modules/links/commands/fluxer/LinkFluxerCommandHandler.ts) handlers keep separate pending actions.

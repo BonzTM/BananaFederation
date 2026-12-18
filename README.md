@@ -101,11 +101,15 @@ For the optional dashboard, run `pnpm --dir dashboard dev` in another terminal.
 The relay sends real messages even when server sync is in dry-run mode.
 Use private test channels with matching access on both sides. The default command prefix is `!b` followed by a space.
 
+Either platform can start the request. Each administrator needs Manage Guild on their own server. A restart cancels pending requests.
+
 1. In Discord, run `!b link <fluxer-guild-id>`.
-2. Check the proposed server before running `!b link confirm`.
+2. Verify the target and share the code with its administrator. Within 10 minutes, that administrator runs `!b link accept <code>` in the target Fluxer community.
 3. In the private Discord channel, run `!b link <fluxer-channel-id>`.
 4. Check the proposed channel before running `!b link confirm`.
 5. Send a message from each side and check that each arrives once.
+
+Only the accepting server receives the success reply. The requesting server gets no automatic notice. Run `!b list` there to check the new bridge. Before the first channel pair, it reports “No channel links found for this server.”
 
 ## Standing on Bifröst’s shoulders
 

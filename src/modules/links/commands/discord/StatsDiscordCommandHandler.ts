@@ -1,3 +1,4 @@
+import logger from '../../../../core/logger/logger';
 import { Client, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import DiscordCommandHandler, {
     DiscordCommandHandlerMessage,
@@ -43,7 +44,24 @@ export default class StatsDiscordCommandHandler extends DiscordCommandHandler {
             this.discordStatsService,
             this.fluxerStatsService
         );
-        const dbStats = await this.dbStatsService.getStats();
+        let dbStats;
+        try {
+            dbStats = await this.dbStatsService.getStats();
+        } catch (error) {
+            logger.error('Statistics query failed:', error);
+            await message.reply({
+                embeds: [
+                    new EmbedBuilder()
+                        .setDescription(
+                            'Could not load statistics. Try again later.'
+                        )
+                        .setColor(EmbedColors.Error)
+                        .setFooter(this.footer(message))
+                        .setTimestamp(),
+                ],
+            });
+            return;
+        }
 
         const links = reportLinks(
             FLUXER_APP_ID,

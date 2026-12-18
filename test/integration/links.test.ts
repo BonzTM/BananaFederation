@@ -196,3 +196,33 @@ it('only one concurrent creation for the same channel succeeds', async () => {
     assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
     assert.equal((await channels.findAllByGuild(guild.id)).length, 1);
 });
+
+for (const platform of ['Discord', 'Fluxer'] as const) {
+    it(
+        'only one competing acceptance can claim the same ' +
+            platform +
+            ' guild',
+        async () => {
+            const discord = platform === 'Discord';
+            const first = discord ? ['701', '702'] : ['801', '802'];
+            const second = discord ? ['701', '703'] : ['803', '802'];
+            const results = await Promise.allSettled(
+                [first, second].map(([d, f]) => links.createGuildLink(d, f))
+            );
+            assert.equal(
+                results.filter((result) => result.status === 'fulfilled')
+                    .length,
+                1
+            );
+            const saved = discord
+                ? await links.getGuildLinkForDiscordGuild(first[0])
+                : await links.getGuildLinkForFluxerGuild(first[1]);
+            assert.ok(saved);
+            const winner = results[0].status === 'fulfilled' ? first : second;
+            assert.deepEqual(
+                [saved.discordGuildId, saved.fluxerGuildId],
+                winner
+            );
+        }
+    );
+}

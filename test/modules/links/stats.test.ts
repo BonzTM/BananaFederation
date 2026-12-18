@@ -203,11 +203,17 @@ for (const platform of platforms) {
     }
 
     it(
-        platform + ' stats propagates database failure without a reply',
+        platform + ' stats logs database failure and replies without details',
         async (t) => {
             const command = stats(t, platform, { failed: true });
-            await assert.rejects(command.run(), { message: 'offline' });
-            assert.deepEqual(command.output(), []);
+            await command.run();
+            assert.deepEqual(
+                command.output(),
+                notice('Could not load statistics. Try again later.')
+            );
+            assert.deepEqual(command.errors, [
+                ['Statistics query failed:', new Error('offline')],
+            ]);
         }
     );
 }

@@ -75,18 +75,22 @@ Use a host reachable from inside the bridge container. The [bridge-only service]
 5. Check View Channel, Send Messages, Embed Links, Attach Files, Read Message History and Manage Webhooks on both test channels.
 6. Check [readiness](operations.md#diagnostics).
 
-**Warning.** Linking activates live relay even with add-ons disabled. Use private channels with matching audiences. The operator needs Manage Server and Manage Webhooks.
+**Warning.** Linking activates live relay even with add-ons disabled. Use private channels with matching audiences. Each server needs someone with Manage Guild (Manage Server) to approve the bridge. Channel linking requires Manage Webhooks.
 
 7. In Discord, send `!b link <fluxer-guild-id>` with the numeric community ID.
-8. Check the proposed community.
-9. Send `!b link confirm` in the same channel.
+8. Verify the community and give the eight-character code to its administrator.
+9. Have that administrator send `!b link accept <code>` in that Fluxer community within 10 minutes. Check the success reply there.
 10. In the intended Discord channel, send `!b link <fluxer-channel-id>`.
 11. Verify the proposed channel.
 12. Send `!b link confirm`.
 13. Check the destination with `!b list`.
 14. Test sends, edits and deletes in both directions.
 
-Confirm each link or unlink within five minutes from the same account on the same server and platform. A new preview for that command replaces your previous preview there.
+Only the accepting server receives the success reply. The requesting server gets no automatic notice. Run `!b list` there to check the new bridge. Before the first channel pair, it reports “No channel links found for this server.”
+
+You can also request from Fluxer and accept in Discord. A restart cancels pending server requests. Request a new code if the old one expires.
+
+Confirm each channel link or unlink within five minutes from the same account on the same server and platform. A new preview for that command replaces your previous preview there.
 
 To remove a bridge, use `!b list` to check the remote ID. Send `!b unlink <id>` on the linked server. A channel ID removes one pair. **A guild ID removes the entire bridge and all its channel links.** Check the preview before sending `!b unlink confirm`.
 

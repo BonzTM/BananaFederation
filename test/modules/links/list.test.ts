@@ -43,6 +43,7 @@ const mixed = [
 
 interface Options extends Invocation {
     rows?: ReadonlyArray<(typeof mixed)[number]>;
+    count?: number;
     none?: boolean;
     failure?: boolean;
     arg?: string;
@@ -50,7 +51,7 @@ interface Options extends Invocation {
 
 function services(
     platform: Platform,
-    { rows = mixed, none, failure }: Options
+    { rows = mixed, count, none, failure }: Options
 ) {
     const discord = platform === 'Discord';
     const local = discord ? '11' : '22';
@@ -69,7 +70,13 @@ function services(
         id === local || id === server ? rows : [];
     const links = {
         getAllGuildLinks: async () =>
-            failure ? unavailable() : none ? [] : [bridge, absent],
+            failure
+                ? unavailable()
+                : none
+                  ? []
+                  : count
+                    ? Array(count).fill(absent)
+                    : [bridge, absent],
         getGuildLinkForDiscordGuild: (id: string) => find(id, discord),
         getGuildLinkForFluxerGuild: (id: string) => find(id, !discord),
         [`getChannelLinksFor${platform}Guild`]: channels,
@@ -263,15 +270,12 @@ for (const platform of platforms) {
         });
     }
 
-    it(
-        platform + ' replies publicly for an empty owner ID lookup',
-        async (t) => {
-            assert.deepEqual(
-                await list(t, { owner: true, arg: server, rows: [] }),
-                [{ reply: { embeds: [embed(heading(server), empty)] } }]
-            );
-        }
-    );
+    it(platform + ' sends a DM for an empty owner ID lookup', async (t) => {
+        assert.deepEqual(
+            await list(t, { owner: true, arg: server, rows: [] }),
+            [{ dm: { embeds: [embed(heading(server), empty)] } }]
+        );
+    });
 
     it(platform + ' resolves the opposite server ID in DMs', async (t) => {
         const options = {
@@ -353,6 +357,77 @@ for (const platform of platforms) {
         }
     );
 
+    it(
+        platform + ' keeps empty owner results private when DMs are closed',
+        async (t) => {
+            assert.deepEqual(
+                await list(t, {
+                    owner: true,
+                    arg: server,
+                    rows: [],
+                    closed: true,
+                }),
+                notice('Could not send DM — ensure your DMs are open.')
+            );
+        }
+    );
+    it(
+        platform + ' replies in the existing DM for empty owner results',
+        async (t) => {
+            assert.deepEqual(
+                await list(t, { owner: true, arg: server, rows: [], dm: true }),
+                [{ reply: { embeds: [embed(heading(server), empty)] } }]
+            );
+        }
+    );
+    for (const total of [6000, 6001]) {
+        it(
+            platform + ' counts titles and footer at ' + total + ' characters',
+            async (t) => {
+                const fixed =
+                    title.length + footer(platform, 'list').text.length;
+                // Two pages with 40 rows in total have 38 two-character separators.
+                const available = total - fixed - 76;
+                const rows = Array.from({ length: 40 }, (_, n) => {
+                    const width =
+                        Math.floor(available / 40) + Number(n < available % 40);
+                    return channel(n, 'x'.repeat(width - line(n, '').length));
+                });
+                const messages = (await list(t, { rows, footer: true })) as {
+                    reply: { embeds: { description: string }[] };
+                }[];
+                assert.equal(messages.length, total === 6000 ? 1 : 2);
+                const pages = messages.flatMap((m) => m.reply.embeds);
+                assert.equal(pages.length, 2);
+                assert.equal(
+                    fixed +
+                        pages[0].description.length +
+                        pages[1].description.length,
+                    total
+                );
+            }
+        );
+    }
+    for (const count of [11, 101]) {
+        it(
+            platform + ' bounds list all with ' + count + ' bridges',
+            async (t) => {
+                const messages = (await list(t, {
+                    owner: true,
+                    arg: 'all',
+                    count,
+                })) as { dm: { embeds: { description: string }[] } }[];
+                assert.equal(messages.length, count === 11 ? 2 : 10);
+                assert.ok(messages.every((m) => m.dm.embeds.length <= 10));
+                assert.equal(
+                    messages[messages.length - 1].dm.embeds[0].description,
+                    count === 11
+                        ? empty
+                        : 'List truncated at 10 messages. Some links are omitted.'
+                );
+            }
+        );
+    }
     for (const arg of [undefined, server, 'all']) {
         it(
             platform +
@@ -402,7 +477,9 @@ for (const platform of platforms) {
                 });
                 assert.deepEqual(
                     await list(t, { arg, owner, rows, footer: true }),
-                    [{ [owner ? 'dm' : 'reply']: { embeds } }]
+                    [embeds.slice(0, 1), embeds.slice(1)].map((batch) => ({
+                        [owner ? 'dm' : 'reply']: { embeds: batch },
+                    }))
                 );
             }
         );

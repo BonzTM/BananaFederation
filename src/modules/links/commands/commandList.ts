@@ -53,13 +53,17 @@ const commandList: Command[] = [
         name: 'link',
         discord: {
             description:
-                'Links this server to a Fluxer guild (by guild ID), or links the current channel to a Fluxer channel (by channel ID). Run with `confirm` to proceed.',
-            usageArgs: ['<fluxerGuildId | fluxerChannelId>'],
+                'Request a server link by ID. Someone with Manage Guild in the target server must run `link accept <code>` there within 10 minutes. Both servers require Manage Guild. For channels, use `link confirm` with Manage Webhooks.',
+            usageArgs: [
+                '<fluxerGuildId | fluxerChannelId | accept <code> | confirm>',
+            ],
         },
         fluxer: {
             description:
-                'Links this server to a Discord guild (by guild ID), or links the current channel to a Discord channel (by channel ID). Run with `confirm` to proceed.',
-            usageArgs: ['<discordGuildId | discordChannelId>'],
+                'Request a server link by ID. Someone with Manage Guild in the target server must run `link accept <code>` there within 10 minutes. Both servers require Manage Guild. For channels, use `link confirm` with Manage Webhooks.',
+            usageArgs: [
+                '<discordGuildId | discordChannelId | accept <code> | confirm>',
+            ],
         },
     },
     {
@@ -78,11 +82,13 @@ const commandList: Command[] = [
     {
         name: 'list',
         discord: {
-            description: 'Lists all channel links in this server.',
+            description:
+                'Lists channel links in up to 10 messages. Owner reports go by DM.',
             usageArgs: [],
         },
         fluxer: {
-            description: 'Lists all channel links in this server.',
+            description:
+                'Lists channel links in up to 10 messages. Owner reports go by DM.',
             usageArgs: [],
         },
     },

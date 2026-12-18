@@ -1,3 +1,4 @@
+import type { GuildRequests } from '../modules/links/commands/guildRequests';
 import type { FidelityRef } from '../modules/relay';
 import { applyEdit, createTypingRelay } from '../modules/relay';
 import {
@@ -58,6 +59,7 @@ import { connectDiscordClient } from '../core/platforms/discordClient';
 
 type Services = {
     fidelityRef: Readonly<FidelityRef>;
+    guildRequests: GuildRequests;
     linkService: LinkService;
     webhookService: WebhookService;
     healthCheckService: HealthCheckService;
@@ -172,7 +174,12 @@ function createCommands(client: Client, services: Services) {
 function registerLinkCommands(
     client: Client,
     commandRegistry: CommandRegistry<DiscordCommandHandler>,
-    { linkService, webhookService, fluxerEntityResolver }: Services
+    {
+        linkService,
+        webhookService,
+        guildRequests,
+        fluxerEntityResolver,
+    }: Services
 ) {
     commandRegistry.registerCommand(
         'link',
@@ -180,7 +187,8 @@ function registerLinkCommands(
             client,
             linkService,
             webhookService,
-            fluxerEntityResolver
+            fluxerEntityResolver,
+            guildRequests
         )
     );
     commandRegistry.registerCommand(

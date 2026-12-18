@@ -1,3 +1,4 @@
+import logger from '../../../../core/logger/logger';
 import { Client, EmbedBuilder, Message, PermissionFlags } from '@fluxerjs/core';
 import FluxerCommandHandler from '../../../../core/commands/FluxerCommandHandler';
 import { collectStats, reportLinks, statsFields } from '../statsReport';
@@ -48,7 +49,24 @@ export default class StatsFluxerCommandHandler extends FluxerCommandHandler {
             generateFluxerBotInviteLink,
             generateDiscordBotInviteLink
         );
-        const dbStats = await this.dbStatsService.getStats();
+        let dbStats;
+        try {
+            dbStats = await this.dbStatsService.getStats();
+        } catch (error) {
+            logger.error('Statistics query failed:', error);
+            await message.reply({
+                embeds: [
+                    new EmbedBuilder()
+                        .setDescription(
+                            'Could not load statistics. Try again later.'
+                        )
+                        .setColor(EmbedColors.Error)
+                        .setFooter(this.footer(message))
+                        .setTimestamp(),
+                ],
+            });
+            return;
+        }
 
         await message.reply({
             embeds: [

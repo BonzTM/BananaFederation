@@ -1,3 +1,4 @@
+import type { GuildRequests } from '../modules/links/commands/guildRequests';
 import * as guard from '../core/platforms/fluxerApiGuard';
 import type { FidelityRef } from '../modules/relay';
 import { applyEdit, createTypingRelay } from '../modules/relay';
@@ -64,6 +65,7 @@ import {
 
 type Services = {
     fidelityRef: Readonly<FidelityRef>;
+    guildRequests: GuildRequests;
     linkService: LinkService;
     webhookService: WebhookService;
     healthCheckService: HealthCheckService;
@@ -170,7 +172,12 @@ function createCommands(client: Client, services: Services) {
 function registerLinkCommands(
     client: Client,
     commandRegistry: CommandRegistry<FluxerCommandHandler>,
-    { linkService, webhookService, discordEntityResolver }: Services
+    {
+        linkService,
+        webhookService,
+        guildRequests,
+        discordEntityResolver,
+    }: Services
 ) {
     commandRegistry.registerCommand(
         'link',
@@ -178,7 +185,8 @@ function registerLinkCommands(
             client,
             linkService,
             webhookService,
-            discordEntityResolver
+            discordEntityResolver,
+            guildRequests
         )
     );
     commandRegistry.registerCommand(

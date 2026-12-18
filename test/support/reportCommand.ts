@@ -106,6 +106,7 @@ export function loadHandler(
     replace('../../src/core/util/memory', {
         getHeapUsageMB: () => options.heap ?? 42.5,
     });
+    load('../../src/core/commands/' + platform + 'CommandHandler');
     const path =
         '../../src/modules/links/commands/' +
         platform.toLowerCase() +
@@ -124,13 +125,18 @@ export function report(
     services: unknown[],
     ...args: string[]
 ) {
-    const Handler = loadHandler(t, platform, command, options);
+    const errors: unknown[][] = [];
+    const Handler = loadHandler(t, platform, command, options, {
+        error: (...args: unknown[]) => errors.push(args),
+        warn: () => undefined,
+    });
     t.mock.timers.enable({ apis: ['Date'], now: Date.parse(timestamp) });
     const output: unknown[] = [];
     const content = ['!b', command.toLowerCase(), ...args].join(' ');
     const message = messageFor(platform, content, options, output);
     const handler = new Handler(...services);
     return {
+        errors,
         run: () =>
             handler.handleCommand(message, command.toLowerCase(), ...args),
         // Compare the complete wire payload, including the SDK's footer serialization.

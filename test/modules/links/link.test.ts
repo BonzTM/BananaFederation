@@ -1,4 +1,6 @@
-import { it } from 'node:test';
+import assert from 'node:assert/strict';
+import { GuildRequests } from '../../../src/modules/links/commands/guildRequests';
+import { it, type TestContext } from 'node:test';
 import { platforms, warning, timestamp } from '../../support/reportCommand';
 import {
     call,
@@ -11,6 +13,7 @@ import {
     linkFailure,
     rollback,
     lookup,
+    memberFailures,
     permission,
     reply,
     sides,
@@ -18,6 +21,15 @@ import {
     writes,
 } from '../../support/linkCommand';
 
+function usage(other: string) {
+    return reply(
+        'Usage: `!b link <id>`\n> Provide a ' +
+            other +
+            ' guild ID to bridge servers, or a ' +
+            other +
+            ' channel ID to bridge channels.\n> Servers: Manage Guild on both sides. Run `!b link accept <code>` in the target server within 10 minutes.\n> Channels: run `!b link confirm`.'
+    );
+}
 for (const p of platforms) {
     const { other, remote, there, here } = sides(p);
     const lower = other.toLowerCase();
@@ -30,26 +42,249 @@ for (const p of platforms) {
     const guildPrompt = reply(
         'Found ' +
             other +
-            ' guild **North**.\nRun `!b link confirm` to bridge this ' +
-            p +
-            ' server to it.',
+            ' guild **North**.\nSomeone with Manage Guild in that server must run `!b link accept CODE` there within 10 minutes.',
         warning
     );
+    it(p + ' cannot confirm a guild locally', async (t) => {
+        const run = driver(t, p, 'Link');
+        await run(remote, [...guildReads, ...permission(true), guildPrompt]);
+        await run('confirm', [
+            reply('No pending link action. Run `!b link <id>` first.'),
+        ]);
+    });
     const guildWrites = [
         call('createGuildLink', ['11', '22']),
         lookup('Discord', '11', null),
         lookup('Fluxer', '22', null),
         call('guild.create', ['11', '22']),
     ];
-    const guildDone = reply(
-        'This ' +
-            p +
-            ' server is now bridged with ' +
+    const source = sides(p).local;
+    const fetchSource = call('fetchGuild', [source], { name: 'South' });
+    const successReply = (name: string) =>
+        reply(
+            'This ' +
+                other +
+                ' server is now bridged with ' +
+                p +
+                ' guild ' +
+                name +
+                '.\nUse `!b link <' +
+                p.toLowerCase() +
+                '-channel-id>` in any channel to start linking channels.',
+            success
+        );
+    const guildDone = successReply('**South**');
+    const invalid = reply('Invalid or expired link code.');
+    const refused = reply(
+        'You need the `Manage Guild` permission to use this command.'
+    );
+    function flow(t: TestContext) {
+        let now = 0;
+        const requests = new GuildRequests(() => now);
+        const run = driver(t, p, 'Link', false, true, requests);
+        const accept = driver(t, other, 'Link', false, false, requests);
+        const request = async () => {
+            let code = '';
+            await run(
+                remote,
+                [...guildReads, ...permission(true), guildPrompt],
+                {
+                    captureCode: (value) => {
+                        code = value;
+                    },
+                }
+            );
+            return code;
+        };
+        return {
+            requests,
+            run,
+            accept,
+            request,
+            advance: (ms: number) => {
+                now += ms;
+            },
+        };
+    }
+    it(
+        p + ' needs Manage Guild on both sides and consumes only in the target',
+        async (t) => {
+            const { run, accept, request } = flow(t);
+            await run(remote, [
+                ...guildReads,
+                ...permission(true, false),
+                refused,
+            ]);
+            const action = 'accept ' + (await request());
+            await accept(action, [...permission(true, false), refused]);
+            await accept(action, [...permission(true), invalid], {
+                guildId: '99',
+            });
+            await run(action, [...permission(true), invalid], {
+                guildId: remote,
+            });
+            await accept(action, [
+                ...permission(true),
+                ...guildWrites,
+                fetchSource,
+                guildDone,
+            ]);
+            await accept(action, [...permission(true), invalid]);
+        }
+    );
+    for (const scenario of memberFailures(other)) {
+        it(
+            other + ' refuses guild acceptance on ' + scenario.label,
+            async (t) => {
+                const { accept, request } = flow(t);
+                const action = 'accept ' + (await request());
+                await accept(action, scenario.steps, scenario.options);
+                await accept(action, [
+                    ...permission(true),
+                    ...guildWrites,
+                    fetchSource,
+                    guildDone,
+                ]);
+            }
+        );
+    }
+    it(
+        p + ' accepts just before expiry with a different administrator',
+        async (t) => {
+            const { accept, request, advance } = flow(t);
+            const action = 'ACCEPT ' + (await request());
+            advance(599999);
+            await accept(
+                action,
+                [
+                    ...permission(true, true, '3'),
+                    ...guildWrites,
+                    fetchSource,
+                    guildDone,
+                ],
+                { user: '3' }
+            );
+        }
+    );
+    it(p + ' refuses owner bypass on the requesting side', async (t) => {
+        const { run } = flow(t);
+        await run(
+            remote,
+            [...guildReads, ...permission(true, false, '1'), refused],
+            { user: '1' }
+        );
+    });
+    it(p + ' rejects missing or extra acceptance arguments', async (t) => {
+        const { accept, request } = flow(t);
+        const action = 'accept ' + (await request());
+        await accept('accept', [...permission(true), usage(p)]);
+        await accept(action + ' extra', [...permission(true), usage(p)]);
+        await accept(action, [
+            ...permission(true),
+            ...guildWrites,
+            fetchSource,
+            guildDone,
+        ]);
+    });
+    it(other + ' trims and accepts lowercase codes', async (t) => {
+        const { accept, request } = flow(t);
+        const code = await request();
+        await accept('accept \t' + code.toLowerCase() + '\t', [
+            ...permission(true),
+            ...guildWrites,
+            fetchSource,
+            guildDone,
+        ]);
+    });
+    it(
+        other + ' shows usage for malformed codes without spending attempts',
+        async (t) => {
+            const { accept, request } = flow(t);
+            const code = await request();
+            for (const bad of [
+                'short',
+                'ABCDEFGH2',
+                'ABCDEFG0',
+                'ABCDEFGI',
+                'ABCDEFG!',
+            ]) {
+                await accept('accept ' + bad, [...permission(true), usage(p)]);
+            }
+            await accept('accept ' + code, [
+                ...permission(true),
+                ...guildWrites,
+                fetchSource,
+                guildDone,
+            ]);
+        }
+    );
+    for (const result of [null, new Error('unavailable')]) {
+        it(
             other +
-            ' guild **North**.\nUse `!b link <' +
-            lower +
-            '-channel-id>` in any channel to start linking channels.',
-        success
+                ' shows the source ID when lookup ' +
+                (result ? 'fails' : 'misses'),
+            async (t) => {
+                const { accept, request } = flow(t);
+                await accept('accept ' + (await request()), [
+                    ...permission(true),
+                    ...guildWrites,
+                    { ...fetchSource, result },
+                    successReply('`' + source + '`'),
+                ]);
+            }
+        );
+    }
+    it(p + ' isolates failure windows by accepting guild', async (t) => {
+        const { accept, request } = flow(t);
+        const action = 'accept ' + (await request());
+        for (let i = 0; i < 5; i++)
+            await accept(action, [...permission(true), invalid], {
+                guildId: '99',
+            });
+        await accept(action, [
+            ...permission(true),
+            ...guildWrites,
+            fetchSource,
+            guildDone,
+        ]);
+    });
+    it(p + ' consumes a code even if the success reply fails', async (t) => {
+        const { accept, request } = flow(t);
+        const action = 'accept ' + (await request());
+        await accept(
+            action,
+            [...permission(true), ...guildWrites, fetchSource, fail(guildDone)],
+            { rejects: 'offline' }
+        );
+        await accept(action, [...permission(true), invalid]);
+    });
+    it(p + ' replaces and expires requests at ten minutes', async (t) => {
+        const { accept, request, advance } = flow(t);
+        const first = await request();
+        const next = await request();
+        assert.notEqual(first, next);
+        await accept('accept ' + first, [...permission(true), invalid]);
+        advance(600000);
+        await accept('accept ' + next, [...permission(true), invalid]);
+    });
+    it(
+        p +
+            ' blocks even valid codes after five failures until the window ends',
+        async (t) => {
+            const { accept, request, advance } = flow(t);
+            for (let i = 0; i < 5; i++)
+                await accept('accept ABCDEFGH', [...permission(true), invalid]);
+            advance(1);
+            const action = 'accept ' + (await request());
+            await accept(action, [...permission(true), invalid]);
+            advance(599999);
+            await accept(action, [
+                ...permission(true),
+                ...guildWrites,
+                fetchSource,
+                guildDone,
+            ]);
+        }
     );
     const channelReads = [
         call('fetchGuild', [there], null),
@@ -88,20 +323,26 @@ for (const p of platforms) {
             message,
         };
     }
-    confirmationTests(
-        p,
-        'Link',
-        true,
-        guildReads,
-        guildPrompt,
-        guildWrites,
-        guildDone,
-        [
-            ...[1, 2, 3].map((i) => failureAt(guildWrites, i)),
-            duplicate(true, 'Discord', 1),
-            duplicate(true, 'Fluxer', 2),
-        ]
-    );
+    for (const failure of [
+        ...[1, 2, 3].map((i) => ({
+            ...failureAt(guildWrites, i),
+            message: 'offline',
+        })),
+        duplicate(true, 'Discord', 1),
+        duplicate(true, 'Fluxer', 2),
+    ]) {
+        it(p + ' acceptance checks ' + failure.label, async (t) => {
+            const { accept, request } = flow(t);
+            const action = 'accept ' + (await request());
+            await accept(action, [
+                ...permission(true),
+                ...failure.steps,
+                reply('Failed to link guild: ' + failure.message),
+                log('Link guild failed:', failure.message),
+            ]);
+            await accept(action, [...permission(true), invalid]);
+        });
+    }
     confirmationTests(
         p,
         'Link',
@@ -200,50 +441,49 @@ for (const p of platforms) {
             ]);
         }
     );
-    it(p + ' link keeps two guild previews for one author', async (t) => {
-        const run = driver(t, p, 'Link');
-        await run(remote, [...guildReads, ...permission(true), guildPrompt]);
-        const second = { guildId: '99' };
-        await run(
-            '77',
-            [
-                call('fetchGuild', ['77'], { name: 'North' }),
-                call('canPreviewGuild', [p, '99', '77']),
-                lookup(other, '77', null),
-                ...permission(true),
-                guildPrompt,
-            ],
-            second
-        );
-        await run('confirm', [...permission(true), ...guildWrites, guildDone]);
-        const [d, f] = p === 'Discord' ? ['99', '77'] : ['77', '99'];
-        await run(
-            'confirm',
-            [
-                ...permission(true),
-                call('createGuildLink', [d, f]),
-                lookup('Discord', d, null),
-                lookup('Fluxer', f, null),
-                call('guild.create', [d, f]),
-                guildDone,
-            ],
-            second
+    it(
+        p + ' evicts the oldest at capacity and keeps the newest 64',
+        async (t) => {
+            const { requests, request, accept } = flow(t);
+            const first = await request();
+            const codes = Array.from({ length: 128 }, (_, i) => {
+                const id = String(100 + i);
+                const code = requests.request(p, id, id);
+                assert.ok(code);
+                return { id, code };
+            });
+            await accept('accept ' + first, [...permission(true), invalid]);
+            for (const [i, { id, code }] of codes.entries()) {
+                assert.equal(
+                    requests.take(other, id, code),
+                    i < 64 ? null : id
+                );
+            }
+        }
+    );
+    it(p + ' replaces only the oldest of three requests for one target', () => {
+        const requests = new GuildRequests(() => 0);
+        const ids = ['1', '2', '3', '2', '4'];
+        const codes = ids.map((id) => {
+            const code = requests.request(p, id, remote);
+            assert.ok(code);
+            return code;
+        });
+        assert.deepEqual(
+            codes.map((code) => requests.take(other, remote, code)),
+            [null, null, '3', '2', '4']
         );
     });
+    it(p + ' keeps target limits separate across platforms', () => {
+        const requests = new GuildRequests(() => 0);
+        const first = requests.request(other, '7', remote);
+        assert.ok(first);
+        for (let i = 1; i <= 3; i++)
+            assert.ok(requests.request(p, String(i), remote));
+        assert.equal(requests.take(p, remote, first), '7');
+    });
     it(p + ' link usage before permission', async (t) => {
-        await driver(
-            t,
-            p,
-            'Link'
-        )('', [
-            reply(
-                'Usage: `!b link <id>`\n> Provide a ' +
-                    other +
-                    ' guild ID to bridge servers, or a ' +
-                    other +
-                    ' channel ID to bridge channels.\n> Then run `!b link confirm` to proceed.'
-            ),
-        ]);
+        await driver(t, p, 'Link')('', [usage(other)]);
     });
     it(p + ' link raw IDs, mentions and swallowed lookup errors', async (t) => {
         const run = driver(t, p, 'Link');
@@ -274,7 +514,7 @@ for (const p of platforms) {
     });
     it(
         p +
-            ' link replaces pending guild with unnamed channel after failed guild lookup',
+            ' link can still confirm an unnamed channel after failed guild lookup',
         async (t) => {
             const run = driver(t, p, 'Link');
             await run(remote, [
@@ -314,36 +554,28 @@ for (const p of platforms) {
             ]);
         }
     );
-    for (const guild of [true, false]) {
-        it(
-            p +
-                ' link ' +
-                (guild ? 'guild' : 'channel') +
-                ' rejects confirmation elsewhere without consuming the preview',
-            async (t) => {
-                const run = driver(t, p, 'Link');
-                await run(guild ? remote : there, [
-                    ...(guild ? guildReads : channelReads),
-                    ...permission(guild),
-                    guild ? guildPrompt : channelPrompt('news'),
-                ]);
-                await run(
-                    'confirm',
-                    [
-                        reply(
-                            'No pending link action. Run `!b link <id>` first.'
-                        ),
-                    ],
-                    { guildId: '99', channelId: '98' }
-                );
-                await run('confirm', [
-                    ...permission(guild),
-                    ...(guild ? guildWrites : channelWrites),
-                    guild ? guildDone : channelDone,
-                ]);
-            }
-        );
-    }
+    it(
+        p +
+            ' link channel rejects confirmation elsewhere without consuming the preview',
+        async (t) => {
+            const run = driver(t, p, 'Link');
+            await run(there, [
+                ...channelReads,
+                ...permission(),
+                channelPrompt('news'),
+            ]);
+            await run(
+                'confirm',
+                [reply('No pending link action. Run `!b link <id>` first.')],
+                { guildId: '99', channelId: '98' }
+            );
+            await run('confirm', [
+                ...permission(),
+                ...channelWrites,
+                channelDone,
+            ]);
+        }
+    );
     it(
         p + ' link logs rollback failures and preserves the write error',
         async (t) => {
@@ -401,9 +633,7 @@ for (const p of platforms) {
                     other +
                     ' guild **' +
                     name +
-                    '**.\nRun `!b link confirm` to bridge this ' +
-                    p +
-                    ' server to it.',
+                    '**.\nSomeone with Manage Guild in that server must run `!b link accept CODE` there within 10 minutes.',
                 warning
             ),
         ]);
