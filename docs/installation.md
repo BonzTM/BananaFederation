@@ -54,14 +54,14 @@ The [publishing workflow](../.github/workflows/image.yml) targets Linux amd64 an
 `edge` is an unreleased build of `main`. Publishing runs independently of the [verification workflow](../.github/workflows/code-quality.yml).
 Before deploying it, confirm that verification passed for the same commit.
 
-The repository and its package are private. Use a personal access token with `read:packages`.
-Keep the token in a private file at `$HOME/.config/ghcr-token` outside the checkout. Never put the token on the command line.
+The image is public and needs no sign-in. If you publish from a private fork, its package is private:
+use a personal access token with `read:packages`, kept in a private file at `$HOME/.config/ghcr-token` outside the checkout. Never put the token on the command line.
 
 Pin both the tag and digest for deployments. The [bridge service](../docker-compose.yml) sets `pull_policy: never`.
 
 1. Copy the full `ghcr.io/bonztm/bananafederation:<tag>@sha256:<digest>` reference from the workflow job summary.
 2. Export it as `BF_IMAGE` in the shell that runs Compose.
-3. Sign in with `docker login ghcr.io --username "YOUR_GITHUB_USERNAME" --password-stdin < "$HOME/.config/ghcr-token"`.
+3. For a private package only, sign in with `docker login ghcr.io --username "YOUR_GITHUB_USERNAME" --password-stdin < "$HOME/.config/ghcr-token"`.
 4. Run `docker pull "$BF_IMAGE"` before starting Compose.
 
 ## Choose one PostgreSQL setup
