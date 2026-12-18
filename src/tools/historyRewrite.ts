@@ -54,16 +54,18 @@ function connect(
 /** The thread move, its dry run, or the list of files it needs copied. */
 async function threads(
     config: RewriteSettings,
-    apply: boolean,
-    filesOnly: boolean
+    options: ReturnType<typeof parseRewrite>
 ): Promise<void> {
+    const { apply, mode } = options;
+    const filesOnly = mode === '--thread-files';
     const botUserId = config.botUserId();
     snowflake(botUserId);
     const settings = { bridge: config.bridge(), fluxer: config.fluxer() };
     const bridgeDb = connect(settings.bridge);
     const fluxerDb = connect(settings.fluxer);
     try {
-        await checkFluxerLayout(fluxerDb);
+        const warning = await checkFluxerLayout(fluxerDb, options);
+        if (warning) console.error(warning);
         if (apply) await requireStopped(bridgeDb, fluxerDb);
         const job = new ThreadJob({
             bridge: new BridgeThreads(bridgeDb),
@@ -131,18 +133,20 @@ async function main(): Promise<void> {
         );
         return;
     }
-    const { apply, mode } = parseRewrite(process.argv.slice(2));
+    const options = parseRewrite(process.argv.slice(2));
+    const { apply, mode } = options;
     const config = rewriteSettings(environment(), (path) =>
         readFileSync(path, 'utf8')
     );
     if (mode === '--threads' || mode === '--thread-files') {
-        await threads(config, apply, mode === '--thread-files');
+        await threads(config, options);
         return;
     }
     const bridgeDb = connect(config.bridge());
     const fluxerDb = connect(config.fluxer());
     try {
-        await checkFluxerLayout(fluxerDb);
+        const warning = await checkFluxerLayout(fluxerDb, options);
+        if (warning) console.error(warning);
         if (apply) await requireStopped(bridgeDb, fluxerDb);
         if (mode === '--buckets') {
             const channels = await lowerBuckets(bridgeDb, fluxerDb);

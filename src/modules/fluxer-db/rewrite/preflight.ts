@@ -1,4 +1,4 @@
-import { STORAGE } from '../contract';
+import { STORAGE, UNMOVED_MESSAGE_TABLES } from '../contract';
 import { layoutDifference } from '../layout';
 import { QueryTypes, type Sequelize } from 'sequelize';
 
@@ -21,7 +21,10 @@ export function parseRewrite(args: readonly string[]) {
 }
 
 /** Reject a shadow relation, an unexpected row layout or a different key. */
-export async function checkFluxerLayout(db: Sequelize): Promise<void> {
+export async function checkFluxerLayout(
+    db: Sequelize,
+    options: ReturnType<typeof parseRewrite>
+): Promise<string | null> {
     const [layout] = await db.query<{ resolved: boolean }>(
         `SELECT to_regclass($1) = to_regclass($2) AS resolved,
             (SELECT jsonb_object_agg(attname, format_type(atttypid, atttypmod))
@@ -38,4 +41,16 @@ export async function checkFluxerLayout(db: Sequelize): Promise<void> {
         throw new Error(
             'Unsupported Fluxer storage layout. Review the adapter before continuing.'
         );
+    if (options.mode === '--buckets') return null;
+
+    const found = await db.query<{ t: string }>(
+        `SELECT t FROM unnest($1::text[]) AS t
+         WHERE (SELECT 1 FROM fluxer_kv WHERE table_name = t LIMIT 1) IS NOT NULL`,
+        { type: QueryTypes.SELECT, bind: [UNMOVED_MESSAGE_TABLES] }
+    );
+    if (!found.length) return null;
+    const tables = found.map(({ t }) => t).join(', ');
+    const problem = `Fluxer is newer than this tool supports. It cannot move records in ${tables}. ID moves require fluxer-release@2026.1130.3209.`;
+    if (options.apply) throw new Error(problem);
+    return problem;
 }
