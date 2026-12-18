@@ -1,4 +1,9 @@
-import { ownershipLayout } from '../../../src/modules/fluxer-db/contract';
+import { ownershipCapability } from '../../../src/modules/fluxer-db/ownershipWriter';
+import { rotationProblem } from '../../../src/modules/fluxer-db/rotation';
+import {
+    ownershipLayout,
+    rotationLayout,
+} from '../../../src/modules/fluxer-db/contract';
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { STORAGE, PRIMARY_KEYS } from '../../../src/modules/fluxer-db/contract';
@@ -336,12 +341,36 @@ it('rejects changed ownership metadata before probing', async () => {
 it('matches installer version and ownership field order in the SQL contract', async () => {
     const { readFileSync } = await import('node:fs');
     const sql = readFileSync('deploy/fluxer-bridge.sql', 'utf8');
-    const { MIN_INSTALLER_VERSION } =
+    const { ROTATION_INSTALLER_VERSION } =
         await import('../../../src/modules/fluxer-db/contract');
     assert.ok(
-        sql.includes(`SELECT ${MIN_INSTALLER_VERSION} AS installer_version`)
+        sql.includes(
+            `SELECT ${ROTATION_INSTALLER_VERSION} AS installer_version`
+        )
     );
     const metadata = sql.match(/contype = 'p'\),\s*'([^']+)'::jsonb/);
     assert.ok(metadata);
     assert.deepEqual(JSON.parse(metadata[1]), ownershipLayout);
+    const rotation = sql.match(/::jsonb,\s*'([^']+)'::jsonb;/);
+    assert.ok(rotation);
+    assert.deepEqual(JSON.parse(rotation[1]), rotationLayout);
+});
+
+it('keeps name sync and ownership working on v2 without a rotation reinstall', async () => {
+    const db = {
+        async rows<T extends object>(sql: string) {
+            const row = sql.includes('storage_contract')
+                ? valid
+                : sql.includes('has_function_privilege')
+                  ? { available: true }
+                  : { changed: 0 };
+            return [row] as unknown as T[];
+        },
+    };
+    assert.equal(
+        await new FluxerNameWriter(db).check(createRecordingLogger()),
+        true
+    );
+    assert.equal((await ownershipCapability(db)).messages, true);
+    assert.match((await rotationProblem(db)) ?? '', /-v webhook_rotation=on/);
 });

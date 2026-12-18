@@ -84,7 +84,7 @@ The [importer](../src/modules/history/importer.ts) retries automatically after a
 ## Enhanced Fluxer access
 
 **Warning.** These are operator procedures for an approved maintenance window. They change Fluxer-side access. They are separate from normal application migrations.
-Installer version 2 grants five functions by default. Each run without `-v message_ownership=on` removes the ownership function for **all registered guilds**. Read the [ownership warning](#message-ownership) before opting in. Use the same option on every run to retain access.
+Installer version 3 grants five functions by default. Omitting `-v webhook_rotation=on` removes [rotation](#rotate-a-fluxer-webhook-token). Each run without `-v message_ownership=on` removes both ownership functions for **all registered guilds**. Read the [ownership warning](#message-ownership) before opting in. Use the same option on every run to retain access.
 
 1. Create a dedicated unprivileged `bananafederation_bridge` login. Give it no table access, ownership or role memberships. Keep its password in a runtime secret.
 2. Extract the installer into a private directory on the Docker host. The SQL must come from the same image that will run. Replace `<new-image>` with its immutable digest or local image ID. Stop if either command fails.
@@ -210,6 +210,131 @@ For missing, duplicate, unreadable or inconsistent results, keep writers stopped
 
 4. Compare all returned IDs and counts with the inventory. Run `ROLLBACK;` on any mismatch. Run `COMMIT;` only if every check passes.
 5. Repeat both read-only checks. Preview with `--threads` before retrying.
+
+## Rotate a Fluxer webhook token
+
+**Warning.** Keep BananaFederation stopped until both databases agree. Disable automatic restarts during maintenance.
+Confirm the process or container is stopped. The tool checks other database sessions once as a second line of defence.
+An idle bridge can have zero open connections. A running bridge can keep using the old token from memory.
+Relays to that channel then fail until restart. The new credential remains stored.
+Do not edit bridge webhooks in Fluxer during rotation. A concurrent save can recreate the old key, even after the last check.
+Anyone with Manage Webhooks in the server can read the replacement token through Fluxer. Review those permissions first.
+Protect backups and logs. Disable database parameter logging, debug tracing and webhook URL logging at the API and reverse proxy.
+The HTTP checks send credentials in the path. HTTPS is required for `--check-api`. An HTTP endpoint returns `https_required`.
+
+This procedure keeps the webhook ID and its control over earlier copies. Discord webhooks cannot rotate in place.
+Rotation covers channel links and history-import webhooks. It skips Discord.
+Each selected Fluxer webhook rotates once. The tool checks every reference across both stores, including references outside the selection.
+It updates all matching links and jobs in one bridge transaction. Without history tables, it processes links alone.
+Use a release that has already applied bridge migration `00005-webhook-token-pending.js`.
+Take a [coordinated backup](#coordinated-backup-and-restore).
+
+1. As Fluxer owner, follow [enhanced Fluxer access](#enhanced-fluxer-access) with installer 3.
+   Add `-v webhook_rotation=on` before `-f`. Retain `-v message_ownership=on` on **every** installer run if ownership is enabled.
+   Each option applies to all registered guilds. Omission withdraws that capability. Only lowercase `on` is valid.
+2. Stop the bridge with `docker compose stop bananafederation`. Check `docker compose ps` to confirm the container stopped. Close other clients on its database.
+3. Run the compiled tool with the normal `BF_DB_*` settings and the dedicated **bridge login** in `BF_FLUXER_DB_*`.
+   Never use the Fluxer owner login for the tool. Set `BF_FLUXER_API_URL` or use `BF_FLUXER_BASE_URL` with its derived `/api` path.
+   Use exactly one selector. Replace the sample ID below.
+
+   | Selector | Scope |
+   | --- | --- |
+   | `--webhook <id>` | One webhook in either store, including an import-only webhook. |
+   | `--link <uuid>` | The webhook of that channel link. |
+   | `--fluxer-channel <id>` | Link webhooks matching `channel_links."fluxerChannelId"` and import webhooks matching `addon_history_jobs."fluxerId"`. Archive thread IDs do not select the parent job. |
+   | `--all` | All distinct webhook IDs. |
+
+   `--fluxer-channel` matches a history job by its current target channel, which can differ from the channel its import webhook was created on; `--webhook` and `--all` are exact.
+
+   ~~~sh
+   docker compose run --rm --no-deps bananafederation node dist/tools/rotateFluxerWebhook.js --webhook 333333
+   ~~~
+
+4. Review the JSON lines. Preview, apply and recovery each print one summary line before any webhook results. Recovery selects only IDs with a rotation row. The summary counts distinct selected IDs (`webhooks`), IDs used by history (`history`), links (`links`), links sharing an ID with another link (`sharedLinks`), malformed credentials (`invalid`), pending rotations (`pending`) and disagreements (`conflicts`).
+   For `credential_conflict`, reconcile the stored credentials and guild references privately before retrying.
+   Resolve pending writes before applying. Investigate invalid credentials separately.
+5. Apply the same selection with HTTP verification.
+
+   ~~~sh
+   docker compose run --rm --no-deps bananafederation node dist/tools/rotateFluxerWebhook.js --webhook 333333 --apply --check-api
+   ~~~
+
+6. After an interruption or uncertain result, run recovery while the bridge remains stopped.
+
+   ~~~sh
+   docker compose run --rm --no-deps bananafederation node dist/tools/rotateFluxerWebhook.js --all --recover
+   ~~~
+
+   **Recovery writes immediately.** It reads `fluxer_webhook_rotations` and probes pending IDs on a fresh connection.
+   Apply holds the webhook advisory lock from before staging through Fluxer commit.
+   Recovery takes the same lock through the probe and any cleanup. A three-second lock timeout returns `55P03` and leaves recovery uncertain with the pending row intact.
+   It promotes the pending token if Fluxer accepts it or clears it if Fluxer still has the stored token.
+   It preserves unresolved pairs. Never drop the rotation table while recovery is outstanding.
+   Repeat the preview for all links. Confirm zero pending rotations and investigate each refusal.
+7. As Fluxer owner, repeat the installer without `webhook_rotation` to remove access. Preserve the ownership option if needed.
+8. After resolving failures, run `docker compose start bananafederation`. Startup loads the current credentials.
+
+Each webhook line includes `webhook`, `storage` (link, history, both or an orphaned pending row), reference counts (`links`, `jobs`), a representative `link` and `channel`, and `outcome`.
+Failures include a fixed reason or SQLSTATE. A failed capability check provides an `action`.
+Review every line before retrying.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Success, including an empty `--all` selection. |
+| 1 | Setup, connection or session check failed before processing. |
+| 2 | An explicit selector matched zero eligible webhooks, or a webhook was refused, failed a check or has an uncertain result. Check the summary and selector first. |
+
+| Outcome | Meaning and action |
+| --- | --- |
+| `would_rotate` | The stored token matched. Preview changed nothing. |
+| `rotated` | Both databases have the new token. With `--check-api`, old and random requests received matching rejection statuses and the new request returned 200 with the same ID. |
+| `refused` | Check the selector, format, pending state and installer grants. For `rotation_unavailable`, check the layout and reinstall with `-v webhook_rotation=on`. |
+| `cleared` | The old token remains. Resolve any reported failure before retrying. |
+| `uncertain` | Check connectivity and run recovery. A failure before staging needs no reversal. |
+| `unconfirmed` | The bridge promoted the token but the final probe failed. Repeat the preview before starting. |
+| `old_key_returned` | The last probe found multiple keys. Follow the duplicate procedure below. |
+| `api_failed` | The write stands. Check API routing, rate limits and credential status. The tool never rolls back an HTTP failure. Use `--check-api` only with `--apply`. |
+
+Read the reason with the outcome. A failure after promotion does not undo the write.
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `configuration_or_connection` | Arguments, settings or connection handling failed. | Check flags, database settings and the dedicated login. Disable debug logging. |
+| `https_required` | The API URL uses HTTP. | Configure an HTTPS API endpoint. |
+| `other_sessions` | Other bridge database sessions exist. | Stop the bridge and close other clients. |
+| `database_failure` | A database step failed outside individual webhook processing. | Check connectivity, migration 00005 and grants. Recover pending writes. |
+| `rotation_unavailable` | The role, installer or storage layout failed the capability check. | Check compatibility and grants. Repeat installer 3 with `-v webhook_rotation=on`. |
+| `credential_conflict` | References disagree on token or guild. | Reconcile references privately before retrying. |
+| `missing_guild` | No guild resolved for the webhook. | Check guild links and orphaned rotation rows. Restore the correct association. |
+| `invalid_token` | The stored token is missing or malformed. | Verify the credential privately against a trusted backup. |
+| `pending` | An unfinished rotation exists. | Run `--recover` before applying again. |
+| `invalid_candidate` | The replacement is malformed or equals the current token. | Check pending data privately or investigate token generation. Preserve pending rows. |
+| `unexpected_probe` | The probe returned an unexpected state. | Check installer compatibility and pending state. Recover outstanding writes and repeat preview. |
+| `unexpected_apply` | Apply returned a preview result. | Verify the installed function and preview again. |
+| `connection_lost` | Apply failed without a usable database code. | Check connectivity and confirm the recovery outcome before retrying. |
+| `operation_failed` | A webhook operation failed without a usable code. | Check for concurrent bridge changes. Recover pending writes. |
+| `probe_failed` | The final database check failed after promotion. | Restore connectivity and repeat preview before restart. |
+| `verification_failed` | HTTP verification failed after promotion. | Check routing, rate limits and old-token rejection privately. |
+| `BF010` | Missing webhook, token mismatch or failed ownership or storage guard. | Verify registration, bot, channel, webhook ownership and stored credential. |
+| `BF011` | Ambiguous webhook or key collision. | Follow the duplicate procedure below. |
+| `55P03` | A lock was unavailable. | Resolve contention and recover any pending rotation. |
+| `23502` | A required value was null. | Check required fields and schema compatibility. |
+| `23503` | A foreign key failed. | Check referenced records. |
+| `23505` | A unique key collided. | Investigate duplicate records privately. |
+| `23514` | A check constraint failed. | Verify stored values against the schema. |
+| `23P01` | An exclusion constraint failed. | Resolve conflicting records. |
+| `P0001` | The function rejected the request. | Check arguments and guild registration. |
+| `40001` | Concurrent transactions prevented serialization. | Stop competing writes and recover pending work before retrying. |
+| `40P01` | PostgreSQL detected a deadlock. | Remove competing writers and check pending state. |
+| `42501` | The role lacks permission. | Verify bridge login and installer grants. |
+| `42883` | The requested function signature is absent. | Verify installer version and enable rotation. |
+| Other five-character codes | The database or driver supplied another code. | Check the code in the database or driver documentation. Resolve the cause and recover pending writes. |
+
+For **`BF011` at any step**, keep the bridge stopped. Stop Fluxer writes.
+Have the Fluxer owner back up both databases and reconcile the duplicate webhook rows privately.
+Retain only the validated replacement row matching the bridge's pending or promoted credential.
+Never print row keys or tokens. If the intended row is unclear, restore a consistent backup.
+Resume Fluxer, recover pending links and repeat the preview. Verify revocation before reopening access.
 
 ## Diagnostics
 
@@ -368,43 +493,102 @@ The dashboard and chat share [channel linking](../src/modules/links/linkChannel.
 
 ## Message ownership
 
-**Warning.** Running installer v2 with `-v message_ownership=on` grants the bridge login the ability to assign any eligible bot webhook copy to any human member of the registered guild.
+**Warning.** Running installer v2 or v3 with `-v message_ownership=on` grants the bridge login the ability to assign any eligible bot webhook copy to any human member of the registered guild.
 The bridge host holds webhook tokens and can post arbitrary text. With this capability, an attacker who compromises the host can make that text appear under a real member's name and avatar in that server.
 Fluxer's rows do not record the Discord author. The database cannot verify authorship. This is why ownership is off by default.
 Protect the login even when the switch is off. Use a dedicated bot and webhook credentials.
-A member can edit or delete transferred messages. Fluxer's “delete my messages” includes them.
-Deleting a bridged copy can delete the Discord original where deletes are mirrored.
 Inform existing linked members before enabling this. They receive no new confirmation.
 
-1. [Extract the installer from the image that will run](#enhanced-fluxer-access). As Fluxer owner, repeat the psql command for each guild with `-v message_ownership=on` before `-f`. Only lowercase `on` is valid. Keep the original role, guild and bot arguments. Version 2 describes the layout in both modes.
+### What members should know
+
+- Once transferred, your bridged messages show your Fluxer name and avatar. You can edit or delete them on Fluxer.
+- Edits you make on Fluxer stay there. A later edit to the Discord original replaces your Fluxer edit. [Fluxer update handling](../src/wiring/fluxerEvents.ts) skips messages with a webhook ID. Transferred copies keep that ID.
+- Where we mirror deletes, deleting the Fluxer copy can also delete the Discord original.
+- Fluxer’s “delete my messages” includes these copies.
+- Changing your Discord display name no longer changes these copies. They use your Fluxer profile.
+- In transferred forum and media posts you started, you’re the original poster. You can rename, archive, lock and tag the post on Fluxer. Unlocking it or changing moderated tags requires moderator permissions.
+- Changes you make to the post on Fluxer are copied to the Discord post, including locking it.
+- The profile popout and author menu on these messages still show the webhook version.
+
+### Enable ownership
+
+**Discord moderation warning.** [Two-way thread settings](../src/modules/threads/threadSettings.ts) let a linked owner rename, archive, lock or tag a post on Fluxer and have the bot apply the change on Discord. This lets a member lock the Discord post through the bot even when they lack Discord’s moderator permission to lock it directly.
+
+**Before applying**, check the bot’s roles in Fluxer server settings and the permission overrides on each parent forum or media channel. Verify effective **Manage Threads** there or **Administrator** on the server. The bot needs this access to keep syncing thread settings after the member gains owner rights.
+
+After message transfers the bridge checks bot-owned posts whose starter already belongs to the linked member. It also checks older transfers. Unlinked starters stay with the bot. Fluxer shows OP only on the owner’s messages in forum and media posts. Text-channel threads have no OP label. A database transfer sends no gateway event. If OP is stale, wait for a real thread settings update or schedule a cold restart of the Fluxer gateway to reload active threads. Then reload open clients. A client reload alone can reuse stale gateway data.
+
+Fluxer release `2026.1130.3209` dispatches `THREAD_UPDATE` only when `changes.length > 0` (`ThreadModifyService.ts`, `updateThread`). `ThreadMappers.ts` excludes the owner from `serializeThreadForAudit`, so an unchanged patch cannot refresh it. `ThreadDispatch.ts` uses `threadUpdateEvent` with `mapThreadToResponse`, which includes `owner_id`. The gateway loads active threads through `threads/load.gleam` (`fetch`) and `threads/store.gleam` (`install_payload`, `thread_update`). The API reads their channels through `ThreadRpcData.ts` (`loadThreadCollectionRpcData`) and `ThreadViews.ts` (`loadThreadViews`).
+
+If only message transfers are installed, they continue. Re-run the current installer with `-v message_ownership=on` to enable post transfers. Preserve `-v webhook_rotation=on` if enabled.
+
+1. [Extract the installer from the image that will run](#enhanced-fluxer-access). As Fluxer owner, repeat the psql command for each guild with `-v message_ownership=on` before `-f`. Only lowercase `on` is valid. Keep the original role, guild and bot arguments. Version 2 or 3 describes the layout in both modes.
 2. Set `BF_ADDONS_MODE=dry-run` and `BF_ADDONS_ALLOW_APPLY=false`. An existing per-link apply approval can otherwise allow writes.
 3. Enable `BF_ADDONS_ENABLED`, `BF_ADDON_IDENTITY`, `BF_ADDON_NAME_SYNC` and `BF_ADDON_MESSAGE_OWNERSHIP`. Configure the dedicated Fluxer login. Restart the bridge.
 4. Check the Discord-led link's kill switch and mode. Read the per-batch `[ownership] preview eligible=` counts. Check completed previews with `SELECT status, count(*), sum(eligible) FROM addon_ownership_jobs GROUP BY status` on the bridge. Repeated previews revisit copies. Do not sum repeated logs.
 5. **Back up Fluxer's database before the first apply.** Verify restoration. Preserve the bridge database and ledger too.
-6. Review all enabled add-ons and previously approved links. Enable `BF_ADDONS_ALLOW_APPLY=true` only after approval. Use the existing per-guild apply control. Check given, already and refused counts. A refusal is final for that message ID.
+6. Review all enabled add-ons and previously approved links. Enable `BF_ADDONS_ALLOW_APPLY=true` only after approval. Use the existing per-guild apply control. Check given, already and refused counts. Message refusals are final. The database omits refused threads without a reason. The bridge retries mapped refusals twice, at least ten minutes apart. If the bot ownership step fails, message transfers continue and post retries wait.
 7. To stop transfers, use the guild kill switch or disable `BF_ADDON_MESSAGE_OWNERSHIP` and restart. Allow any in-flight batch to finish.
 
 Linked members see their current Fluxer name and avatar after reloading. New copies wait at least ten minutes.
 The webhook can still edit and delete them. Search still lists them as webhook-authored until Fluxer reindexes.
 The profile popout and author menu still use the webhook form. History opt-outs skip future transfers.
-Unlinking stops new transfers. It leaves earlier messages with the first account, even after relinking to a different account.
+Unlinking stops new transfers. It leaves earlier messages and posts with the first account, even after relinking to a different account.
 
 A batch already in flight can finish after unlink. The bridge records completed transfers in the ledger.
 A member outside the Fluxer guild waits 24 hours for another check. A lock timeout or mode change skips the batch without a failure penalty.
 The Fluxer pool allows 10 seconds to connect, 15 seconds per server statement and 17 seconds for the client to receive a response.
 The ownership function limits each lock wait to three seconds. Preview takes no row locks.
 
+### Upgrade or roll back post ownership
+
+**Deploy the new bridge image first.** The previous image rejects the extended channel layout and pauses message transfers if you install the new SQL first.
+
+Use verified local image references for `NEW_IMAGE` and `PREVIOUS_IMAGE`. Set `GUILD_ID` and `BOT_ID` to the registered Fluxer IDs. Run psql as the Fluxer owner. Repeat the installer command per guild. Preserve any custom `-v bridge_role=...` and add `-v webhook_rotation=on` if rotation must remain enabled. Stop on any error.
+
+~~~sh
+BF_IMAGE="${NEW_IMAGE:?}" docker compose up -d bananafederation
+docker compose logs bananafederation
+~~~
+
+Confirm the new image started and module migration `00022-thread-ownership` applied. Then install its SQL.
+
+~~~sh
+sql_dir=$(mktemp -d)
+docker run --rm --network none --entrypoint cat "${NEW_IMAGE:?}" /app/deploy/fluxer-bridge.sql > "$sql_dir/new.sql"
+psql -X -v ON_ERROR_STOP=1 -v guild_id="${GUILD_ID:?}" -v bot_id="${BOT_ID:?}" -v message_ownership=on -f "$sql_dir/new.sql"
+~~~
+
+**For rollback, resolve pending webhook rotations first.** Stop the bridge. If rotations are pending, [run recovery](#rotate-a-fluxer-webhook-token) with `--all --recover` using the current image. Confirm the `--all` preview shows zero pending rotations.
+
+If you never enabled message ownership, you can run the previous image without changing the installer.
+
+Otherwise, restore the previous installer before starting the previous image. Drop both functions that installer 2 cannot remove. This removes their grants for all registered guilds. Transferred posts keep their owners.
+
+~~~sh
+sql_dir=$(mktemp -d)
+docker run --rm --network none --entrypoint cat "${PREVIOUS_IMAGE:?}" /app/deploy/fluxer-bridge.sql > "$sql_dir/previous.sql"
+docker compose stop bananafederation
+psql -X -v ON_ERROR_STOP=1 -c 'DROP FUNCTION IF EXISTS bananafederation.give_threads_to_member(text,text,text[],boolean);'
+psql -X -v ON_ERROR_STOP=1 -c 'DROP FUNCTION IF EXISTS bananafederation.rotate_webhook_token(text,text,text,text,boolean);'
+psql -X -v ON_ERROR_STOP=1 -v guild_id="${GUILD_ID:?}" -v bot_id="${BOT_ID:?}" -v message_ownership=on -f "$sql_dir/previous.sql"
+BF_IMAGE="${PREVIOUS_IMAGE:?}" docker compose up -d bananafederation
+~~~
+
+Keep `BF_IMAGE` in your deployment configuration aligned with the running image.
+
 ### Disable ownership or roll back the installer
 
-**Warning.** Disabling the switch leaves the database grant in place. Dropping the function affects every registered guild.
+**Warning.** Disabling the switch leaves the database grant in place. Dropping the functions affects every registered guild.
 Neither action reverses transfers. Back up the current functions, grants and guild registrations before changing the installer.
 
 1. Set `BF_ADDON_MESSAGE_OWNERSHIP=false`. Restart the bridge. Allow any in-flight batch to finish.
-2. [Extract the installer from the image that will run](#enhanced-fluxer-access). As Fluxer owner, repeat the psql command with the original role, guild and bot arguments. Omit `message_ownership` to remove the function. Do not pass `off`.
+2. [Extract the installer from the image that will run](#enhanced-fluxer-access). As Fluxer owner, repeat the psql command with the original role, guild and bot arguments. Omit `message_ownership` to remove both functions. Do not pass `off`.
 
 For immediate withdrawal without reinstalling, run this as the Fluxer owner on the Fluxer database.
 
 ~~~sql
+DROP FUNCTION IF EXISTS bananafederation.give_threads_to_member(text, text, text[], boolean);
 DROP FUNCTION bananafederation.give_messages_to_member(text, text, text[], text[], boolean);
 ~~~
 
@@ -418,7 +602,7 @@ Verify that `SELECT installer_version FROM bananafederation.storage_contract()` 
 ### Manual reversal
 
 **Warning.** Stop the bridge and Fluxer. Back up both databases. Rehearse on a restore.
-This removes ownership only. It cannot restore edits, deleted messages or a mirrored deletion.
+This procedure reverses message ownership only. It leaves post owners and their rights in place. Review `"threadOutcome"` against the backup separately. It cannot restore edits, deleted messages or a mirrored deletion.
 Use a private working directory. Export the reviewed guild link's ledger with psql on the bridge.
 Replace the example UUID. Review `already` separately against pre-apply backups because a lost reply can produce that outcome.
 Check `refused` rows against the pre-apply backup alongside `given` and `already` because a stop between transfer and ledger write followed by a relink can leave a message owned by the first account but recorded as refused for the new account.

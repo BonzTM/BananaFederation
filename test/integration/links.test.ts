@@ -332,3 +332,29 @@ it('refuses a hash index on the correct message link column', async (t) => {
     await assert.rejects(channelIndex.up(params), /expected.*btree/i);
     assert.equal(await channelIndexOid(), oid);
 });
+
+it('upgrades populated links with a private rotation table and rolls back', async () => {
+    const { default: runner } = await import('../../src/core/db/migrator');
+    await bridge('upgrade5');
+    const name = '00005-webhook-token-pending.js';
+    assert.deepEqual(
+        (await runner.up()).map((m) => m.name),
+        [name]
+    );
+    await db.query(
+        'INSERT INTO fluxer_webhook_rotations ("webhookId","pendingToken") VALUES ($1,$2)',
+        { bind: ['901', 'T'.repeat(64)] }
+    );
+    await assert.rejects(
+        runner.down({ step: 1 }),
+        /Recover pending webhook rotations/
+    );
+    await db.query('DELETE FROM fluxer_webhook_rotations');
+    await runner.down({ step: 1 });
+    assert.equal(
+        await db.getQueryInterface().tableExists('fluxer_webhook_rotations'),
+        false
+    );
+    await runner.up();
+    assert.deepEqual(await runner.pending(), []);
+});

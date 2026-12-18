@@ -22,7 +22,7 @@ async function migrate(db: Sequelize) {
         storage: new SequelizeStorage({ sequelize: db }),
         logger: undefined,
     });
-    assert.equal((await runner.up()).length, 4);
+    assert.equal((await runner.up()).length, 5);
     const added = await runModuleMigrations(db, createRecordingLogger());
     assert.ok(added.includes('00020-history-outcomes'));
     assert.deepEqual(added, MODULE_MIGRATION_NAMES);

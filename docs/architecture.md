@@ -341,7 +341,7 @@ This is a review rule. The runners do not check file hashes.
 ### Adding a migration
 
 1. Choose the ledger that owns the data.
-2. Add the next numbered TypeScript file beside [base 00004](../src/core/db/migrations/00004-message-link-channel-index.ts)
+2. Add the next numbered TypeScript file beside [base 00005](../src/core/db/migrations/00005-webhook-token-pending.ts)
    or [module 00021](../src/core/db/moduleMigrations/00021-ownership.ts).
 3. Implement `up` and `down` using the neighboring migration's query interface.
 4. For a module migration, import the file in [moduleMigrator.ts](../src/core/db/moduleMigrator.ts).
@@ -364,21 +364,34 @@ Keeping these assumptions together limits what needs review when Fluxer changes 
 
 **Warning.** Never give the running bridge the Fluxer owner's credentials.
 [Setup SQL](../deploy/fluxer-bridge.sql) expects a separately provisioned login, default `bananafederation_bridge`.
-The owner registers each guild and bot. The login gets schema usage and execution of five functions by default. Only `-v message_ownership=on` adds the sixth, `give_messages_to_member`.
+The owner registers each guild and bot. The login gets schema usage and execution of five functions by default. Installer 3 independently enables `give_messages_to_member` and `give_threads_to_member` together with `-v message_ownership=on` and `rotate_webhook_token` with `-v webhook_rotation=on`.
 
 | Function in `bananafederation` | Purpose                                                                                        |
 | ------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `storage_contract`             | Read installer version, physical layout and declared ownership fields.                         |
+| `storage_contract`             | Read installer version, physical layout and declared ownership and rotation fields.                         |
+| `rotate_webhook_token` | Probe or replace an incoming bot webhook token in place for a registered guild. |
 | `guild_allowed`                | Check the guild and bot registration.                                                          |
 | `set_webhook_names`            | Change display names on eligible webhook messages.                                             |
 | `give_webhook_threads`         | Transfer eligible webhook-owned threads to the bot.                                            |
 | `give_messages_to_member`      | Preview or assign registered bot webhook copies to a human member and ensure the author index. |
+| `give_threads_to_member` | Preview or transfer bot-owned forum and media posts to the member who already owns the bridge starter. |
 | `lower_created_buckets`        | Move a channel's search start back to include older messages.                                  |
 
 [boundaries.test.ts](../test/architecture/boundaries.test.ts) permits imports of fluxer-db only from itself, name-sync, wiring and tools.
 Name-sync must use the barrel. Only fluxer-db itself and tools may import its `rewrite/` files directly.
 The barrel re-exports repair operations, so the path check does not restrict individual exported symbols.
 The test also bans direct server imports of `pg` and checks the four files that construct Sequelize instances.
+
+[Offline rotation](operations.md#rotate-a-fluxer-webhook-token) requires installer 3 and the bridge login.
+The definer function uses the webhook ID and JSON-quoted token key from Fluxer `fluxer-release@2026.1130.3209`.
+It changes both keys and the token in one update. It preserves the ID, version and secondary rows.
+Base migration 00005 creates `fluxer_webhook_rotations` keyed by webhook ID, with a pending token and creation timestamp.
+[Rotation storage](../src/tools/rotationStore.ts) groups channel links and optional history jobs by webhook ID.
+It refuses inconsistent credentials. It updates every reference and removes the pending row in one transaction.
+The tool acquires the Fluxer advisory lock before committing the recovery value and holds it through the Fluxer transaction.
+Recovery takes the same lock on a fresh connection before probing and clearing.
+Only a confirmed result permits promotion or cleanup. Resolve pending tokens before downgrade.
+Name sync and ownership retain version 2 compatibility.
 
 **Warning.** The offline history tool connects as the owner of `fluxer_kv`. Stop the bridge and Fluxer before `--apply`.
 
@@ -457,7 +470,11 @@ Gateway behavior, real permissions and webhook delivery still need a [private ch
 Wiring supplies the confirmation notice and combines the identity link callbacks.
 The first scheduled pass seeds existing links. Each pass repairs missing jobs and detects relinks.
 Only a Discord-led, registered guild can run a preview or apply. The writer rechecks mode before each batch.
-With the switch off, name-sync retains its installer v1 check. Ownership separately checks for installer v2 and permission to execute the transfer function. Failure skips only ownership.
+With the switch off, name-sync retains its installer v1 check. Ownership separately checks for installer v2 and permission to execute the transfer function. The thread step requires both grants and the extended channel layout. A message-only installation keeps transferring messages and warns once per unchanged problem.
+
+Apply runs `giveThreads` before ownership. After recording messages, the worker checks up to 500 newly owned starters and up to 500 older active synced threads per member. [Migration 00022](../src/core/db/moduleMigrations/00022-thread-ownership.ts) adds nullable `threadOutcome` and `threadRetryAt` to the copy ledger. Apply checks posts only after successful bot ownership maintenance. The database enforces at least ten minutes between attempts. Omitted results advance through `retry1`, `retry2`, then `refused`. Successful results end at `given` or `already`. Preview records no thread outcome.
+
+Fluxer release `2026.1130.3209` defines the keys in `fluxer_api/src/api/Tables.ts` (`Users`, `GuildMembers`, `Channels`, `Messages`, `Webhooks`). `database/PostgresKvQueryExecutor.ts` uses `encodeValue` and `rowKey` for tagged bigints and separator 31. The active channel key ends in `false`. `fluxer_messages/src/shard_impl.rs` defines `snowflake_to_bucket` and `message_row_key`. `MessageSendService.sendWebhookMessage` uses the thread ID for a forum starter. Only the active thread channel’s `owner_id` and update timestamp change. No membership or thread state changes.
 
 [Migration 00021](../src/core/db/moduleMigrations/00021-ownership.ts) creates per-link jobs and a persistent message ledger.
 The [store](../src/modules/name-sync/ownershipStore.ts) combines history, channel relay, thread relay and mapped starters.

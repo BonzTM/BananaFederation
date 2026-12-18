@@ -252,7 +252,7 @@ function nameSyncFactory(deps: ModuleDeps, config: ModulesConfig) {
 }
 
 export const ownershipNotice =
-    'If this server applies ownership transfers, your bridged messages on Fluxer become yours. You can then edit or delete them. Fluxer’s “delete my messages” will remove them. Deleting a bridged copy on Fluxer can delete the Discord original where the relay mirrors deletes.';
+    'If this server applies ownership transfers, your bridged messages on Fluxer become yours. You can edit or delete them. Fluxer edits stay on Fluxer and later Discord edits overwrite them. Fluxer’s “delete my messages” will remove them. Deleting a bridged copy on Fluxer can delete the Discord original where the relay mirrors deletes.';
 
 function accountHook(deps: ModuleDeps, config: ModulesConfig) {
     const history = config.history ? historyLinkHook(deps) : undefined;

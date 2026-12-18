@@ -22,7 +22,7 @@ export interface FluxerDb {
 export function openFluxerDb(
     settings: FluxerDbSettings,
     applicationName: string
-): FluxerDb {
+): RotationConnection {
     if (settings.password === '') {
         throw new Error('Fluxer database password is empty');
     }
@@ -49,7 +49,35 @@ export function openFluxerDb(
             },
         }
     );
+    return rotationConnection(db);
+}
+
+export type Reader = Pick<FluxerDb, 'rows'>;
+export interface RotationConnection extends FluxerDb {
+    locked<T>(id: string, work: (reader: Reader) => Promise<T>): Promise<T>;
+}
+export function rotationConnection(db: Sequelize): RotationConnection {
     return {
+        async locked(id, work) {
+            return db.transaction(async (transaction) => {
+                const reader: Reader = {
+                    rows: <T extends object>(
+                        sql: string,
+                        bind: readonly unknown[]
+                    ) =>
+                        db.query<T>(sql, {
+                            transaction,
+                            bind: [...bind],
+                            type: QueryTypes.SELECT,
+                        }),
+                };
+                await reader.rows("SET LOCAL lock_timeout = '3s'", []);
+                await reader.rows('SELECT pg_advisory_xact_lock($1::bigint)', [
+                    id,
+                ]);
+                return work(reader);
+            });
+        },
         rows: <T extends object>(sql: string, bind: readonly unknown[]) =>
             db.query<T>(sql, { bind: [...bind], type: QueryTypes.SELECT }),
         close: () => db.close(),

@@ -1,4 +1,4 @@
-// Fluxer 583f230, fluxer_api/src/api/Config.ts buildAPIConfigFromMaster defaults
+// Fluxer fluxer-release@2026.1130.3209, fluxer_api/src/api/Config.ts buildAPIConfigFromMaster defaults
 // to fluxer_kv. The bridge requires the public schema. Column types and key:
 // fluxer_api/src/api/database/PostgresKvQueryExecutor.ts ensurePostgresKvSchemaOnce.
 export const STORAGE = {
@@ -133,7 +133,7 @@ export const OTHER_FIELDS = {
     Record<keyof typeof PRIMARY_KEYS, readonly string[]>
 >;
 
-export const ownershipLayout = {
+export const messageLayout = {
     users: [...PRIMARY_KEYS.users, ...OTHER_FIELDS.users],
     guild_members: PRIMARY_KEYS.guild_members,
     webhooks: [...PRIMARY_KEYS.webhooks, ...OTHER_FIELDS.webhooks],
@@ -143,4 +143,21 @@ export const ownershipLayout = {
         ...PRIMARY_KEYS.messages_by_author_id_v2,
         ...OTHER_FIELDS.messages_by_author_id_v2,
     ],
+};
+
+export const ownershipLayout = {
+    ...messageLayout,
+    channels: [...messageLayout.channels, 'owner_id', 'type', 'parent_id'],
+};
+
+export const ROTATION_INSTALLER_VERSION = 3;
+export const rotationLayout = {
+    webhooks: [
+        ...PRIMARY_KEYS.webhooks,
+        'type',
+        'guild_id',
+        'channel_id',
+        'creator_id',
+    ],
+    channels: [...PRIMARY_KEYS.channels, 'guild_id'],
 };

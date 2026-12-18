@@ -474,7 +474,7 @@ it('shows the ownership and mirrored delete warning only when supplied before co
         if (enabled)
             assert.match(
                 replies[1].text,
-                /edit or delete.*Discord original.*Reply/
+                /edit or delete.*Fluxer edits stay on Fluxer and later Discord edits overwrite them.*Discord original.*Reply/
             );
         assert.equal(s.store.pairs.length, 0);
     }

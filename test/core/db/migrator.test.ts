@@ -84,6 +84,7 @@ it('discovers all base migrations from source with production names', async (t) 
             '00002-add-channel-link-indexes.js',
             '00003-relay-recovery.js',
             '00004-message-link-channel-index.js',
+            '00005-webhook-token-pending.js',
         ]
     );
 });

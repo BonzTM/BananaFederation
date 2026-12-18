@@ -924,6 +924,14 @@ export class PostgresGuildSyncStore
         return this.objectMap.countMapped(guildLinkId);
     }
 
+    async hasFluxerThreadMapping(id: string) {
+        const rows = await this.db.query(
+            `SELECT 1 FROM ${TABLES.objectMap} WHERE kind='thread' AND "fluxerId"=$1 LIMIT 1`,
+            { bind: [id], type: QueryTypes.SELECT }
+        );
+        return rows.length > 0;
+    }
+
     findThreadPair(side: SnapshotSide, threadId: string) {
         return this.threadMessages.findThreadPair(side, threadId);
     }

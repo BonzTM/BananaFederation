@@ -7,6 +7,7 @@ import { AUTHORS_PER_PASS } from './sync';
 
 // Allow the relay to finish attachments and edits, including on backdated copies.
 export const COPY_DELAY_MS = 10 * 60_000;
+const THREAD_RETRY_MS = 10 * 60_000;
 const MEMBER_RECHECK_MS = 24 * 60 * 60_000;
 const jobs = T.ownershipJobs;
 const current = `JOIN ${T.identityLinks} i USING ("discordUserId","fluxerUserId","linkedAt")
@@ -100,7 +101,65 @@ export class OwnershipStore {
         });
         return z.array(ownershipCopy).max(OWNERSHIP_BATCH).parse(rows);
     }
-    private async current(link: string, job: Job, transaction?: Transaction) {
+    async pendingThreads(link: string, job: Job, exclude: string[]) {
+        const rows = await this.db.query(
+            `SELECT l."fluxerMessageId" AS id,l."threadOutcome" AS previous
+ FROM ${T.ownershipCopies} l
+ WHERE l."guildLinkId"=$1 AND l."discordUserId"=$2 AND l."fluxerUserId"=$3
+ AND l.outcome IN ('given','already') AND (l."threadOutcome" IS NULL OR l."threadOutcome" IN ('retry1','retry2'))
+ AND (l."threadRetryAt" IS NULL OR l."threadRetryAt" <= now())
+ AND l."fluxerMessageId" <> ALL($4::text[])
+ AND EXISTS (SELECT FROM ${T.objectMap} m WHERE m."guildLinkId"=l."guildLinkId"
+ AND m.kind='thread' AND m.state='active' AND m."createdBySync" AND m."fluxerId"=l."fluxerMessageId")
+ ORDER BY l."fluxerMessageId" LIMIT $5`,
+            {
+                bind: [
+                    link,
+                    job.discordUserId,
+                    job.fluxerUserId,
+                    exclude,
+                    OWNERSHIP_BATCH,
+                ],
+                type: QueryTypes.SELECT,
+            }
+        );
+        return z
+            .array(
+                z.object({
+                    id: ownershipCopy.shape.messageId,
+                    previous: z.enum(['retry1', 'retry2']).nullable(),
+                })
+            )
+            .max(OWNERSHIP_BATCH)
+            .parse(rows);
+    }
+
+    async recordThreads(
+        link: string,
+        job: Job,
+        results: { id: string; outcome: string }[]
+    ) {
+        await this.db.query(
+            `UPDATE ${T.ownershipCopies} l SET "threadOutcome"=x.outcome,
+ "threadRetryAt"=CASE WHEN x.outcome IN ('retry1','retry2') THEN clock_timestamp()+interval '1 millisecond'*$5::double precision END
+ FROM jsonb_to_recordset($4::jsonb) x(id text,outcome text)
+ WHERE l."guildLinkId"=$1 AND l."discordUserId"=$2 AND l."fluxerUserId"=$3
+ AND (l."threadRetryAt" IS NULL OR l."threadRetryAt" <= now())
+ AND l."fluxerMessageId"=x.id AND l.outcome IN ('given','already')
+ AND (l."threadOutcome" IS NULL OR l."threadOutcome" IN ('retry1','retry2'))`,
+            {
+                bind: [
+                    link,
+                    job.discordUserId,
+                    job.fluxerUserId,
+                    JSON.stringify(results),
+                    THREAD_RETRY_MS,
+                ],
+            }
+        );
+    }
+
+    async current(link: string, job: Job, transaction?: Transaction) {
         const rows = await this.db.query(
             `SELECT 1 FROM ${jobs} j ${current}
           AND j."discordUserId"=$2 AND j."linkedAt"=$3 AND j."fluxerUserId"=$4
