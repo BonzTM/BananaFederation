@@ -60,6 +60,9 @@ On Linux amd64, [pull a pinned image from GHCR](docs/installation.md#container-i
 Follow the [installation guide](docs/installation.md) to configure the bots and start the bridge.
 Then [link two private channels](docs/installation.md#start-and-link) and send a message each way.
 
+For self-hosted Fluxer, the newest verified Fluxer release is `2026.1219.53529`.
+Check [Fluxer compatibility](docs/compatibility.md) before you upgrade Fluxer.
+
 Already running Bifröst? Start with the [migration guide](docs/migrating-from-bifrost.md).
 
 ## Documentation
@@ -68,6 +71,7 @@ Already running Bifröst? Start with the [migration guide](docs/migrating-from-b
 - [Commands](docs/commands.md) covers administration.
 - [Member guide](docs/members.md) explains account linking and deletion.
 - [Operations](docs/operations.md) covers monitoring, backups, recovery and rollback.
+- [Fluxer compatibility](docs/compatibility.md) lists the Fluxer releases this bridge was verified with.
 - [Architecture](docs/architecture.md) traces message delivery and shows where to change the bridge.
 - [Privacy](docs/privacy.md) explains what the bridge stores and how opt-outs and deletions work.
 

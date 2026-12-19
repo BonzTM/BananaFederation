@@ -189,3 +189,4 @@ The larger test seeds 500,000 deliveries at migration 00019 and checks the upgra
 
 Keep the former name within the exceptions in the [brand check](.github/scripts/check-brand.mjs). Run `node .github/scripts/check-brand.mjs`.
 Keep the rotation heading, outcome rows and rollback block in [operations](docs/operations.md#rotate-a-fluxer-webhook-token) synchronized with the [rotation test](test/modules/fluxer-db/rotation.test.ts). Use synthetic examples.
+To add or drop a verified Fluxer release, follow [Record a release](docs/compatibility.md#record-a-release). The [compatibility test](test/architecture/fluxer-compatibility.test.ts) keeps the list, the matrix and the README in step.

@@ -11,6 +11,7 @@ Operators can review [upgrade and recovery steps](docs/operations.md#upgrade-to-
 - [History import results](docs/operations.md#history-import-results) close orphaned thread jobs automatically, record recent skipped messages and announce completion once per distinct result. Migration 00023 stores skip details and notice keys.
 - Bot invites request Embed Links and Attach Files alongside the other relay permissions. See [permissions by feature](docs/installation.md#permissions-by-feature).
 - Offline [Fluxer webhook token rotation](docs/operations.md#rotate-a-fluxer-webhook-token) for channel links and history imports with recovery and optional HTTPS checks. Base migration 00005 stores pending credentials.
+- A [Fluxer compatibility](docs/compatibility.md) record lists each verified Fluxer release. Images carry the list at `/app/deploy/fluxer-compatibility.json`.
 - Optional two-way typing indicators in linked channels. Set `BF_RELAY_TYPING=true` to show the bridge bot typing.
 - Name sync checks the Fluxer installer version and storage layout before writes. It retries automatically after a repair. Offline history repair uses the same layout check.
 - A documented migration path from the previous bridge on PostgreSQL.
@@ -23,7 +24,7 @@ Operators can review [upgrade and recovery steps](docs/operations.md#upgrade-to-
 
 ### Changed
 
-- The runtime image includes the matching Fluxer installer and schema migration in `/app/deploy/`. The image rehearsal checks both files against the source.
+- The runtime image includes the matching Fluxer installer, schema migration and compatibility list in `/app/deploy/`. The image rehearsal checks these files against the source.
 - `BF_DB_DIALECT` now defaults to PostgreSQL, and `sqlite` stops startup.
 - Start the independent version series at 0.1.0. There is no published release yet.
 - Use `bananafederation` for the default database, metrics prefix, application schema in the optional Fluxer integration and Compose project names. Use `bananafederation_user` for the application database and `bananafederation_bridge` for enhanced Fluxer access. Keep the `BF_*` configuration prefix.
