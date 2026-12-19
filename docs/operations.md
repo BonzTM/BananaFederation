@@ -52,6 +52,7 @@ Before disabling linking, check pending role removals on every server linked at 
 ## Upgrade to a new image
 
 For a first migration, see [Get started](../README.md#get-started). Run [offline history repair](#offline-history-repair) before upgrading Fluxer.
+Before you upgrade Fluxer, check that the new release is in the [compatibility list](compatibility.md).
 
 **Warning.** Startup can change the database and send missed messages. Save the old image reference first. For ownership upgrades, follow the [special startup order](#upgrade-or-roll-back-post-ownership).
 

@@ -8,6 +8,7 @@
 !PROVENANCE.md
 !deploy/fluxer-bridge.sql
 !deploy/migrate-from-bifrost.sql
+!deploy/fluxer-compatibility.json
 !src/
 !src/**/*.ts
 !dashboard/

@@ -174,6 +174,8 @@ docker compose run --rm --no-deps --user 0 --cap-add CHOWN --entrypoint chown ba
 <a id="optional-add-ons-and-fluxer-database-access"></a>
 ### Fluxer database features
 
+These features depend on the Fluxer release. Use a release from the [compatibility list](compatibility.md).
+
 #### Name sync
 
 **Warning.** Name maintenance can modify Fluxer data. Apply mode can also change community structure. Review the [write boundaries](operations.md#write-boundaries) first. Never supply the Fluxer owner login to the bridge.
