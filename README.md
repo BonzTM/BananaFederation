@@ -15,16 +15,19 @@ Server owners run this pre-release with Docker and PostgreSQL.
 [Get started](#get-started) · [Move from Bifröst](docs/migrating-from-bifrost.md) · [Development](CONTRIBUTING.md)
 
 > [!NOTE]
-> BananaFederation began as a fork of [Bifröst](https://github.com/KartoffelChipss/bifrost) — thank you to KartoffelChips and everyone who contributed.
-> BananaFederation inherited chat commands to link Discord and Fluxer channels, a webhook relay for messages and attachments, and a web dashboard.
+> BananaFederation [began as a fork](PROVENANCE.md) of [Bifröst](https://github.com/KartoffelChipss/bifrost), a Discord–Fluxer bridge — thanks to [KartoffelChips and all contributors](#credits).
+> It inherited channel-linking chat commands with a configurable prefix, the web dashboard and Docker Compose setup.
+> The inherited webhook relay posts messages under the sender’s name, including replies, files, custom emoji, stickers, embeds, join messages and polls.
+> The relay mirrors edits and deletions both ways.
 > It adds server sync, threads and forums, history import, a local archive, account linking, and name sync and message ownership for self-hosted Fluxer.
-> See the [credits](#credits) and [project history](PROVENANCE.md).
 
 ## What it does
 
 An admin [links a Discord channel to Fluxer](docs/commands.md#link-a-channel-pair) with `!b link <other-channel-id>`, then runs `!b link confirm`.
 A webhook posts each chat message under the sender’s username with their avatar when available.
-The relay mirrors single and bulk deletions.
+The relay carries replies, files, stickers, embeds and join messages, and matches custom emoji by name across servers.
+A Discord poll appears on Fluxer as text and can only be voted on in Discord.
+The relay mirrors edits and both single and bulk deletions.
 [Catch-up](docs/design/relay-catch-up.md) can recover missed messages after downtime.
 
 ## Optional features

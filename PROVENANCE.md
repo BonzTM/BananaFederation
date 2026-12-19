@@ -9,7 +9,7 @@ BananaFederation is an independent, self-hosted project. It includes and modifie
 | [Independent root](https://github.com/BonzTM/BananaFederation/tree/cd8d1466389801212cc5d7aaadb8101b8d5ddc65) | `cd8d1466389801212cc5d7aaadb8101b8d5ddc65`, no parents |
 | Identical import tree | `dadb002c41acf402820713658452b118b1414906`, 594 files |
 
-The original Git history stays in the fork. Contributor names recorded there include KartoffelChips, 4g0tt3n Sou1, 4g0tt3nSou1, Jan Straßburger, Josh and Joshua Wells. All existing copyright notices and licenses remain in effect.
+The original Git history stays in the fork. Contributor names recorded there include KartoffelChips, 4g0tt3n Sou1, 4g0tt3nSou1 and Jan Straßburger. All existing copyright notices and licenses remain in effect.
 
 ## Modification notice
 
