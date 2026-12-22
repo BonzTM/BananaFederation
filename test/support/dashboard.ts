@@ -25,6 +25,11 @@ type User =
     | 'hooksOnly';
 type Options = {
     user?: User;
+    address?: string;
+    onSession?: () => void;
+    cookie?: { originalMaxAge: number; secure: boolean };
+    origin?: string | null;
+    discordAt?: number | null;
     body?: unknown;
     parserError?: string;
     fail?: string;
@@ -275,19 +280,29 @@ export function identity(
         guilds: [{ id, name: 'member' + id, icon: null, permissions }],
     };
 }
-function session(user: User, call: RecordCall) {
+export const loginTime = 100_000_000;
+
+function session(
+    user: User,
+    call: RecordCall,
+    discordAt: number | null = loginTime
+) {
     const bits =
         user === 'guildOnly'
             ? '32'
             : user === 'hooksOnly'
               ? '536870912'
               : undefined;
-    const account = (d: boolean) =>
-        identity(
+    const account = (d: boolean) => ({
+        ...identity(
             d,
             user === (d ? 'ownerD' : 'ownerF'),
             user === 'neither' || user === (d ? 'onlyF' : 'onlyD') ? '0' : bits
-        );
+        ),
+        ...(d && discordAt === null
+            ? {}
+            : { loggedInAt: d ? discordAt : loginTime }),
+    });
     return trackedSession(account, user, call);
 }
 function trackedSession(
@@ -312,6 +327,7 @@ function trackedSession(
             fluxer: ['guest', 'discord', 'ownerD'].includes(user)
                 ? undefined
                 : account(false),
+            cookie: {},
             oauthState,
             destroy: (done: (err?: Error) => void) =>
                 done(call('destroy') ? new Error('offline') : undefined),
@@ -326,7 +342,7 @@ function trackedSession(
 }
 
 const web = '../../src/modules/web/';
-function boundaries(t: TestContext, call: RecordCall, user: User) {
+function boundaries(t: TestContext, call: RecordCall, options: Options) {
     const { replace, load, logger } = modules(t);
     replace('../../src/core/config/env', {
         DISCORD_OWNER_ID: '9',
@@ -346,7 +362,10 @@ function boundaries(t: TestContext, call: RecordCall, user: User) {
         Buffer.alloc(size, 1)
     );
     const attach: RequestHandler = (req, _res, next) => {
-        Object.assign(req, { session: session(user, call) });
+        options.onSession?.();
+        const data = session(options.user ?? 'both', call, options.discordAt);
+        if (options.cookie) data.cookie = options.cookie;
+        Object.assign(req, { session: data });
         next();
     };
     replace(web + 'session', { createSessionMiddleware: async () => attach });
@@ -375,10 +394,16 @@ function providers(
 
 // Use Node's HTTP objects for Express routing, parsing and serialization.
 // Capture the final bytes without connecting the socket or starting a server.
-async function dispatch(app: Express, request: string, body: unknown) {
+export async function dispatch(
+    app: Express,
+    request: string,
+    { body, origin = 'https://local.test', address = '192.0.2.1' }: Options = {}
+) {
     const socket = new Socket();
     try {
+        Object.defineProperty(socket, 'remoteAddress', { value: address });
         const req = requestFor(socket, request, body);
+        if (origin !== null) req.headers.origin = origin;
         const res = new ServerResponse(req);
         const bytes = await new Promise<string>((resolve) => {
             res.end = ((chunk?: Buffer | string) => {
@@ -394,10 +419,25 @@ async function dispatch(app: Express, request: string, body: unknown) {
             res.statusCode,
             json ? JSON.parse(bytes) : bytes,
             res.getHeader('location'),
+            res.getHeader('retry-after'),
         ];
     } finally {
         socket.destroy();
     }
+}
+
+export function dashboard(
+    t: TestContext,
+    now: () => number,
+    options: Options = {}
+) {
+    const record = () => false;
+    const { createWebApp } = boundaries(t, record, options);
+    return createWebApp({
+        now,
+        ...services(record, {}),
+        ...clients(record, {}),
+    });
 }
 
 export function check(
@@ -413,6 +453,8 @@ export function check(
         [
             request,
             user,
+            options.origin === null ? 'missing origin' : options.origin,
+            options.discordAt === null ? 'legacy' : options.discordAt,
             options.parserError ?? JSON.stringify(options.body),
             fail,
             options.replaced,
@@ -432,13 +474,14 @@ export function check(
                     actual.filter(([n]) => n === name).length === 1
                 );
             };
-            const { createWebApp, logger } = boundaries(t, record, user);
+            const { createWebApp, logger } = boundaries(t, record, options);
             const app = await createWebApp({
+                now: () => loginTime,
                 ...services(record, options),
                 ...clients(record, options),
             });
-            const response = await dispatch(app, request, options.body);
-            assert.deepEqual(response, [status, body, location]);
+            const response = await dispatch(app, request, options);
+            assert.deepEqual(response, [status, body, location, undefined]);
             assert.deepEqual(actual, calls);
             if (options.parserError) {
                 assert.deepEqual(
@@ -464,7 +507,6 @@ export const internal = { error: 'Internal server error' };
 function requestFor(socket: Socket, request: string, body: unknown) {
     const req = new IncomingMessage(socket);
     [req.method, req.url] = request.split(' ');
-    req.headers.origin = 'https://elsewhere.test';
     if (body !== undefined) {
         const data = Buffer.isBuffer(body)
             ? body

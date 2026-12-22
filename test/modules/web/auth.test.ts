@@ -1,4 +1,4 @@
-import { check, identity, sessions } from '../../support/dashboard';
+import { check, identity, loginTime, sessions } from '../../support/dashboard';
 
 const root = '/api/auth/';
 for (const platform of ['discord', 'fluxer']) {
@@ -43,7 +43,14 @@ for (const platform of ['discord', 'fluxer']) {
             { user },
             302,
             'Found. Redirecting to /',
-            [...exchange, ['set', platform, identity(discord)]],
+            [
+                ...exchange,
+                [
+                    'set',
+                    platform,
+                    { ...identity(discord), loggedInAt: loginTime },
+                ],
+            ],
             '/'
         );
     }

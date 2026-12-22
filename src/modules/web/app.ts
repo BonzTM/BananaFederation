@@ -5,11 +5,18 @@ import { LinkService } from '../links';
 import type { WebhookService } from '../relay';
 import { DbStatsService } from '../links';
 import type { StatsService } from '../links';
-import { isProduction, WEB_TRUST_PROXY } from '../../core/config/env';
+import {
+    isProduction,
+    WEB_PUBLIC_URL,
+    WEB_TRUST_PROXY,
+} from '../../core/config/env';
 import logger from '../../core/logger/logger';
 import type { FluxerClientRef } from './clientRefs';
 import { createSessionMiddleware } from './session';
-import authRouter from './routes/auth';
+import { rateLimit } from './middleware/rateLimit';
+import { requireOrigin } from './middleware/origin';
+import { expireIdentities } from './sessionPolicy';
+import { createAuthRouter } from './routes/auth';
 import invitesRouter from './routes/invites';
 import { createGuildsRouter } from './routes/guilds';
 import { createChannelsRouter } from './routes/channels';
@@ -25,6 +32,7 @@ const DASHBOARD_DIST = path.join(
 );
 
 type Dependencies = {
+    now?: () => number;
     linkService: LinkService;
     webhookService: WebhookService;
     discordClient: DiscordClient;
@@ -70,9 +78,13 @@ export async function createWebApp(
 
     // The create handlers validate JSON primitives like an empty object.
     app.use(express.json({ strict: false }));
+    const now = deps.now ?? Date.now;
+    const publicUrl = new URL(WEB_PUBLIC_URL);
+    app.use('/api', rateLimit(now), requireOrigin(publicUrl));
     app.use(await createSessionMiddleware());
+    app.use('/api', expireIdentities(now, publicUrl));
 
-    app.use('/api/auth', authRouter);
+    app.use('/api/auth', createAuthRouter(now));
     app.use('/api', invitesRouter);
     app.use('/api', createGuildsRouter(deps));
     app.use('/api', createChannelsRouter(deps));
