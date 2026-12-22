@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 1.0.0 - 2026-12-21
+## 1.0.0 - 2026-12-22
 
 This is the first release of BananaFederation. Read the [release notes](docs/release-notes/RELEASE_NOTES_1.0.0.md) before you install or upgrade.
 

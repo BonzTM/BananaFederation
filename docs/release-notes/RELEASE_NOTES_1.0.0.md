@@ -1,4 +1,4 @@
-# 1.0.0 Release Notes - 2026-12-21
+# 1.0.0 Release Notes - 2026-12-22
 
 BananaFederation 1.0.0 is the first release.
 BananaFederation is a self-hosted bridge between a Discord server and a Fluxer community.
@@ -123,5 +123,4 @@ The [verification workflow](https://github.com/BonzTM/BananaFederation/actions/w
 
 Since build `sha-a96e8e3`, this release changes the dashboard API, the log line for a failed edit or delete, documentation, the Fluxer compatibility record, its copy in the image and its checks.
 The dashboard is off by default. The relay is the same except for that log line. The optional features, the dashboard front end and the SQL sources are the same.
-The automated checks cover the dashboard login redirect and the callback without the real providers. The dashboard login has not been tested with real Discord and Fluxer accounts on this release. Test the login on your installation before you rely on the dashboard.
 The compatibility record lists `sha-a96e8e3` as verified with Fluxer `2026.1219.53529`.
