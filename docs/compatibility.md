@@ -14,9 +14,9 @@ Database features are [name sync](installation.md#name-sync), [message ownership
 
 | Fluxer release | BananaFederation | Verified | Relay and API features | Database features | History repair ID moves |
 |---|---|---|---|---|---|
-| `2026.1130.3209` | 0.1.0 pre-release (`25d2ced`) | 2026-12-18 | Yes | Yes | Yes |
-| `2026.1218.161330` | 0.1.0 pre-release (`25d2ced`, `a96e8e3`) | 2026-12-18 | Yes | Yes | No |
-| `2026.1219.53529` | 0.1.0 pre-release (`a96e8e3`) | 2026-12-19 | Yes | Yes | No |
+| `2026.1130.3209` | Pre-release build (`25d2ced`) | 2026-12-18 | Yes | Yes | Yes |
+| `2026.1218.161330` | Pre-release build (`25d2ced`, `a96e8e3`) | 2026-12-18 | Yes | Yes | No |
+| `2026.1219.53529` | Pre-release build (`a96e8e3`) | 2026-12-19 | Yes | Yes | No |
 
 **Warning.** [Offline history repair](offline-history-repair.md) supports ID moves only on `2026.1130.3209`. On later releases, never run ID moves. The tool refuses them only when newer Fluxer tables contain records.
 

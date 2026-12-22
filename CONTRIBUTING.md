@@ -68,7 +68,7 @@ Prepare the release in one pull request.
 
 1. Set the version in [package.json](package.json), [dashboard/package.json](dashboard/package.json) and the `APP_VERSION` default in the [Dockerfile](Dockerfile).
 2. In the [changelog](CHANGELOG.md), move the entries under `Unreleased` to a heading with the version and the date. Keep an empty `Unreleased` heading.
-3. Write `docs/release-notes/RELEASE_NOTES_<version>.md`. Use the [0.1.0 notes](docs/release-notes/RELEASE_NOTES_0.1.0.md) as an example.
+3. Write `docs/release-notes/RELEASE_NOTES_<version>.md`. Use the [1.0.0 notes](docs/release-notes/RELEASE_NOTES_1.0.0.md) as an example.
 4. In the notes, flag every migration, installer change and other risk that needs the [upgrade checks](docs/upgrade-checks.md). Operators run those checks only when the notes flag a risk.
 5. The notes also become the GitHub release description. Use full links that name the release tag.
 6. Update the version in the [README](README.md#get-started).

@@ -31,7 +31,7 @@ RUN chmod 0644 package.json LICENSE PROVENANCE.md \
 USER 1000:1000
 
 ARG GIT_COMMIT
-ARG APP_VERSION=0.1.0
+ARG APP_VERSION=1.0.0
 ARG BUILD_DATE
 LABEL org.opencontainers.image.title="BananaFederation" \
       org.opencontainers.image.source="https://github.com/BonzTM/BananaFederation" \

@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-## 0.1.0 - 2026-12-21
+## 1.0.0 - 2026-12-21
 
-This is the first release of BananaFederation. Read the [release notes](docs/release-notes/RELEASE_NOTES_0.1.0.md) before you install or upgrade.
+This is the first release of BananaFederation. Read the [release notes](docs/release-notes/RELEASE_NOTES_1.0.0.md) before you install or upgrade.
 
 Operators can review [upgrade and recovery steps](docs/operations.md#upgrade-to-a-new-image) before deploying this release.
 
@@ -30,7 +30,7 @@ Operators can review [upgrade and recovery steps](docs/operations.md#upgrade-to-
 
 - The runtime image includes the matching Fluxer installer, schema migration and compatibility list in `/app/deploy/`. The image rehearsal checks these files against the source.
 - `BF_DB_DIALECT` now defaults to PostgreSQL, and `sqlite` stops startup.
-- Start the independent version series at 0.1.0.
+- Start the independent version series at 1.0.0.
 - Use `bananafederation` for the default database, metrics prefix, application schema in the optional Fluxer integration and Compose project names. Use `bananafederation_user` for the application database and `bananafederation_bridge` for enhanced Fluxer access. Keep the `BF_*` configuration prefix.
 - Use `bananafederation.sid` for dashboard sessions. Sign in again with dedicated OAuth clients. Fresh installs use dedicated registrations and storage. Existing installations keep their names during [migration](README.md#get-started).
 - Keep inherited bans outside automated unban handling. Require an exact match with the new ban reason. A reason alone cannot prove authorship if a moderator copies it.
