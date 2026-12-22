@@ -80,9 +80,9 @@ The published image sets both build values. A link in statistics requires a vali
 |---|---|---|---|
 | `BF_ENABLE_WEB_DASHBOARD` | `false` | switch | Turn on the [dashboard](dashboard.md) and its API. |
 | `BF_WEB_PORT` | `9092` | port | Listen on this port for dashboard requests. |
-| `BF_WEB_PUBLIC_URL` | `http://localhost:<port>` | URL | Use this browser address to send people back to the dashboard after login. |
+| `BF_WEB_PUBLIC_URL` | `http://localhost:<port>` | URL | Match the browser's exact origin (scheme, host and port) for OAuth redirects and API changes. |
 | `BF_SESSION_SECRET` | `–` | secret | Supply a random secret to sign login cookies. The dashboard cannot start without it. |
-| `BF_WEB_TRUST_PROXY` | `1` | proxy | Specify which proxies can report that a request used HTTPS. Trust only proxies you control. |
+| `BF_WEB_TRUST_PROXY` | `1` | proxy | Specify which proxies can report HTTPS and the client IP for rate limits. Trust only proxies you control. |
 | `BF_DISCORD_CLIENT_SECRET` | `–` | secret | Supply the Discord application secret for dashboard login. |
 | `BF_FLUXER_CLIENT_SECRET` | `–` | secret | Supply the Fluxer application secret for dashboard login. |
 | `GIT_COMMIT` | `–` | 7–40-hex | Show this revision in statistics when running from source. Use 7–40 hexadecimal digits. |

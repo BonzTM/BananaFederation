@@ -56,6 +56,9 @@ Operators can review [upgrade and recovery steps](docs/operations.md#upgrade-to-
 
 ### Security
 
+- Require the configured browser origin for dashboard API changes, including logout.
+- Expire each platform login after eight hours and require Secure cookies for HTTPS dashboard URLs.
+- Limit dashboard requests per client IP to 20 OAuth login and callback requests combined and 240 other API requests per minute.
 - Hide link existence from unauthorized dashboard users. Restrict the owner check to the stats route.
 - Validate invite guild IDs and keep internal link errors out of dashboard responses.
 - Prevent cross-server unlink requests from revealing or deleting another server’s links or webhooks.

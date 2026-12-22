@@ -2,7 +2,8 @@ import session from 'express-session';
 import type { RequestHandler } from 'express';
 import SequelizeSessionInit from 'connect-session-sequelize';
 import sequelize from '../../core/db/sequelize';
-import { SESSION_SECRET } from '../../core/config/env';
+import { sessionCookie } from './sessionPolicy';
+import { SESSION_SECRET, WEB_PUBLIC_URL } from '../../core/config/env';
 
 export interface StoredGuild {
     id: string;
@@ -21,8 +22,8 @@ export interface StoredIdentity {
 
 declare module 'express-session' {
     interface SessionData {
-        discord?: StoredIdentity;
-        fluxer?: StoredIdentity;
+        discord?: StoredIdentity & { loggedInAt: number };
+        fluxer?: StoredIdentity & { loggedInAt: number };
         oauthState?: { discord?: string; fluxer?: string };
     }
 }
@@ -45,11 +46,6 @@ export async function createSessionMiddleware(): Promise<RequestHandler> {
         resave: false,
         saveUninitialized: false,
         name: 'bananafederation.sid',
-        cookie: {
-            httpOnly: true,
-            secure: 'auto',
-            sameSite: 'lax',
-            maxAge: 30 * 24 * 60 * 60 * 1000,
-        },
+        cookie: sessionCookie(new URL(WEB_PUBLIC_URL)),
     });
 }
