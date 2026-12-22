@@ -9,6 +9,7 @@ The [changelog](https://github.com/BonzTM/BananaFederation/blob/0.1.0/CHANGELOG.
 **Warning.** Startup can change the database and send missed messages. No command undoes migrations. Back up the installation and save the old image reference first.
 
 - Run one bridge per installation. Test the image on an isolated copy before production.
+- For the [dashboard](https://github.com/BonzTM/BananaFederation/blob/0.1.0/docs/dashboard.md), set `BF_WEB_PUBLIC_URL` to the exact address in the browser: scheme, host and port. Otherwise the API refuses every change.
 - PostgreSQL is required. `BF_DB_DIALECT=sqlite` stops startup.
 - The published image targets Linux amd64.
 - On self-hosted Fluxer, keep Fluxer on a release in the [compatibility list](https://github.com/BonzTM/BananaFederation/blob/0.1.0/docs/compatibility.md). The newest verified Fluxer release is `2026.1219.53529`.
@@ -73,6 +74,9 @@ The [database changes](https://github.com/BonzTM/BananaFederation/blob/0.1.0/doc
 - Link and unlink confirmations are bound to the originating server, platform, command and author.
 - An unlink request cannot reveal or delete the links or webhooks of another server.
 - The dashboard hides link existence from unauthorized users.
+- The dashboard API requires the configured browser origin for every change, including logout.
+- Each dashboard login expires after eight hours. An HTTPS dashboard address requires a Secure cookie.
+- The dashboard limits requests per client address.
 - New all-in-one PostgreSQL installations use a restricted application role.
 
 ### Names and defaults
@@ -116,6 +120,6 @@ The [verification workflow](https://github.com/BonzTM/BananaFederation/actions/w
 | PostgreSQL and restore | Integration tests with zero skips, the synthetic archive restore and the monitoring rule tests |
 | Offline image checks | A local image build, the credential scan and the Compose rehearsal |
 
-Since build `sha-a96e8e3`, this release changes only documentation, the Fluxer compatibility record, its copy in the image and its checks.
-Bridge, dashboard and SQL sources are the same.
+Since build `sha-a96e8e3`, this release changes the dashboard API, documentation, the Fluxer compatibility record, its copy in the image and its checks.
+The dashboard is off by default. The relay, the optional features, the dashboard front end and the SQL sources are the same.
 The compatibility record lists `sha-a96e8e3` as verified with Fluxer `2026.1219.53529`.
