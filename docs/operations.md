@@ -1,6 +1,6 @@
 # Operating BananaFederation
 
-Run one bridge per installation. This is a pre-release. Test each image on an isolated copy before production.
+Run one bridge per installation. Test each image on an isolated copy before production.
 
 ## Find your task
 
