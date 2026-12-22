@@ -6,7 +6,7 @@ This guide takes server owners from a fresh installation to a working bridge. St
 
 PostgreSQL is required. The [all-in-one setup](../docker-compose-aio.yml) starts PostgreSQL 16 for you. Use Docker with Compose, a Discord server and a Fluxer community you administer. Use fresh storage for this procedure. For an existing bridge, follow the [cutover runbook](migrating-from-bifrost.md).
 
-The base relay needs no dashboard, archive or Fluxer database login. Run commands from the checkout root in one shell.
+The base relay needs no dashboard, archive or Fluxer database login. Run commands from the root of [your checkout](#get-the-files) in one shell.
 
 <a id="configure-the-bots"></a>
 ## Create the bots
@@ -54,13 +54,27 @@ The Linux amd64 image is public and needs no sign-in. You can also [build locall
 | `edge` | This follows the latest build of the main branch. |
 | Release number | Drop the leading `v` from the release tag. Only stable releases update `latest`. |
 
-**Warning.** Check that verification passed for the same commit. Image publishing runs separately. Never put registry tokens on the command line.
+**Warning.** Check that the [verification workflow](https://github.com/BonzTM/BananaFederation/actions/workflows/code-quality.yml) passed for the same commit. Image publishing runs separately. Never put registry tokens on the command line.
 
 1. Open the matching successful run in [GitHub Actions](https://github.com/BonzTM/BananaFederation/actions/workflows/image.yml).
-2. Copy the image reference with its tag and digest from the run summary. The digest pins the exact image even if the tag changes.
+2. Copy the image reference with its tag and digest from the summary on the run page. The digest pins the exact image even if the tag changes.
 3. In the shell you use for Compose, run `export BF_IMAGE='ghcr.io/bonztm/bananafederation:<tag>@sha256:<digest>'` with those values.
 4. Only for a private fork, use a token with `read:packages` in a private file outside the checkout. Run `docker login ghcr.io --username "<username>" --password-stdin < "$HOME/.config/ghcr-token"`.
 5. Run `docker pull "$BF_IMAGE"`. Compose does not pull the image for you.
+
+## Get the files
+
+The Compose files, `.env.example` and the database bootstrap come from the repository. Use the commit of your image.
+
+1. Clone the repository.
+   ~~~sh
+   git clone https://github.com/BonzTM/BananaFederation.git
+   cd BananaFederation
+   ~~~
+2. Check out the release tag. For a `sha-` image, check out the commit in its tag.
+   ~~~sh
+   git checkout <release-tag-or-commit>
+   ~~~
 
 ## Choose one PostgreSQL setup
 
@@ -79,10 +93,22 @@ Keep the same `COMPOSE_FILE` value in `.env` and in your shell. Include `archive
 1. Generate two different random single-line passwords in separate private files outside the checkout.
 2. Export `BF_ADMIN_PASSWORD_PATH` in the shell with the absolute path to the administrator file.
 3. Export `BF_BRIDGE_PASSWORD_PATH` with the absolute path to the bridge file.
-4. Allow the PostgreSQL container user to read both files and the initialization SQL.
-5. Allow UID 1000 to read only the bridge password file.
+4. Allow the PostgreSQL container user, UID and GID 70, to read both files and the initialization SQL.
+5. Allow UID 1000 to read only the bridge password file. For example, as root:
+   ~~~sh
+   chown 70:70 "$BF_ADMIN_PASSWORD_PATH"
+   chmod 400 "$BF_ADMIN_PASSWORD_PATH"
+   chown 1000:70 "$BF_BRIDGE_PASSWORD_PATH"
+   chmod 440 "$BF_BRIDGE_PASSWORD_PATH"
+   ~~~
 6. Leave `BF_DB_PASS` empty in `.env`.
 7. Set `export COMPOSE_FILE=docker-compose-aio.yml` in this shell.
+
+If PostgreSQL cannot read a password file, the first start fails. PostgreSQL logs `could not open file "/run/secrets/bridge_password" for reading: Permission denied`. The bridge logs `password authentication failed for user "bananafederation_user"`. PostgreSQL can still report healthy.
+
+**Warning.** The next command deletes the database volume. Use it only on a fresh installation that never started correctly.
+
+Correct the file permissions. Then remove the failed installation with `docker compose down -v` and [start again](#start-and-link).
 
 [All-in-one Compose](../docker-compose-aio.yml) sets the database host, port, database name, user and password file. The administrator file is mounted only in PostgreSQL.
 
@@ -112,6 +138,8 @@ Use a host reachable from inside the bridge container. The [bridge-only service]
 3. Inspect `docker compose logs bananafederation` for `Database migrations up to date.` and both bot invite links. A fresh database runs base migrations through `00005-webhook-token-pending.js`.
 4. Install each bot in its intended server using the logged link.
 5. Verify [effective permissions](#permissions-by-feature) in both test channels.
+
+If the bridge container keeps restarting, read the last `[ERROR]` line in the logs. An invalid Discord token logs `An invalid token was provided.` Correct the setting and run `docker compose up -d` again. The readiness check cannot run while the container restarts.
 
 ### Check readiness
 
