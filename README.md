@@ -58,7 +58,7 @@ PostgreSQL is required. The [all-in-one setup](docker-compose-aio.yml) includes 
 
 On Linux amd64, [pull a pinned image from GHCR](docs/installation.md#container-images) or [build a local image](CONTRIBUTING.md#build-an-isolated-candidate) from the [Dockerfile](Dockerfile).
 Follow the [installation guide](docs/installation.md) to configure the bots and start the bridge.
-Then [link two private channels](docs/installation.md#start-and-link) and send a message each way.
+Then [link two private channels](docs/installation.md#link-servers-and-channels) and send a message each way.
 
 For self-hosted Fluxer, the newest verified Fluxer release is `2026.1219.53529`.
 Check [Fluxer compatibility](docs/compatibility.md) before you upgrade Fluxer.
