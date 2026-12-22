@@ -46,6 +46,7 @@ Operators can review [upgrade and recovery steps](docs/operations.md#upgrade-to-
 
 ### Fixed
 
+- The [installation guide](docs/installation.md) now says where to get the Compose files, which user must read each password file and how to recover from a failed first start.
 - [Offline history repair](docs/offline-history-repair.md) now refuses ID moves when it finds newer Fluxer records it cannot move. Previews warn and search bucket maintenance remains available.
 - Corrected the [monitoring guide](docs/operations.md#metrics). With add-ons enabled, history and archive counts can include stored records for a disabled feature.
 - Apply the same availability checks, rollback and database-first unlink order to dashboard actions and chat commands.
@@ -60,6 +61,9 @@ Operators can review [upgrade and recovery steps](docs/operations.md#upgrade-to-
 
 ### Security
 
+- Require the configured browser origin for dashboard API changes, including logout.
+- Expire each platform login after eight hours and require Secure cookies for HTTPS dashboard URLs.
+- Limit dashboard requests per client IP to 20 OAuth login and callback requests combined and 240 other API requests per minute.
 - Hide link existence from unauthorized dashboard users. Restrict the owner check to the stats route.
 - Validate invite guild IDs and keep internal link errors out of dashboard responses.
 - Prevent cross-server unlink requests from revealing or deleting another server’s links or webhooks.

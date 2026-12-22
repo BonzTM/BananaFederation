@@ -210,6 +210,9 @@ and [Fluxer](../src/modules/links/commands/fluxer/LinkFluxerCommandHandler.ts) h
 [PendingActions](../src/modules/links/commands/pendingActions.ts) keys each preview by invoking guild and author.
 A new preview in that handler replaces the previous one. Confirmation consumes it. The timer expires it after five minutes.
 
+The [dashboard API](../src/modules/web/app.ts) limits requests by client IP and checks the origin of state-changing requests before it reads the session.
+It expires each platform identity independently after eight hours and requires Secure cookies for HTTPS public URLs.
+
 The dashboard returns 403 for both missing and inaccessible links and 404 for unknown API routes. Invite requests accept an optional server ID of 15–25 digits.
 
 The dashboard's [guild](../src/modules/web/routes/guilds.ts) and [channel](../src/modules/web/routes/channels.ts) routes
