@@ -56,6 +56,7 @@ The [database changes](https://github.com/BonzTM/BananaFederation/blob/1.0.0/doc
 - Fluxer reconnects after a lost gateway connection when no health URL is set.
 - Optional two-way typing indicators show the bridge bot typing. Set `BF_RELAY_TYPING=true`.
 - `list` splits a large report into several messages.
+- When an edit or delete fails, the log line names the source side, the change type and the error kind.
 
 ### Self-hosted Fluxer
 
@@ -120,7 +121,7 @@ The [verification workflow](https://github.com/BonzTM/BananaFederation/actions/w
 | PostgreSQL and restore | Integration tests with zero skips, the synthetic archive restore and the monitoring rule tests |
 | Offline image checks | A local image build, the credential scan and the Compose rehearsal |
 
-Since build `sha-a96e8e3`, this release changes the dashboard API, documentation, the Fluxer compatibility record, its copy in the image and its checks.
-The dashboard is off by default. The relay, the optional features, the dashboard front end and the SQL sources are the same.
+Since build `sha-a96e8e3`, this release changes the dashboard API, the log line for a failed edit or delete, documentation, the Fluxer compatibility record, its copy in the image and its checks.
+The dashboard is off by default. The relay is the same except for that log line. The optional features, the dashboard front end and the SQL sources are the same.
 The automated checks cover the dashboard login redirect and the callback without the real providers. The dashboard login has not been tested with real Discord and Fluxer accounts on this release. Test the login on your installation before you rely on the dashboard.
 The compatibility record lists `sha-a96e8e3` as verified with Fluxer `2026.1219.53529`.
