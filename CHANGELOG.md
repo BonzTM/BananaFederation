@@ -24,6 +24,7 @@ Operators can review [upgrade and recovery steps](docs/operations.md#upgrade-to-
 
 ### Changed
 
+- When an edit or delete fails, the relay logs the source side, change type and error kind.
 - The runtime image includes the matching Fluxer installer, schema migration and compatibility list in `/app/deploy/`. The image rehearsal checks these files against the source.
 - `BF_DB_DIALECT` now defaults to PostgreSQL, and `sqlite` stops startup.
 - Start the independent version series at 0.1.0. There is no published release yet.

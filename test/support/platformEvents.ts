@@ -609,7 +609,7 @@ function changeCases(platform: Platform) {
         assert.deepEqual(resolver.fetchMessage.calls, [destination]);
         assert.deepEqual(links.deleteMessageLink.calls, []);
         assert.deepEqual(f.logs(), [
-            '[relay] Could not apply a change in channel room',
+            `[relay] Could not apply a ${side} delete in channel room (Error)`,
         ]);
         await f.client.send('messageDelete', message());
         assert.deepEqual(resolver.remove.calls, [[], []]);
