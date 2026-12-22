@@ -243,6 +243,7 @@ function registerDelete(client: Client, services: Services) {
         orderedChange(
             services.catchUp?.discord,
             message.channelId,
+            { side: 'discord', change: 'delete' },
             logger,
             async () => {
                 if (message.inGuild()) await remove(message.id);
@@ -307,6 +308,7 @@ function registerUpdate(
         orderedChange(
             catchUp?.discord,
             newMessage.channelId,
+            { side: 'discord', change: 'edit' },
             logger,
             async (receivedAt) => {
                 if (newMessage.webhookId) return;

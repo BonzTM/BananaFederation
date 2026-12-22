@@ -40,6 +40,7 @@ export async function bulkDelete(
     await orderedChange(
         services.catchUp?.[side],
         channelId,
+        { side, change: 'bulk delete' },
         logger,
         async () => {
             const matches = await candidates(
@@ -49,8 +50,12 @@ export async function bulkDelete(
             );
             for (const id of ids) {
                 if (matches.has(id))
-                    await orderedChange(undefined, channelId, logger, () =>
-                        remove(id)
+                    await orderedChange(
+                        undefined,
+                        channelId,
+                        { side, change: 'delete' },
+                        logger,
+                        () => remove(id)
                     );
             }
         }

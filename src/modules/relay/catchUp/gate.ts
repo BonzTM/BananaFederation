@@ -25,6 +25,38 @@ function queueKey(side: Side, channelId: string): string {
     return `${side}:${channelId}`;
 }
 
+function errorKind(error: unknown): string {
+    if (!(error instanceof Error)) return 'Error';
+    const pattern = /^[A-Za-z]{1,48}Error$/;
+    const kind = error.constructor?.name;
+    if (typeof kind === 'string' && pattern.test(kind)) return kind;
+    const name = error.name;
+    return typeof name === 'string' && pattern.test(name) ? name : 'Error';
+}
+
+// SDK messages, stacks and request objects can contain authenticated URLs.
+function changeError(error: unknown): string {
+    try {
+        const kind = errorKind(error);
+        if (!error || typeof error !== 'object') return kind;
+        let status = 'status' in error ? error.status : undefined;
+        if (!Number.isFinite(status) && 'statusCode' in error)
+            status = error.statusCode;
+        const code = 'code' in error ? error.code : undefined;
+        const parts = [kind];
+        if (Number.isFinite(status)) parts.push(`status ${status}`);
+        if (
+            Number.isInteger(code) ||
+            (typeof code === 'string' && /^[A-Z0-9_]{1,40}$/.test(code))
+        )
+            parts.push(`code ${code}`);
+        return parts.join(' ');
+    } catch {
+        // A throwing accessor must not reject the change handler.
+        return 'Error';
+    }
+}
+
 export class RelayGate {
     private readonly queue = new KeyedQueue();
     private open: boolean;
@@ -85,10 +117,7 @@ export class RelayGate {
         try {
             return await this.alreadyCopied(side, messageId);
         } catch (error) {
-            const name =
-                error instanceof Error ? error.constructor?.name : undefined;
-            const kind =
-                name && /^[A-Za-z]{1,48}Error$/.test(name) ? name : 'Error';
+            const kind = errorKind(error);
             this.logger.warn(
                 `[catch-up] Copy check for live ${side} message ${messageId} failed, relaying (${kind})`
             );
@@ -165,6 +194,7 @@ export function createCatchUpHooks(gate: RelayGate): CatchUpHooks {
 export async function orderedChange(
     relay: Pick<SideRelay<GatedMessage>, 'change'> | undefined,
     channelId: string,
+    { side, change }: { side: Side; change: 'edit' | 'delete' | 'bulk delete' },
     logger: ModuleLogger,
     work: (receivedAt: number) => Promise<void>
 ) {
@@ -173,9 +203,9 @@ export async function orderedChange(
     try {
         if (relay) await relay.change(channelId, () => work(receivedAt));
         else await work(receivedAt);
-    } catch {
+    } catch (error) {
         logger.error(
-            `[relay] Could not apply a change in channel ${channelId}`
+            `[relay] Could not apply a ${side} ${change} in channel ${channelId} (${changeError(error)})`
         );
     }
 }
