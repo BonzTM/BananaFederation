@@ -58,6 +58,32 @@ The [publishing workflow](.github/workflows/image.yml) targets Linux amd64 and p
 `edge` is an unreleased build of `main`. Publishing runs independently of the [verification workflow](.github/workflows/code-quality.yml).
 Before deploying it, confirm that verification passed for the same commit.
 
+## Releases
+
+A release is a GitHub release on a verified commit of `main`. Use the version as the tag, without a leading `v` (for example, `1.2.3`).
+
+### Prepare a release
+
+Prepare the release in one pull request.
+
+1. Set the version in [package.json](package.json), [dashboard/package.json](dashboard/package.json) and the `APP_VERSION` default in the [Dockerfile](Dockerfile).
+2. In the [changelog](CHANGELOG.md), move the entries under `Unreleased` to a heading with the version and the date. Keep an empty `Unreleased` heading.
+3. Write `docs/release-notes/RELEASE_NOTES_<version>.md`. Use the [1.0.0 notes](docs/release-notes/RELEASE_NOTES_1.0.0.md) as an example.
+4. In the notes, flag every migration, installer change and other risk that needs the [upgrade checks](docs/upgrade-checks.md). Operators run those checks only when the notes flag a risk.
+5. The notes also become the GitHub release description. Use full links that name the release tag.
+6. Update the version in the [README](README.md#get-started).
+7. Run `corepack pnpm run verify`.
+
+### Publish a release
+
+**Warning.** Publishing pushes a public image tag immediately. A stable release also moves `latest`.
+
+1. Merge the pull request. Wait for the [verification workflow](.github/workflows/code-quality.yml) to pass on the merge commit.
+2. Create a draft GitHub release on that commit. Use the version as the tag and the title. Use the release notes as the description.
+3. Mark the release as a pre-release if it must not move `latest`.
+4. Publish the release.
+5. Check that the [publishing workflow](.github/workflows/image.yml) run succeeds. Its summary lists each image reference with its digest.
+
 ## Adding a module
 
 Use [name-sync](src/modules/name-sync/module.ts) as an example of a hosted feature.

@@ -10,7 +10,7 @@ Linked channels carry messages, replies, files, edits and deletions in both dire
 
 Communities can use both platforms or move to Fluxer gradually.
 [Optional features](#optional-features) can copy Discord channels, roles and emoji to Fluxer, import older conversations and give linked members ownership of their messages on self-hosted Fluxer.
-Server owners run this pre-release with Docker and PostgreSQL.
+Server owners run it with Docker and PostgreSQL.
 
 [Get started](#get-started) · [Move from Bifröst](docs/migrating-from-bifrost.md) · [Development](CONTRIBUTING.md)
 
@@ -51,7 +51,7 @@ Start with the base relay. Each feature below is optional. Enable one at a time 
 
 ## Get started
 
-BananaFederation [0.1.0](package.json) is a pre-release.
+BananaFederation [1.0.0](docs/release-notes/RELEASE_NOTES_1.0.0.md) is the first release.
 For a first install, you’ll need Docker with Compose, a Discord server and a Fluxer community that you administer,
 and a dedicated bot for each. Enable Message Content for the Discord bot.
 PostgreSQL is required. The [all-in-one setup](docker-compose-aio.yml) includes PostgreSQL 16.
