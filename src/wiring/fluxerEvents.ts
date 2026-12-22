@@ -224,8 +224,12 @@ function registerLifecycle(client: Client, { healthCheckService }: Services) {
 function registerDelete(client: Client, services: Services) {
     const remove = (id: string) => deleteCopy(id, services);
     client.on(Events.MessageDelete, (message: PartialMessage) =>
-        orderedChange(services.catchUp?.fluxer, message.channelId, logger, () =>
-            remove(message.id)
+        orderedChange(
+            services.catchUp?.fluxer,
+            message.channelId,
+            { side: 'fluxer', change: 'delete' },
+            logger,
+            () => remove(message.id)
         )
     );
     client.on(Events.MessageDeleteBulk, ({ channelId, ids }) =>
@@ -284,6 +288,7 @@ function registerUpdate(
         orderedChange(
             catchUp?.fluxer,
             updatedMessage.channelId,
+            { side: 'fluxer', change: 'edit' },
             logger,
             async (receivedAt) => {
                 if (!updatedMessage.partial && updatedMessage.webhookId) return;

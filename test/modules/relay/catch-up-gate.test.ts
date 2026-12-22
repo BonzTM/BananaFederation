@@ -211,6 +211,7 @@ it('uses gateway arrival time for uncached edits delayed by a channel scan', asy
     const update = orderedChange(
         new SideRelay('discord', g),
         'channel',
+        { side: 'discord', change: 'edit' },
         createRecordingLogger(),
         async (receivedAt) => {
             edited = isContentEdit(null, message, receivedAt);
@@ -221,4 +222,93 @@ it('uses gateway arrival time for uncached edits delayed by a channel scan', asy
     hold.release();
     await Promise.all([scan, update]);
     assert.equal(edited, true);
+});
+
+describe('orderedChange', () => {
+    async function failedDelete(error: unknown) {
+        const logger = createRecordingLogger();
+        await orderedChange(
+            undefined,
+            '123',
+            { side: 'fluxer', change: 'delete' },
+            logger,
+            () => Promise.reject(error)
+        );
+        return logger.entries;
+    }
+
+    it('logs only safe details from a failed relay request', async () => {
+        class DiscordAPIError extends Error {
+            status = 403;
+            code = 50013;
+        }
+        const error = new DiscordAPIError(
+            'GET https://example.invalid/fake-token'
+        );
+        assert.deepEqual(await failedDelete(error), [
+            {
+                level: 'error',
+                message:
+                    '[relay] Could not apply a fluxer delete in channel 123 (DiscordAPIError status 403 code 50013)',
+                meta: [],
+            },
+        ]);
+    });
+
+    it('logs the Fluxer error name and status code for a discord edit', async () => {
+        class _FluxerAPIError extends Error {
+            name = 'FluxerAPIError';
+            statusCode = 404;
+            code = 'UNKNOWN_MESSAGE';
+        }
+        const error = new _FluxerAPIError('GET https://example.invalid/token');
+        const logger = createRecordingLogger();
+        await orderedChange(
+            undefined,
+            '123',
+            { side: 'discord', change: 'edit' },
+            logger,
+            () => Promise.reject(error)
+        );
+        assert.deepEqual(logger.entries, [
+            {
+                level: 'error',
+                message:
+                    '[relay] Could not apply a discord edit in channel 123 (FluxerAPIError status 404 code UNKNOWN_MESSAGE)',
+                meta: [],
+            },
+        ]);
+    });
+
+    it('omits string statuses and invalid error names', async () => {
+        const error = Object.assign(new Error(), {
+            status: '403',
+            name: 'Bad/Error',
+        });
+        const [entry] = await failedDelete(error);
+        assert.equal(
+            entry.message,
+            '[relay] Could not apply a fluxer delete in channel 123 (Error)'
+        );
+    });
+
+    it('falls back to Error for strings and unrecognized classes', async () => {
+        class RequestFailure extends Error {}
+        for (const error of ['failed', new RequestFailure()]) {
+            const [entry] = await failedDelete(error);
+            assert.equal(
+                entry.message,
+                '[relay] Could not apply a fluxer delete in channel 123 (Error)'
+            );
+        }
+    });
+
+    it('omits unsafe string codes', async () => {
+        const error = Object.assign(new TypeError(), { code: 'BAD/token' });
+        const [entry] = await failedDelete(error);
+        assert.equal(
+            entry.message,
+            '[relay] Could not apply a fluxer delete in channel 123 (TypeError)'
+        );
+    });
 });

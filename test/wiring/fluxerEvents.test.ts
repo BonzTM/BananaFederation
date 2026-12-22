@@ -122,7 +122,7 @@ describe('Fluxer gateway', () => {
         fetch.fail();
         await f.client.send('messageUpdate', null, partial);
         assert.deepEqual(f.logs(), [
-            '[relay] Could not apply a change in channel room',
+            '[relay] Could not apply a fluxer edit in channel room (Error)',
         ]);
     });
 });
