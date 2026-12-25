@@ -18,6 +18,7 @@ Database features are [name sync](installation.md#name-sync), [message ownership
 | `2026.1218.161330` | Pre-release build (`25d2ced`, `a96e8e3`) | 2026-12-18 | Yes | Yes | No |
 | `2026.1219.53529` | Pre-release build (`a96e8e3`) | 2026-12-19 | Yes | Yes | No |
 | `2026.1222.183518` | `1.0.0` | 2026-12-24 | Yes | Yes | No |
+| `2026.1223.200053` | `1.0.0` | 2026-12-25 | Yes | Yes | No |
 
 **Warning.** [Offline history repair](offline-history-repair.md) supports ID moves only on `2026.1130.3209`. On later releases, never run ID moves. The tool refuses them only when newer Fluxer tables contain records.
 

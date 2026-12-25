@@ -5,6 +5,7 @@
 ### Added
 
 - Fluxer `2026.1222.183518` is in the [Fluxer compatibility](docs/compatibility.md) record.
+- Fluxer `2026.1223.200053` is in the [Fluxer compatibility](docs/compatibility.md) record.
 
 ## 1.0.0 - 2026-12-22
 
