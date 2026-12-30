@@ -7,6 +7,10 @@
 - Fluxer `2026.1222.183518` is in the [Fluxer compatibility](docs/compatibility.md) record.
 - Fluxer `2026.1223.200053` is in the [Fluxer compatibility](docs/compatibility.md) record.
 
+### Security
+
+- The image uses the current `node:24-slim` base, with fixed Debian packages for glibc, PAM, shadow, util-linux and zlib.
+
 ## 1.0.0 - 2026-12-22
 
 This is the first release of BananaFederation. Read the [release notes](docs/release-notes/RELEASE_NOTES_1.0.0.md) before you install or upgrade.
