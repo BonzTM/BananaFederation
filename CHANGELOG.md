@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.0.1 - 2026-12-30
+
+Read the [release notes](docs/release-notes/RELEASE_NOTES_1.0.1.md) before you upgrade. This release has no migrations and no installer change.
+
 ### Added
 
 - Fluxer `2026.1222.183518` is in the [Fluxer compatibility](docs/compatibility.md) record.
@@ -10,6 +14,7 @@
 ### Security
 
 - The image uses the current `node:24-slim` base, with fixed Debian packages for glibc, PAM, shadow, util-linux and zlib.
+- Development tooling uses a `minimatch` release without GHSA-p9q2-3w37-w9wr. The image does not contain this package.
 
 ## 1.0.0 - 2026-12-22
 
