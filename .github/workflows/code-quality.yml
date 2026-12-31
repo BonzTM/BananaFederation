@@ -29,6 +29,8 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm run verify
+      # Runs the compiled bridge between local stand-ins for both platforms.
+      - run: pnpm run verify:runtime
       - run: shellcheck .github/scripts/*.sh test/rehearsal/*.sh
 
   integration:

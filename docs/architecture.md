@@ -365,6 +365,7 @@ See [Function size](../CONTRIBUTING.md#function-size).
 
 The suite uses [platform fakes](../test/support/platformFakes.ts) and [real PostgreSQL](../.github/workflows/code-quality.yml).
 The image rehearsal uses no live bot credentials.
+The [runtime check](../CONTRIBUTING.md#run-the-bridge-without-the-platforms) connects the compiled bridge to local stand-ins for both platforms.
 Not verified: no run against live Discord or Fluxer is recorded.
 Gateway behavior, real permissions and webhook delivery still need a [private channel check](installation.md#start-and-link).
 

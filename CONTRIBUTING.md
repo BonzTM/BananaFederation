@@ -22,6 +22,17 @@ pnpm run verify
 builds the bridge and dashboard, and checks product names.
 Use `pnpm test` for unit, wiring and architecture tests or `pnpm run build` to compile the bridge.
 
+### Run the bridge without the platforms
+
+```sh
+corepack pnpm run verify:runtime
+```
+
+This needs Docker. It starts the compiled bridge with a disposable PostgreSQL between local stand-ins for Discord and Fluxer.
+It links two servers with the chat commands, relays messages, edits and deletions both ways, restarts the bridge and checks that a missed message arrives once.
+It uses no real token. The [stand-ins](test/runtime/platforms.mjs) do not check bot permissions, rate limits or content rules.
+Set `EVIDENCE_DIR` to choose the folder for the log and the messages.
+
 ### Build an isolated candidate
 
 With Docker Compose, Git, OpenSSL and jq installed, run these commands from a clean checkout.
