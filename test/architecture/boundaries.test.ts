@@ -125,6 +125,7 @@ const lowerModules: Record<string, string[]> = {
     archive: ['guild-sync', 'relay'],
     'name-sync': ['guild-sync', 'relay', 'fluxer-db'],
     'fluxer-db': ['history'],
+    'afk-mover': ['guild-sync'],
     web: ['links', 'relay'],
 };
 
@@ -186,7 +187,7 @@ function checkReachability(graph: Map<string, Set<string>>) {
             for (const target of graph.get(next) ?? []) reached.add(target);
         }
         if (
-            /^src\/modules\/(links|relay|threads|guild-sync|history|identity|fluxer-db|archive|name-sync)\/index\.ts$/.test(
+            /^src\/modules\/(links|relay|threads|guild-sync|history|identity|fluxer-db|archive|name-sync|afk-mover)\/index\.ts$/.test(
                 file
             )
         ) {

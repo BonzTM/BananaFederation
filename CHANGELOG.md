@@ -4,6 +4,7 @@
 
 ### Added
 
+- Optional [AFK mover](docs/operations.md#afk-mover) for Fluxer voice channels. It moves members who stay muted or deafened, and who do not stream, use a camera or watch a stream. It is off by default and starts in its own dry run. It needs Move Members on Fluxer. There is no migration.
 - Fluxer `2026.1229.162338` is in the [Fluxer compatibility](docs/compatibility.md) record.
 
 ## 1.0.1 - 2026-12-30

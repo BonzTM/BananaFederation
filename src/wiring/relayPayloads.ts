@@ -1,3 +1,4 @@
+import type { MoveOutcome, VoiceTracker } from '../modules/afk-mover';
 import { validMessageId, type FidelityRef } from '../modules/relay';
 import {
     type Client as FluxerClient,
@@ -29,6 +30,9 @@ export interface RelayServices {
     readonly webhookService: WebhookService;
     readonly discordEntityResolver: DiscordEntityResolver;
     readonly fluxerEntityResolver: FluxerEntityResolver;
+    /** Set when the AFK mover is on (src/modules/afk-mover). */
+    readonly voiceTracker?: VoiceTracker;
+    readonly countAfkMove?: (outcome: MoveOutcome) => void;
     /** The relay's command prefix; read from the environment when unset. */
     readonly commandPrefix?: string;
     /** Logs a problem that does not stop the work, such as a member lookup. */

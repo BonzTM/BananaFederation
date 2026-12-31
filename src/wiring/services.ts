@@ -21,8 +21,10 @@ import {
     DISCORD_HEALTH_URL,
     FLUXER_HEALTH_URL,
     METRICS_PORT,
+    MODULES,
     QUEUE_TTL_MS,
 } from '../core/config/env';
+import { VoiceTracker } from '../modules/afk-mover';
 import logger from '../core/logger/logger';
 import { DiscordStatsService } from '../modules/links';
 import { FluxerStatsService } from '../modules/links';
@@ -105,5 +107,7 @@ export function createServices() {
         dbStatsService,
         catchUp,
         fidelityRef,
+        // filled from login on, before the add-ons start.
+        voiceTracker: MODULES.afkMover ? new VoiceTracker(Date.now) : undefined,
     };
 }

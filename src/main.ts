@@ -1,4 +1,5 @@
 import { RELAY_PERMISSIONS } from './core/platforms/permissions';
+import { createVoiceListener } from './modules/afk-mover';
 import { StorageError } from './core/util/storage';
 import { checkArchiveStorage } from './modules/archive';
 import { initDatabase } from './core/db/migrator';
@@ -46,7 +47,13 @@ function fluxerArguments(services: Services) {
 function superviseFluxer(services: Services, stopping: () => boolean) {
     const { healthCheckService, queueService, webhookService, linkService } =
         services;
-    const fluxerArgs = fluxerArguments(services);
+    const fluxerArgs = {
+        ...fluxerArguments(services),
+        // one listener for every client the supervisor starts.
+        followVoice: services.voiceTracker
+            ? createVoiceListener(services.voiceTracker)
+            : undefined,
+    };
     const supervisor = new FluxerSupervisor(
         healthCheckService,
         () => startFluxerClient(fluxerArgs),
@@ -165,6 +172,9 @@ const main = async () => {
         webhookService: services.webhookService,
         discordEntityResolver: services.discordEntityResolver,
         fluxerEntityResolver: services.fluxerEntityResolver,
+        voiceTracker: services.voiceTracker,
+        countAfkMove: (outcome) =>
+            services.metricsService.countAfkMove(outcome),
     });
 
     if (addons) stopping = addons.stopping;

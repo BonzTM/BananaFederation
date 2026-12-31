@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
+import { VoiceTracker } from '../../src/modules/afk-mover';
 import type { ModulesConfig } from '../../src/core/config/modules';
 import { moduleRegistrations, type ModuleDeps } from '../../src/wiring/modules';
 
@@ -14,10 +15,17 @@ const off: ModulesConfig = {
     allowApply: false,
     excludedChannels: new Set(),
 };
-const keys = ['guildSync', 'history', 'identity', 'archive', 'nameSync'];
+const keys = [
+    'guildSync',
+    'history',
+    'identity',
+    'archive',
+    'nameSync',
+    'afkMover',
+];
 const deps = {} as ModuleDeps;
 
-it('registers exactly the five add-ons in start order', () => {
+it('registers exactly the six add-ons in start order', () => {
     const registrations = moduleRegistrations(deps, off);
     assert.deepEqual(
         registrations.map(({ key }) => key),
@@ -56,6 +64,31 @@ it('checks each module switch and storage prerequisite independently', () => {
             'function';
         assert.equal(hasFactory('archive'), !!config.archiveDir);
         assert.equal(hasFactory('nameSync'), !!config.fluxerDb);
+    }
+});
+
+it('builds the AFK mover only with its settings and the voice tracker', () => {
+    const afk = {
+        channelId: '1',
+        timeoutMs: 1,
+        excludedChannels: new Set<string>(),
+        dryRun: true,
+    };
+    const voiceTracker = new VoiceTracker(Date.now);
+    for (const [settings, tracker, expected] of [
+        [undefined, voiceTracker, false],
+        [afk, undefined, false],
+        [afk, voiceTracker, true],
+    ] as const) {
+        const entry = moduleRegistrations(
+            { ...deps, voiceTracker: tracker },
+            {
+                ...off,
+                afkMover: true,
+                afk: settings,
+            }
+        ).find(({ key }) => key === 'afkMover');
+        assert.equal(typeof entry?.create === 'function', expected);
     }
 });
 

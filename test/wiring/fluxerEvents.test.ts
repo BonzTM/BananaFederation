@@ -74,6 +74,14 @@ describe('Fluxer gateway', () => {
         assert.deepEqual(f.discovery.calls, [['example.invalid', options]]);
     });
 
+    it('hands each client to the voice listener before login', async (t) => {
+        const tokens: unknown[] = [];
+        await start(t, platform, {
+            followVoice: (client) => tokens.push(client.token),
+        });
+        assert.deepEqual(tokens, [undefined]);
+    });
+
     it('ignores bridge commands from bots and DMs', async (t) => {
         const f = await start(t, platform);
         const bot = {

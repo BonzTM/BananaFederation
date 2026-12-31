@@ -79,6 +79,7 @@ type Services = {
     fluxerStatsService: FluxerStatsService;
     dbStatsService: DbStatsService;
     catchUp?: CatchUpHooks;
+    followVoice?: (client: Client) => void;
 };
 
 function clientOptions() {
@@ -485,6 +486,7 @@ function registerEvents(client: Client, services: Services) {
     const handleCommand = createCommandHandler(commandRegistry);
     registerCreate(client, relayLive, handleCommand, services);
     if (RELAY_TYPING) registerTyping(client, services);
+    services.followVoice?.(client);
 }
 
 const startFluxerClient = (services: Services): Promise<Client> =>

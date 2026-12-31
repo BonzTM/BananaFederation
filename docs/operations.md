@@ -18,6 +18,7 @@ Use the [installation shell](installation.md#choose-one-postgresql-setup) for Co
 | Replace a leaked token | [Webhook rotation](#rotate-a-fluxer-webhook-token) |
 | Restore message dates or repair threads | [Offline history repair](#offline-history-repair) |
 | Check archived messages or files | [Archive](#archive) |
+| Move idle voice members on Fluxer | [AFK mover](#afk-mover) |
 | Manage links | [Dashboard](#dashboard-link-operations) |
 
 <a id="write-boundaries"></a>
@@ -40,6 +41,7 @@ A **dry run** previews server changes. **Apply** lets the bridge make them if bo
 | Archive | Every mode saves Discord content locally. Personal details can survive text removal. | Disable archiving. Protect files and database together. |
 | Name sync | Apply renames webhook messages, gives webhook threads to the bot and includes older messages in search. | Pause server changes. |
 | Message ownership | Apply can give Discord messages and posts to linked Fluxer members. | Pause server changes or [withdraw database access](#disable-ownership-or-roll-back-the-installer). |
+| AFK mover | Apply can move idle Fluxer voice members to one channel, once `BF_AFK_DRY_RUN=false`. | Pause server changes or set `BF_AFK_DRY_RUN=true`. |
 | Offline tools | Separately authorized tools can change both databases. Rehearse in isolation. | Stop the tool. Server switches have no effect. |
 
 **Catch-up** finds messages missed during downtime. Add-on switches leave chat, commands, health checks and the dashboard running.
@@ -48,6 +50,61 @@ Name sync refreshes recent messages by changing only their flags. It cannot assi
 Before approval, check existing objects, exclusions, access overrides and deletions. Compare role mappings and overrides with current permissions.
 For imports, check exclusions, mentions, opt-outs and threads left open after failures.
 Before disabling linking, check pending role removals on every server linked at unlinking.
+
+## AFK mover
+
+The AFK mover moves idle members of one linked Fluxer community to a voice channel that you choose.
+Fluxer's own AFK timer runs in each person's app. On LiveKit voice servers it can move people who stream or watch a stream.
+
+### Who is moved
+
+The bridge moves a member only if all of these stay true for the whole timeout:
+
+- The member is muted or deafened, by themselves or by a moderator.
+- The member does not stream and does not use a camera.
+- The member does not watch a stream.
+
+Any break starts the timer again. Joining or changing a voice channel also starts it again.
+A member with several connections counts as idle only if every connection is idle. A move takes all their connections along.
+The bridge never moves bots, members in the AFK channel, stage channels or members in `BF_AFK_EXCLUDE_CHANNELS`.
+
+### Limits
+
+- The bridge cannot see speech or computer activity. An unmuted person who walks away stays where they are.
+- A muted person who only listens is moved.
+- While the bridge is down, nobody is moved. After a restart or reconnect, every timer starts again.
+- The bridge sees only voice channels where it has View Channel. It does not know about connections in other channels.
+- One bridge serves one AFK channel, so it covers one community.
+
+### Set up the AFK mover
+
+**Warning.** Apply mode also lets server sync and other enabled add-ons make changes. Review [what each feature can change](#write-boundaries) before you select it.
+
+1. Create or choose an ordinary Fluxer voice channel for idle members. Do not use a stage channel or a peer-to-peer channel.
+2. Give the bridge bot Move Members in the community.
+3. Give the bot View Channel and Connect in the AFK channel.
+4. Give the bot View Channel in every voice channel that it must watch.
+5. Set `BF_ADDONS_ENABLED=true`, `BF_ADDON_AFK_MOVER=true` and `BF_AFK_CHANNEL_ID`.
+6. Keep `BF_AFK_DRY_RUN=true`. Recreate the service.
+7. Look for `[afk-mover] Started.` in the log.
+8. For a few days, compare each `[afk-mover] Dry run: would move member` line with what the member did. The line repeats after each timeout while the member stays idle.
+9. Check that no line names a member who streamed or watched a stream.
+10. Set `BF_ADDONS_ALLOW_APPLY=true`. On Discord, run `!b sync mode apply`. This command needs server sync.
+11. In the Fluxer community settings, select "No AFK channel". Until you do, Fluxer apps can still move people, and the bridge logs a warning.
+12. Set `BF_AFK_DRY_RUN=false`. Recreate the service.
+
+To go back, set `BF_AFK_DRY_RUN=true` or `BF_ADDON_AFK_MOVER=false`, recreate the service and select the AFK channel in Fluxer again. `!b sync kill on` stops the moves at once, together with other server changes.
+
+### AFK mover problems
+
+| Log line | What to do |
+|---|---|
+| `not moved: MISSING_PERMISSIONS, HTTP 403` for one member | Check permissions in the AFK channel. The bridge tries again after a full timeout. |
+| `refused 3 moves in a row` | Check the permissions in steps 2 and 3. The bridge pauses for one minute, then longer each time, up to one hour. |
+| `VOICE_MOVE_P2P_CHANNEL` | Fluxer does not move people into a peer-to-peer channel. Choose another AFK channel. |
+| `BF_AFK_CHANNEL_ID is not a Fluxer voice channel` | Correct the ID. |
+| `in a community without a link` | [Link the community](commands.md#link-two-servers) first. The kill switch belongs to that link. |
+| `had an unknown format` | Fluxer changed its voice data. The bridge does not move these members. Check the [compatibility list](compatibility.md). |
 
 ## Upgrade to a new image
 
@@ -303,6 +360,7 @@ Use `/metrics` for Prometheus process metrics and the readings below. Check the 
 | `bananafederation_message_relay_errors_total` | Message relay errors by direction |
 | `bananafederation_typing_sent_total` | Successful typing sends by direction |
 | `bananafederation_typing_throttled_total` | Throttled events by direction |
+| `bananafederation_afk_moves_total` | AFK moves by outcome: `moved`, `dry_run` or `failed` |
 
 | Reading | How to interpret it |
 |---|---|

@@ -24,9 +24,11 @@ import {
     type IdentityPorts,
 } from '../modules/identity';
 import { createNameSyncModule, OwnershipStore } from '../modules/name-sync';
+import { createAfkMoverModule } from '../modules/afk-mover';
 import { fidelityPorts } from './fidelityPorts';
 import { createRelayExtras, withRelayExtras } from '../modules/relay';
 import type { FidelityRef, RelayLookupPorts } from '../modules/relay';
+import type { RelayServices } from './relayPayloads';
 
 export type BridgePorts = Pick<GuildSyncDeps, 'links' | 'threadPorts'> & {
     readonly historyPorts: HistoryPorts;
@@ -48,7 +50,8 @@ export type ModuleDeps = Omit<
     | 'threadImporting'
     | 'isArchiveThread'
 > &
-    BridgePorts;
+    BridgePorts &
+    Pick<RelayServices, 'voiceTracker' | 'countAfkMove'>;
 
 /** Add-on implementations, each built only when it is switched on. */
 export function moduleRegistrations(
@@ -84,6 +87,11 @@ export function moduleRegistrations(
             key: 'nameSync',
             enabled: (c) => !!c.nameSync,
             create: nameSyncFactory(deps, config),
+        },
+        {
+            key: 'afkMover',
+            enabled: (c) => !!c.afkMover,
+            create: afkMoverFactory(deps, config),
         },
     ];
 }
@@ -248,6 +256,21 @@ function nameSyncFactory(deps: ModuleDeps, config: ModulesConfig) {
             listGuildLinks: deps.listGuildLinks,
             messageOwnership: config.messageOwnership,
             fluxerDb,
+        });
+}
+
+function afkMoverFactory(deps: ModuleDeps, config: ModulesConfig) {
+    const { afk } = config;
+    const { voiceTracker: tracker } = deps;
+    if (!afk || !tracker) return undefined;
+    return () =>
+        createAfkMoverModule({
+            fluxerClientRef: deps.fluxerClientRef,
+            sequelize: deps.sequelize,
+            listGuildLinks: deps.listGuildLinks,
+            tracker,
+            settings: afk,
+            count: deps.countAfkMove,
         });
 }
 

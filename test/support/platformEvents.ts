@@ -240,6 +240,7 @@ export async function start(
         typing?: boolean;
         domain?: string;
         fidelityRef?: FidelityRef;
+        followVoice?: (client: Gateway) => void;
     } = {}
 ) {
     const { side } = platform;
@@ -262,6 +263,7 @@ export async function start(
         ...deps,
         fidelityRef: options.fidelityRef ?? { current: null },
         extend: options.extend,
+        followVoice: options.followVoice,
         catchUp: options.gated ? createCatchUpHooks(gate) : undefined,
     });
     assert.ok(client instanceof Gateway);

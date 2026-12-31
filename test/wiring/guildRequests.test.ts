@@ -13,6 +13,7 @@ function fakePlatforms(t: TestContext) {
         COMMAND_PREFIX: '!b ',
         DISABLE_MESSAGE_QUEUE: true,
         CATCH_UP: { enabled: false },
+        MODULES: {},
     });
     replace(
         '../../src/core/health/MetricsService',

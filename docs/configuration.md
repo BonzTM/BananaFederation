@@ -108,6 +108,11 @@ A webhook lets the bridge post in a channel. In dry-run mode the bridge previews
 | `BF_ARCHIVE_RECONCILE_CHANNELS` | `–` | IDs | Recheck up to 50 Discord channels or threads. This can delete local data in every mode. |
 | `BF_ADDON_NAME_SYNC` | `false` | switch | Update Discord display names on messages in Fluxer. Server sync must be allowed to make changes. Live messages and threads need the archive. |
 | `BF_ADDON_MESSAGE_OWNERSHIP` | `false` | switch | Give linked members control of their messages on Fluxer. Enable account linking and name sync first. Read [ownership risks](operations.md#message-ownership). |
+| `BF_ADDON_AFK_MOVER` | `false` | switch | Move idle members of one linked Fluxer community to an AFK voice channel. Read [AFK mover](operations.md#afk-mover) first. |
+| `BF_AFK_CHANNEL_ID` | `–` | ID | Supply the Fluxer voice channel that receives idle members. The AFK mover needs it. |
+| `BF_AFK_TIMEOUT_MINUTES` | `15` | 1–1440 | Move a member after this many idle minutes. |
+| `BF_AFK_EXCLUDE_CHANNELS` | `–` | IDs | Never move anyone out of these Fluxer voice channels. Categories do not count. |
+| `BF_AFK_DRY_RUN` | `true` | switch | Log each AFK move without making it. Moves also need apply mode on the server. |
 | `BF_FLUXER_DB_HOST` | `–` | text | Supply the Fluxer database host for name sync. |
 | `BF_FLUXER_DB_PORT` | `5432` | port | Connect to Fluxer’s PostgreSQL server on this port. |
 | `BF_FLUXER_DB_NAME` | `fluxer` | text | Select the database used by Fluxer. |

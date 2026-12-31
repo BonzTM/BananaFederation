@@ -28,7 +28,7 @@ The bridge records which messages belong together so edits and deletions can fol
 | [src/main.ts](../src/main.ts)  | Starts the process. [TypeScript](../tsconfig.json) emits CommonJS. The [container](../Dockerfile) runs `node dist/main.js`.                 |
 | [src/wiring](../src/wiring/)   | Constructs services, connects event handlers and supplies dependencies to modules.                                                          |
 | [src/core](../src/core/)       | Shares configuration, database setup, platform clients, health checks and the module host.                                                  |
-| [src/modules](../src/modules/) | Groups behavior by feature. Only five folders supply entries in the host registry.                                                          |
+| [src/modules](../src/modules/) | Groups behavior by feature. Only six folders supply entries in the host registry.                                                          |
 | [src/tools](../src/tools/)     | Runs separate commands for queue inspection, archive verification, history repair and Fluxer webhook token rotation.                                                       |
 | [dashboard](../dashboard/)     | Contains the React client. [Express](../src/modules/web/app.ts) serves the API under `/api` and the production build from `dashboard/dist`. |
 | [deploy](../deploy/)           | Contains `init-postgres.sql`, `fluxer-bridge.sql`, the schema migration and `copy-thread-files.mjs` for the Fluxer API container.                                                                                |
@@ -49,6 +49,7 @@ It includes type dependencies. Runtime dependencies can also arrive through wiri
 | [identity](../src/modules/identity/module.ts)     | Links accounts and synchronizes nicknames, roles and moderation.                                | history, guild-sync, relay   |
 | [archive](../src/modules/archive/module.ts)       | Saves Discord data in PostgreSQL and files under the archive directory.                         | guild-sync, relay            |
 | [name-sync](../src/modules/name-sync/module.ts)   | Maintains names on Fluxer copies using a separate database connection.                          | guild-sync, relay, fluxer-db |
+| [afk-mover](../src/modules/afk-mover/module.ts)   | Moves idle Fluxer voice members to one channel.                                                 | guild-sync                   |
 | [fluxer-db](../src/modules/fluxer-db/index.ts)    | Encodes Fluxer keys and supplies name maintenance and offline repair operations.                | history                      |
 | [web](../src/modules/web/index.ts)                | Exposes dashboard routes using the relay's services.                                            | links, relay                 |
 
@@ -258,6 +259,14 @@ A failed start switches all add-ons to read-only. The [host](../src/core/modules
 and switches the shared [mode controller](../src/core/modules/mode.ts) to read-only.
 A live `handler` counts ordinary failures per module and task.
 Five failures within a minute pause that handler for five minutes. It drops events during the pause.
+
+### Voice states
+
+Fluxer sends each community's voice states during login, before the modules start.
+If the AFK mover is on, [main.ts](../src/main.ts) gives the Fluxer starter a [listener](../src/modules/afk-mover/listen.ts) that fills a shared [tracker](../src/modules/afk-mover/tracker.ts) from login on.
+The supervisor uses the same listener for every restarted client.
+The tracker keeps its data in memory. It ignores a voice state with a lower `version` than the last one of the same connection.
+The [rule](../src/modules/afk-mover/rule.ts) is a pure function. The [mover](../src/modules/afk-mover/mover.ts) handles at most five members per pass.
 
 ## Adding a module
 

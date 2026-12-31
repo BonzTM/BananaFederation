@@ -46,6 +46,7 @@ Start with the base relay. Each feature below is optional. Enable one at a time 
 | [Dashboard](docs/dashboard.md) | Admins can link servers and channels in a browser. | Set up login on both platforms and restrict access over HTTPS. |
 | [Name sync](docs/installation.md#name-sync) | The bridge updates names on older messages when members change their Discord names. | This requires server sync and access to your own Fluxer database. Enable the archive to include live messages and threads. |
 | [Message ownership](docs/operations.md#message-ownership) | Linked members can edit and delete their Discord messages on Fluxer. | This requires name sync and account linking. Anyone controlling the bridge host could post as a member. |
+| [AFK mover](docs/operations.md#afk-mover) | The bot moves muted, idle members on Fluxer to an AFK voice channel. People who stream or watch a stream stay. | The bot needs Move Members. Check the dry run first. |
 | [Token rotation](docs/operations.md#rotate-a-fluxer-webhook-token) | Replace a leaked credential without losing control of earlier messages. | Stop the bridge while you update your Fluxer database. |
 | [History repair](docs/operations.md#offline-history-repair) | Restore the original dates of imported Discord messages. | Back up both databases before rewriting data as the Fluxer database owner. |
 

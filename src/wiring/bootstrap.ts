@@ -147,6 +147,8 @@ async function startConfiguredAddons(
                 statusSignal: shared.statusSignal,
                 threadReset: shared.threadReset,
                 catchUp: deps.catchUp,
+                voiceTracker: services.voiceTracker,
+                countAfkMove: services.countAfkMove,
             },
             config
         )

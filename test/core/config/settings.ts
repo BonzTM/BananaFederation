@@ -375,7 +375,8 @@ function bounded(
     unset: number,
     min: number,
     max: number,
-    scale = 1
+    scale = 1,
+    context: NodeJS.ProcessEnv = {}
 ) {
     const port = field === 'fluxerDb.port';
     const error = failure(
@@ -400,11 +401,16 @@ function bounded(
             [String(max), max * scale],
             ...bad,
         ],
-        port ? sync : {}
+        port ? sync : context
     );
 }
 const ids = Array.from({ length: 51 }, (_, i) => String(100000000000000 + i));
-function list(name: string, field: string, limited: boolean) {
+function list(
+    name: string,
+    field: string,
+    limited: boolean,
+    context: NodeJS.ProcessEnv = {}
+) {
     const error = failure(
         name + ' accepts at most 50 Discord IDs of 15 to 25 digits'
     );
@@ -428,7 +434,8 @@ function list(name: string, field: string, limited: boolean) {
             [[...fifty, ids[0]].join(','), new Set(fifty)],
             [ids.join(','), limited ? error : new Set(ids)],
             ...invalid,
-        ]
+        ],
+        context
     );
 }
 const missingDb = failure(
@@ -440,6 +447,10 @@ const missingDir = failure(
 const resetError = failure(
     'BF_ADDONS_RESET_USER_ID must contain 15 to 25 digits'
 );
+const missingAfk = failure(
+    'BF_ADDON_AFK_MOVER needs BF_AFK_CHANNEL_ID set to a Fluxer voice channel ID'
+);
+const afk = { BF_ADDON_AFK_MOVER: '1', BF_AFK_CHANNEL_ID: id };
 const moduleSettings: Entry[] = [
     strict('BF_ADDONS_ENABLED', 'enabled'),
     strict('BF_ADDON_GUILD_SYNC', 'guildSync'),
@@ -451,6 +462,26 @@ const moduleSettings: Entry[] = [
         ...sync,
         BF_ADDON_IDENTITY: '1',
     }),
+    strict('BF_ADDON_AFK_MOVER', 'afkMover', afk),
+    addon(
+        'BF_AFK_CHANNEL_ID',
+        'afk.channelId',
+        'ID',
+        missingAfk,
+        [
+            [` ${id} `, id],
+            ...badIds.map(
+                (v): Sample => [
+                    v,
+                    failure('BF_AFK_CHANNEL_ID must contain 15 to 25 digits'),
+                ]
+            ),
+        ],
+        afk
+    ),
+    bounded('BF_AFK_TIMEOUT_MINUTES', 'afk.timeoutMs', 15, 1, 1440, 60000, afk),
+    list('BF_AFK_EXCLUDE_CHANNELS', 'afk.excludedChannels', false, afk),
+    strict('BF_AFK_DRY_RUN', 'afk.dryRun', afk, true),
     strict('BF_ADDONS_ALLOW_APPLY', 'allowApply'),
     addon(
         'BF_ADDONS_MODE',

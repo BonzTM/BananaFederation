@@ -67,6 +67,11 @@ it('parses the full inventory without changing the supplied environment', () => 
         BF_ADDON_ARCHIVE: 'yes',
         BF_ADDON_NAME_SYNC: 'yes',
         BF_ADDON_MESSAGE_OWNERSHIP: 'yes',
+        BF_ADDON_AFK_MOVER: 'yes',
+        BF_AFK_CHANNEL_ID: id,
+        BF_AFK_TIMEOUT_MINUTES: '30',
+        BF_AFK_EXCLUDE_CHANNELS: id,
+        BF_AFK_DRY_RUN: 'no',
         BF_ADDONS_ALLOW_APPLY: 'no',
         BF_ADDONS_MODE: 'read-only',
         BF_ADDONS_EXCLUDE_CHANNELS: id,
@@ -190,7 +195,7 @@ it('uses the same defaults for whitespace-only numbers as for omitted numbers', 
                 ['number', 'integer'].includes(c.type)
         )
     );
-    assert.equal(numeric.length, 12);
+    assert.equal(numeric.length, 13);
     const blank = Object.fromEntries(
         numeric.map(({ name }) => [name, ' \t\n'])
     );
@@ -270,6 +275,8 @@ it('accepts mixed case and rejects padding for every switch', () => {
         BF_DB_DIALECT: 'postgres',
         BF_ADDON_IDENTITY: 'true',
         BF_ADDON_NAME_SYNC: 'true',
+        BF_ADDON_AFK_MOVER: 'true',
+        BF_AFK_CHANNEL_ID: '123456789012345678',
         BF_ARCHIVE_DIR: '/fake',
         BF_FLUXER_DB_HOST: 'fake.invalid',
         BF_FLUXER_DB_PASS: 'fake',
@@ -278,6 +285,7 @@ it('accepts mixed case and rejects padding for every switch', () => {
     for (const { name, contracts } of settings) {
         const c = contracts.find((c) => c.type === 'boolean');
         if (!c) continue;
+        const path = c.field.split('.');
         for (const value of ['TrUe', '1', 'YeS', 'FaLsE', '0', 'No']) {
             const result = parseConfig({ ...env, [name]: value }, noFiles);
             assert.ok(result.ok, name);
@@ -288,7 +296,7 @@ it('accepts mixed case and rejects padding for every switch', () => {
                       ? result.config.MODULES
                       : result.config.CATCH_UP;
             assert.equal(
-                Reflect.get(section, c.field),
+                path.reduce((obj, key) => Reflect.get(obj, key), section),
                 ['TrUe', '1', 'YeS'].includes(value),
                 name
             );

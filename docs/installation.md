@@ -42,6 +42,7 @@ The invite requests **only the base relay row** on both platforms. Add the other
 | Account linking | Discord needs Ban Members to check bans. On Fluxer, grant Manage Nicknames, Manage Roles, Ban Members and Moderate Members so the bot can update profiles, roles, bans and timeouts. |
 | History import | Give the Discord bot View Channel and Read Message History in every source. Give the Fluxer bot Manage Webhooks on destination channels and Pin Messages to restore pins. To put older conversations in locked history threads, grant Create Public Threads, Send Messages in Threads and Manage Threads on the parent. |
 | Archive | Give the Discord bot View Channel and Read Message History wherever it collects messages. The archive needs no Fluxer permissions. |
+| AFK mover | On Fluxer, grant Move Members. Grant View Channel in each voice channel the bot must watch. Grant View Channel and Connect in the AFK channel. |
 
 <a id="container-images"></a>
 ## Get the image
@@ -157,7 +158,7 @@ Use your configured metrics port if different. Expect 204. For 503 see [diagnost
 
 ## Optional features
 
-Set `BF_ADDONS_ENABLED=true` for server sync, history, identity, archive, name sync or message ownership. Choose features in [configuration](configuration.md#optional-features). Check [what each feature changes](operations.md#write-boundaries) before recreating the service.
+Set `BF_ADDONS_ENABLED=true` for server sync, history, identity, archive, name sync, message ownership or the [AFK mover](operations.md#afk-mover). Choose features in [configuration](configuration.md#optional-features). Check [what each feature changes](operations.md#write-boundaries) before recreating the service.
 
 A dry-run previews server changes. Apply mode makes them. The ordinary relay sends messages in both modes.
 

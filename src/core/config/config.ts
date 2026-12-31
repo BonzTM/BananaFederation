@@ -88,6 +88,10 @@ function proxy(value: string) {
 const ids = text.transform(
     (value) => new Set(value.split(/[\s,]+/).filter(Boolean))
 );
+const platformIds = ids.refine(
+    (values) => [...values].every((value) => platformId.test(value)),
+    'must contain only IDs of 15 to 25 digits'
+);
 const reviewError = 'accepts at most 50 Discord IDs of 15 to 25 digits';
 export const DEFAULT_ARCHIVE_MIN_FREE_GB = 20;
 export const dialectSchema = text
@@ -106,6 +110,14 @@ const moduleFields = {
     BF_ADDON_ARCHIVE: flag(),
     BF_ADDON_NAME_SYNC: flag(),
     BF_ADDON_MESSAGE_OWNERSHIP: flag(),
+    BF_ADDON_AFK_MOVER: flag(),
+    BF_AFK_CHANNEL_ID: trimmed.refine(
+        (value) => !value || platformId.test(value),
+        'must contain 15 to 25 digits'
+    ),
+    BF_AFK_TIMEOUT_MINUTES: numberSetting(integer(1, 1440), 15),
+    BF_AFK_EXCLUDE_CHANNELS: platformIds,
+    BF_AFK_DRY_RUN: flag(true),
     BF_ADDONS_ALLOW_APPLY: flag(),
     BF_ADDONS_MODE: trimmed
         .transform((value) => value.toLowerCase() || 'dry-run')
@@ -119,10 +131,7 @@ const moduleFields = {
                         : 'must be one of read-only, dry-run',
             }
         ),
-    BF_ADDONS_EXCLUDE_CHANNELS: ids.refine(
-        (values) => [...values].every((value) => platformId.test(value)),
-        'must contain only IDs of 15 to 25 digits'
-    ),
+    BF_ADDONS_EXCLUDE_CHANNELS: platformIds,
     BF_ARCHIVE_RECONCILE_CHANNELS: ids.refine(
         (values) =>
             values.size <= 50 &&
@@ -161,6 +170,12 @@ function checkAddons(v: Addons, ctx: z.RefinementCtx) {
             message:
                 'BF_ADDON_MESSAGE_OWNERSHIP needs BF_ADDON_IDENTITY and BF_ADDON_NAME_SYNC',
         });
+    if (v.BF_ADDON_AFK_MOVER === true && !v.BF_AFK_CHANNEL_ID)
+        ctx.addIssue({
+            code: 'custom',
+            message:
+                'BF_ADDON_AFK_MOVER needs BF_AFK_CHANNEL_ID set to a Fluxer voice channel ID',
+        });
     if (v.BF_ADDON_ARCHIVE === true && !v.BF_ARCHIVE_DIR.startsWith('/'))
         ctx.addIssue({
             code: 'custom',
@@ -191,6 +206,15 @@ function fluxerDatabase(v: Addons) {
     };
 }
 
+function afk(v: Addons) {
+    return {
+        channelId: v.BF_AFK_CHANNEL_ID,
+        timeoutMs: v.BF_AFK_TIMEOUT_MINUTES * 60_000,
+        excludedChannels: v.BF_AFK_EXCLUDE_CHANNELS,
+        dryRun: v.BF_AFK_DRY_RUN,
+    };
+}
+
 function modules(v: Addons): ModulesConfig {
     const enabled = v.BF_ADDONS_ENABLED;
     const base = {
@@ -209,6 +233,8 @@ function modules(v: Addons): ModulesConfig {
         archive: v.BF_ADDON_ARCHIVE,
         nameSync: v.BF_ADDON_NAME_SYNC,
         messageOwnership: v.BF_ADDON_MESSAGE_OWNERSHIP,
+        afkMover: v.BF_ADDON_AFK_MOVER,
+        ...(v.BF_ADDON_AFK_MOVER ? { afk: afk(v) } : {}),
         historyInlineMax: v.BF_HISTORY_INLINE_MAX,
         historySendIntervalMs: v.BF_HISTORY_SEND_INTERVAL_MS,
         archiveMinFreeGb: v.BF_ARCHIVE_MIN_FREE_GB,

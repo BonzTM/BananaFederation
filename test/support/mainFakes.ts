@@ -13,6 +13,7 @@ export function infrastructure(replace: Replace, healthUrl: string) {
     replace(root + 'core/config/env', {
         FLUXER_HEALTH_URL: healthUrl,
         DISCORD_HEALTH_URL: healthUrl,
+        MODULES: {},
     });
     replace(root + 'core/db/migrator', { initDatabase: async () => {} });
     replace(root + 'core/health/MetricsService', Metrics);

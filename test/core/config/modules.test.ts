@@ -391,3 +391,37 @@ describe('name sync settings', () => {
         assert.equal(off.config.MODULES.fluxerDb, undefined);
     });
 });
+
+describe('AFK mover settings', () => {
+    const on = {
+        ...ON,
+        BF_ADDON_AFK_MOVER: 'true',
+        BF_AFK_CHANNEL_ID: '450000000000000001',
+    };
+
+    it('is off by default and starts in its own dry run', () => {
+        const off = parse(ON);
+        assert.ok(off.ok);
+        assert.equal(off.config.MODULES.afkMover, false);
+        assert.equal(off.config.MODULES.afk, undefined);
+        const result = parse(on);
+        assert.ok(result.ok);
+        assert.deepEqual(result.config.MODULES.afk, {
+            channelId: '450000000000000001',
+            timeoutMs: 15 * 60_000,
+            excludedChannels: new Set(),
+            dryRun: true,
+        });
+    });
+
+    it('needs a channel, but only while it is on', () => {
+        const missing = parse({ ...on, BF_AFK_CHANNEL_ID: '' });
+        assert.ok(!missing.ok);
+        assert.match(missing.problems.join(), /BF_AFK_CHANNEL_ID/);
+        assert.equal(
+            parse({ BF_ADDON_AFK_MOVER: 'true', BF_ADDONS_ENABLED: 'false' })
+                .ok,
+            true
+        );
+    });
+});

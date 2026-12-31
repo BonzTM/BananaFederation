@@ -153,6 +153,18 @@ export default class MetricsService {
         counter.inc({ direction });
     }
 
+    private afkMoves?: Counter<'outcome'>;
+
+    countAfkMove(outcome: string) {
+        this.afkMoves ??= new Counter({
+            name: 'bananafederation_afk_moves_total',
+            help: 'Total AFK moves by outcome',
+            labelNames: ['outcome'],
+            registers: [this.registry],
+        });
+        this.afkMoves.inc({ outcome });
+    }
+
     private gauge(name: string, help: string) {
         return new Gauge({ name, help, registers: [this.registry] });
     }

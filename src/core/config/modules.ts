@@ -17,6 +17,16 @@ export interface FluxerDbSettings {
     readonly password: string;
 }
 
+/** BF_AFK_*: who the AFK mover moves, where to and when. */
+export interface AfkConfig {
+    readonly channelId: string;
+    readonly timeoutMs: number;
+    /** Fluxer voice channel IDs nobody is moved out of. */
+    readonly excludedChannels: ReadonlySet<string>;
+    /** On by default: moves are logged, not made. */
+    readonly dryRun: boolean;
+}
+
 export type ModuleMode = 'read-only' | 'dry-run' | 'apply';
 
 export interface ModulesConfig {
@@ -45,6 +55,13 @@ export interface ModulesConfig {
      */
     readonly nameSync?: boolean;
     readonly messageOwnership?: boolean;
+    /**
+     * BF_ADDON_AFK_MOVER: moves idle members to a Fluxer voice channel
+     * (src/modules/afk-mover). Absent while add-ons are off.
+     */
+    readonly afkMover?: boolean;
+    /** BF_AFK_*. Set when the AFK mover is on. */
+    readonly afk?: AfkConfig;
     /** BF_FLUXER_DB_*: Fluxer's database. Set when name sync is on. */
     readonly fluxerDb?: FluxerDbSettings;
     readonly initialMode: Exclude<ModuleMode, 'apply'>;
