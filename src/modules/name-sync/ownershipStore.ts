@@ -5,8 +5,9 @@ import { cutoffBefore } from '../../core/util/snowflake';
 import { ownershipCopy, OWNERSHIP_BATCH } from '../fluxer-db';
 import { AUTHORS_PER_PASS } from './sync';
 
-// Allow the relay to finish attachments and edits, including on backdated copies.
-export const COPY_DELAY_MS = 10 * 60_000;
+// Leave time for quick edits. Safe to keep short: the relay sends attachments with the copy, edits
+// through the retained webhook, and Fluxer writes only changed columns, so author_id survives.
+export const COPY_DELAY_MS = 60_000;
 const THREAD_RETRY_MS = 10 * 60_000;
 const MEMBER_RECHECK_MS = 24 * 60 * 60_000;
 const jobs = T.ownershipJobs;

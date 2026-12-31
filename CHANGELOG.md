@@ -6,6 +6,11 @@
 
 - Fluxer `2026.1229.162338` is in the [Fluxer compatibility](docs/compatibility.md) record.
 
+### Changed
+
+- [Message ownership](docs/operations.md#enable-ownership) waits one minute before it transfers a new copy, instead of ten. A copy must also be in the archive first.
+- The archive checks a channel or thread seconds after a new Discord message, instead of only every 30 minutes. A message deleted soon after posting can now be stored briefly before its removal.
+
 ### Security
 
 - The gateway connections use `ws` 8.23.4, without GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525.

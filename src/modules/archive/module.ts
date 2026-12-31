@@ -9,6 +9,7 @@ import type { GuildSnapshot } from '../../core/mapping/snapshot';
 import { PostgresGuildSyncStore } from '../guild-sync';
 import { KeyedQueue } from '../../core/util/keyedQueue';
 import { listenToArchiveEdits } from './events';
+import { LiveArchive, listenToNewMessages, liveWalk } from './liveArchive';
 import { FileFetcher } from './fileFetch';
 import { DiskFileStore } from './files';
 import { MemberSnapshots, describe } from './members';
@@ -18,7 +19,7 @@ import { dueChannels, targetsFrom } from './targets';
 import { ArchiveUpkeep } from './upkeep';
 import { ArchiveReview } from './review';
 import { ArchiveReviewStore } from './reviewStore';
-import type { ArchiveTarget } from './types';
+import type { ArchiveTarget, ChannelProgress } from './types';
 import { ArchiveWalker } from './walker';
 
 export const MODULE_NAME = 'archive';
@@ -54,8 +55,26 @@ export interface ArchiveParts {
     readonly snapshot: (linkId: string) => Promise<GuildSnapshot | null>;
     readonly review?: Pick<ArchiveReview, 'run'>;
     readonly walker: Pick<ArchiveWalker, 'walk'>;
+    /** One walk per channel at a time, across the pass and live checks. */
+    readonly walks: KeyedQueue;
     readonly upkeep: Pick<ArchiveUpkeep, 'retryFiles' | 'redactOptedOut'>;
     readonly logger: ModuleLogger;
+}
+
+/** Walks from the stored cursor: a live check may have moved it. */
+function walkInTurn(
+    parts: Pick<ArchiveParts, 'store' | 'walker' | 'walks'>,
+    channel: ChannelProgress,
+    deadline: number
+) {
+    return parts.walks.run(channel.channelId, async () => {
+        const [fresh] = await parts.store.channels(channel.guildId, [
+            channel.channelId,
+        ]);
+        if (!fresh || fresh.status === 'forbidden' || fresh.status === 'failed')
+            return { more: false };
+        return parts.walker.walk(fresh, deadline);
+    });
 }
 
 /**
@@ -88,7 +107,7 @@ async function archiveGuild(
     );
     for (const channel of due) {
         if (Date.now() >= deadline || !(await held())) return true;
-        const result = await parts.walker.walk(channel, deadline);
+        const result = await walkInTurn(parts, channel, deadline);
         if (result.more) return true;
     }
     return false;
@@ -197,6 +216,7 @@ async function buildParts(
         store,
         snapshot: (id) => sync.lastSnapshot(id, 'discord', true),
         queue,
+        walks: new KeyedQueue(),
         review: new ArchiveReview({
             catalog: new ArchiveReviewStore(deps.sequelize),
             store,
@@ -270,6 +290,33 @@ function lockedPass(
     };
 }
 
+/** Follows new, edited and deleted messages. Returns the unsubscribe. */
+function listenToArchive(
+    deps: Pick<ArchiveDeps, 'discordClient' | 'excludedChannels'>,
+    parts: { upkeep: ArchiveUpkeep; queue: KeyedQueue },
+    live: LiveArchive,
+    wrap: Parameters<typeof listenToNewMessages>[3]
+): () => void {
+    const { discordClient: client, excludedChannels: excluded } = deps;
+    const stopNew = listenToNewMessages(
+        client,
+        (target) => live.notice(target),
+        excluded,
+        wrap
+    );
+    const stopEdits = listenToArchiveEdits(
+        client,
+        parts.upkeep,
+        parts.queue,
+        excluded,
+        wrap
+    );
+    return () => {
+        stopNew();
+        stopEdits();
+    };
+}
+
 /**
  * The archive add-on: keeps a local copy of the linked Discord servers'
  * messages (as the API returns them), each author's name and avatars, and
@@ -279,16 +326,21 @@ function lockedPass(
 export function createArchiveModule(deps: ArchiveDeps): FeatureModule {
     let task: RepeatingTask | null = null;
     let stopEvents: (() => void) | null = null;
+    let live: LiveArchive | null = null;
     return {
         name: MODULE_NAME,
         async start(context: ModuleContext) {
             const parts = await buildParts(deps, context);
-            stopEvents = listenToArchiveEdits(
-                deps.discordClient,
-                parts.upkeep,
-                parts.queue,
-                deps.excludedChannels,
-                (task, fn) => context.boundary.handler(MODULE_NAME, task, fn)
+            live = new LiveArchive(
+                liveWalk({
+                    ...parts,
+                    listGuildLinks: deps.listGuildLinks,
+                    now: () => new Date(),
+                }),
+                context.logger
+            );
+            stopEvents = listenToArchive(deps, parts, live, (task, fn) =>
+                context.boundary.handler(MODULE_NAME, task, fn)
             );
             task = new RepeatingTask(
                 lockedPass(deps, context, parts),
@@ -300,6 +352,8 @@ export function createArchiveModule(deps: ArchiveDeps): FeatureModule {
         async stop() {
             stopEvents?.();
             stopEvents = null;
+            await live?.stop();
+            live = null;
             await task?.stop();
             task = null;
         },

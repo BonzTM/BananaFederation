@@ -7,6 +7,7 @@ import {
 import type { ChannelProgress } from '../../../src/modules/archive/types';
 import type { GuildSnapshot } from '../../../src/core/mapping/snapshot';
 import { createRecordingLogger } from '../../support/fakes';
+import { KeyedQueue } from '../../../src/core/util/keyedQueue';
 import { progress } from './fakes';
 
 const LINK = { id: 'link-1', discordGuildId: '100', fluxerGuildId: 'f1' };
@@ -40,6 +41,7 @@ function parts(fields: {
             if (fields.failSnapshot) throw new Error('db down');
             return fields.snapshot === undefined ? snapshot() : fields.snapshot;
         },
+        walks: new KeyedQueue(),
         walker: {
             walk: async (channel: ChannelProgress) => {
                 walked.push(channel.channelId);
@@ -118,6 +120,30 @@ describe('archivePass', () => {
         assert.equal(await archivePass(p, deps, held), false);
         assert.deepEqual(walked, ['200']);
         assert.deepEqual(upkeep, ['redact', 'retry']);
+    });
+
+    it('walks from the cursor a live check stored after the list was read', async () => {
+        const { p } = parts({});
+        const reads = [progress(), progress({ afterId: '50' })];
+        const cursors: string[] = [];
+        await archivePass(
+            {
+                ...p,
+                store: {
+                    ...p.store,
+                    channels: async () => [reads.shift() ?? assert.fail()],
+                },
+                walker: {
+                    walk: async (channel) => {
+                        cursors.push(channel.afterId);
+                        return { messages: 0, files: 0, more: false };
+                    },
+                },
+            },
+            deps,
+            held
+        );
+        assert.deepEqual(cursors, ['50']);
     });
 
     it('reports work left when a walk stops for time', async () => {

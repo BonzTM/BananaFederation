@@ -115,6 +115,38 @@ describe('ArchiveWalker', () => {
         assert.deepEqual(result, { messages: 3, files: 1, more: false });
     });
 
+    it('ends a live walk at a short page without a second request', async () => {
+        const fake = fakeStore();
+        const full = Array.from({ length: 100 }, (_, i) =>
+            rawMessage(String(1000 + i))
+        );
+        const { source: src, asked } = source({
+            '0': full,
+            '1099': [rawMessage('2000')],
+        });
+        const { w } = walker(fake.store, src);
+        await w.walk(progress(), FAR(), true);
+        assert.deepEqual(asked, ['0', '1099']);
+        assert.deepEqual(fake.calls, [
+            'advance 1099 +100',
+            'advance 2000 +1',
+            'caughtUp',
+        ]);
+    });
+
+    it('does not count a failed live walk against the channel', async () => {
+        const fake = fakeStore();
+        const src = source({ '0': new Error('down') }).source;
+        await walker(fake.store, src).w.walk(progress(), FAR(), true);
+        assert.deepEqual(fake.calls, []);
+        fake.store.saveMessages = async () => {
+            throw new Error('down');
+        };
+        const page = source({ '0': [rawMessage('11')] }).source;
+        await walker(fake.store, page).w.walk(progress(), FAR(), true);
+        assert.deepEqual(fake.calls, []);
+    });
+
     it('stores an opted-out author redacted, without members or files', async () => {
         const fake = fakeStore(['300']);
         const { source: src } = source({

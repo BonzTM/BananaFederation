@@ -383,10 +383,11 @@ Fluxer release `2026.1130.3209` defines the keys in `fluxer_api/src/api/Tables.t
 [Migration 00021](../src/core/db/moduleMigrations/00021-ownership.ts) creates per-link jobs and a persistent message ledger.
 The [store](../src/modules/name-sync/ownershipStore.ts) combines history, channel relay, thread relay and mapped starters.
 The last three need a Discord archive author and a raw message without a webhook ID.
+A new Discord message starts a [live archive check](../src/modules/archive/liveArchive.ts) of its channel, so the author is usually known within seconds. The check groups messages for five seconds and runs at most three channels at once. The regular 30-minute check covers anything missed.
 A starter uses the thread ID as its message ID on each platform.
 The job joins the current account pair and exact link timestamp. The worker checks the pair immediately before dispatch and again in a short transaction when recording the result.
 No bridge transaction spans Fluxer calls. An unlink during dispatch leaves the ledger intact and stops further batches.
-It checks opt-outs before dispatch and waits ten minutes for attachments and edits.
+It checks opt-outs before dispatch and waits one minute for quick edits.
 Each pass checks up to ten members per guild and 500 copies per member.
 Previews advance a separate cursor. Apply skips recorded outcomes, including refusals.
 Completed jobs stay in rotation for later copies. Failures back off from one to 64 minutes.
