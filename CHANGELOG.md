@@ -6,6 +6,10 @@
 
 - Fluxer `2026.1229.162338` is in the [Fluxer compatibility](docs/compatibility.md) record.
 
+### Security
+
+- The gateway connections use `ws` 8.23.4, without GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525.
+
 ## 1.0.1 - 2026-12-30
 
 Read the [release notes](docs/release-notes/RELEASE_NOTES_1.0.1.md) before you upgrade. This release has no migrations and no installer change.
