@@ -1,7 +1,7 @@
 // Scan current source and shipped text after both builds. Never print file contents.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { globSync, lstatSync, readFileSync } from 'node:fs';
+import { globSync, lstatSync, readFileSync, readlinkSync } from 'node:fs';
 
 function oldName(text) {
     return /bifr[o]e?st/i.test(text.normalize('NFKD').replace(/\p{M}/gu, ''));
@@ -15,6 +15,14 @@ function checkFile(path) {
     assert.ok(migration || !oldName(path), 'Unexpected product name in path');
     const file = lstatSync(path);
     if (file.isDirectory()) return;
+    // Claude Code reads skills through a link. The target is a tracked folder,
+    // so its files are checked under their own path.
+    const skill = /^\.claude\/skills\/([\w-]+)$/.exec(path)?.[1];
+    if (skill && file.isSymbolicLink()) {
+        const target = `../../.agents/skills/${skill}`;
+        assert.equal(readlinkSync(path), target, path);
+        return;
+    }
     assert.ok(file.isFile() && file.size <= 8388608, path);
     if (migration || path === 'PROVENANCE.md') return;
     let value = readFileSync(path, 'utf8');
