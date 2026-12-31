@@ -17,7 +17,10 @@ type AnyMessage = Message | PartialMessage;
 
 // A previously archived channel can later be excluded. Deletions must still
 // be honored, but an edit may not repopulate content from the excluded scope.
-function canRefresh(message: AnyMessage, excluded: ReadonlySet<string>) {
+export function inArchiveScope(
+    message: AnyMessage,
+    excluded: ReadonlySet<string>
+) {
     if (!excluded.size) return true;
     if (excluded.has(message.channelId)) return false;
     const channel = message.channel;
@@ -31,7 +34,8 @@ function canRefresh(message: AnyMessage, excluded: ReadonlySet<string>) {
 /**
  * Keeps archived messages in step with Discord: an edit is stored again,
  * a delete removes the message and files only it used. New messages come
- * in through the walk's catch-up. Returns a function that stops listening.
+ * in through liveArchive.ts and the regular pass. Returns a function that
+ * stops listening.
  */
 export function listenToArchiveEdits(
     client: DiscordClient,
@@ -44,7 +48,7 @@ export function listenToArchiveEdits(
         'archive-edit',
         async (_old: AnyMessage, next: AnyMessage) => {
             const guildId = next.guildId;
-            if (!guildId || !canRefresh(next, excluded)) return;
+            if (!guildId || !inArchiveScope(next, excluded)) return;
             await queue.run(next.channelId, () =>
                 upkeep.edited(guildId, next.channelId, next.id)
             );

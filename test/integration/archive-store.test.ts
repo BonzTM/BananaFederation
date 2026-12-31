@@ -12,6 +12,9 @@ import {
     PostgresArchiveStore,
 } from '../../src/modules/archive/store';
 import type { FileRef, RawMessage } from '../../src/modules/archive/types';
+import { KeyedQueue } from '../../src/core/util/keyedQueue';
+import { liveWalk } from '../../src/modules/archive/liveArchive';
+import { ArchiveWalker } from '../../src/modules/archive/walker';
 import { createRecordingLogger } from '../support/fakes';
 import { attachment, rawMessage } from '../modules/archive/fakes';
 
@@ -71,6 +74,54 @@ describe('archive tables on Postgres', { skip: !url }, () => {
     });
 
     after(() => db.close());
+    it('archives a new thread from its first message and resumes at the cursor', async () => {
+        const asked: string[] = [];
+        const pages: Record<string, unknown[]> = {
+            '0': [rawMessage('11')],
+            '11': [rawMessage('12')],
+        };
+        const walker = new ArchiveWalker({
+            queue: new KeyedQueue(),
+            store,
+            source: {
+                page: async (_channel, after) => {
+                    asked.push(after);
+                    return pages[after] ?? [];
+                },
+            },
+            files: { remove: async () => assert.fail() },
+            members: { refresh: async () => {} },
+            fetcher: { fetch: async () => assert.fail() },
+            logger: createRecordingLogger(),
+            now: () => NOW,
+        });
+        const walk = liveWalk({
+            store,
+            walker,
+            walks: new KeyedQueue(),
+            listGuildLinks: async () => [
+                { id: 'l', discordGuildId: '100', fluxerGuildId: 'f' },
+            ],
+            now: () => NOW,
+        });
+        const target = {
+            channelId: '200',
+            guildId: '100',
+            kind: 'thread' as const,
+            parentId: '199',
+        };
+        await walk(target);
+        await walk(target);
+        assert.deepEqual(asked, ['0', '11']);
+        const [saved] = await store.channels('100', ['200']);
+        assert.equal(saved?.status, 'current');
+        assert.equal(saved?.afterId, '12');
+        const rows = await db.query(
+            `SELECT "messageId" FROM ${TABLES.archiveMessages} ORDER BY 1`,
+            { type: 'SELECT' }
+        );
+        assert.deepEqual(rows, [{ messageId: '11' }, { messageId: '12' }]);
+    });
     archiveAuditCases(() => ({ db, store }), DATABASE);
     archiveReviewCases(() => ({ db, store }));
 

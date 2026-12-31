@@ -215,8 +215,8 @@ it('bounds the age query and excludes opt-outs, ledger entries and Discord webho
         async query(sql: string, { bind }: { bind: unknown[] }) {
             queries.push(sql);
             if (bind.length === 6) {
-                assert.equal(COPY_DELAY_MS, 600000);
-                assert.deepEqual(bind[4], new Date(now.getTime() - 600000));
+                assert.equal(COPY_DELAY_MS, 60_000);
+                assert.deepEqual(bind[4], new Date(now.getTime() - 60_000));
                 assert.equal(bind[5], 500);
             }
             return [];

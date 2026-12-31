@@ -71,13 +71,18 @@ function statusOf(error: unknown): number | null {
  * Walks a channel's messages oldest first, after where it last stopped.
  * Each page is stored before the walk moves past it, so a crash re-reads
  * at most one page, and storing is idempotent.
+ *
+ * A live walk follows a new message. It takes a short page as the end, and
+ * its failures are only logged: counting them would let a brief outage in a
+ * busy channel reach MAX_CHANNEL_FAILURES. The regular pass retries.
  */
 export class ArchiveWalker {
     constructor(private readonly deps: WalkDeps) {}
 
     async walk(
         channel: ChannelProgress,
-        deadline: number
+        deadline: number,
+        live = false
     ): Promise<WalkResult> {
         let afterId = channel.afterId;
         let messages = 0;
@@ -88,14 +93,21 @@ export class ArchiveWalker {
                 // A live edit or deletion must run after a page already in flight.
                 // Release the channel before any member or file downloads.
                 const saved = await this.deps.queue.run(channel.channelId, () =>
-                    this.commitPage(channel, afterId)
+                    this.commitPage(channel, afterId, live)
                 );
                 if (!saved) return { messages, files, more: false };
                 files += await this.finish(channel, saved, deadline);
                 messages += saved.count;
                 afterId = saved.lastId;
+                if (live && saved.count < PAGE_SIZE) {
+                    await this.deps.store.caughtUp(
+                        channel.channelId,
+                        this.deps.now()
+                    );
+                    return { messages, files, more: false };
+                }
             } catch (error) {
-                await this.recordFailure(channel, error);
+                await this.recordFailure(channel, error, live);
                 return { messages, files, more: false };
             }
         }
@@ -105,7 +117,8 @@ export class ArchiveWalker {
     /** One page, or null when the walk must stop (recorded). */
     private async read(
         channel: ChannelProgress,
-        afterId: string
+        afterId: string,
+        live: boolean
     ): Promise<Page | null> {
         try {
             const raw = await this.deps.source.page(
@@ -115,14 +128,18 @@ export class ArchiveWalker {
             );
             return toPage(raw, channel.channelId, afterId);
         } catch (error) {
-            await this.stop(channel, error);
+            await this.stop(channel, error, live);
             return null;
         }
     }
 
-    private async commitPage(channel: ChannelProgress, afterId: string) {
+    private async commitPage(
+        channel: ChannelProgress,
+        afterId: string,
+        live: boolean
+    ) {
         const { store, now } = this.deps;
-        const page = await this.read(channel, afterId);
+        const page = await this.read(channel, afterId, live);
         if (!page) return null;
         if (page.lastId === null) {
             await store.caughtUp(channel.channelId, now());
@@ -172,7 +189,11 @@ export class ArchiveWalker {
     }
 
     /** Records why a walk stopped: no access, or a failure to retry. */
-    private async stop(channel: ChannelProgress, error: unknown) {
+    private async stop(
+        channel: ChannelProgress,
+        error: unknown,
+        live: boolean
+    ) {
         const { store, now } = this.deps;
         const status = statusOf(error);
         if (status === 403 || isNotFound(error)) {
@@ -182,15 +203,20 @@ export class ArchiveWalker {
             );
             return;
         }
-        await this.recordFailure(channel, error);
+        await this.recordFailure(channel, error, live);
     }
 
-    private async recordFailure(channel: ChannelProgress, error: unknown) {
-        await this.deps.store.failed(
-            channel.channelId,
-            describe(error),
-            this.deps.now()
-        );
+    private async recordFailure(
+        channel: ChannelProgress,
+        error: unknown,
+        live: boolean
+    ) {
+        if (!live)
+            await this.deps.store.failed(
+                channel.channelId,
+                describe(error),
+                this.deps.now()
+            );
         this.deps.logger.warn(
             `[archive] Walk of ${channel.kind} ${channel.channelId} failed: ${describe(error)}`
         );

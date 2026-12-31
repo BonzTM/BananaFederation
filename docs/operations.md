@@ -604,7 +604,7 @@ Preview eligible messages before allowing transfers. Existing message-only trans
 | Webhook | Search lists it until Fluxer rebuilds the index. It retains edit and delete rights. |
 | Pause | Run `!b sync kill on` or disable `BF_ADDON_MESSAGE_OWNERSHIP` and recreate the service. Active batches can finish even after unlinking. |
 | Opt-out or unlink | Future transfers stop. Completed transfers stay with the original account even after relinking. |
-| Delays | New messages wait at least ten minutes. Absent members wait 24 hours for another check. |
+| Delays | New messages wait at least one minute, then until the archive has stored them and the next pass runs. A new Discord message starts an archive check within seconds. If that check fails, the regular check can take 30 minutes or more. Absent members wait 24 hours for another check. |
 | Skipped batches | Mode changes and lock timeouts skip a batch without counting a failure. |
 | Database limits | The bridge allows 10 seconds to connect, 15 per statement and 17 for a response. |
 | Locks | Each lock waits up to three seconds. Previews never lock rows. |
