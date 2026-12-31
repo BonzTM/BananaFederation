@@ -11,6 +11,10 @@
 - [Message ownership](docs/operations.md#enable-ownership) waits one minute before it transfers a new copy, instead of ten. A copy must also be in the archive first.
 - The archive checks a channel or thread seconds after a new Discord message, instead of only every 30 minutes. A message deleted soon after posting can now be stored briefly before its removal.
 
+### Security
+
+- The gateway connections use `ws` 8.23.4, without GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525.
+
 ## 1.0.1 - 2026-12-30
 
 Read the [release notes](docs/release-notes/RELEASE_NOTES_1.0.1.md) before you upgrade. This release has no migrations and no installer change.
