@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.0.2 - 2026-12-31
+
+Read the [release notes](docs/release-notes/RELEASE_NOTES_1.0.2.md) before you upgrade. This release has no migrations and no installer change.
+
 ### Added
 
 - Fluxer `2026.1229.162338` is in the [Fluxer compatibility](docs/compatibility.md) record.

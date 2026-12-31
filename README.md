@@ -51,7 +51,7 @@ Start with the base relay. Each feature below is optional. Enable one at a time 
 
 ## Get started
 
-The current release is [1.0.1](docs/release-notes/RELEASE_NOTES_1.0.1.md).
+The current release is [1.0.2](docs/release-notes/RELEASE_NOTES_1.0.2.md).
 For a first install, you’ll need Docker with Compose, a Discord server and a Fluxer community that you administer,
 and a dedicated bot for each. Enable Message Content for the Discord bot.
 PostgreSQL is required. The [all-in-one setup](docker-compose-aio.yml) includes PostgreSQL 16.
