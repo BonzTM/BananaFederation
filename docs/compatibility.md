@@ -20,6 +20,7 @@ Database features are [name sync](installation.md#name-sync), [message ownership
 | `2026.1222.183518` | `1.0.0` | 2026-12-24 | Yes | Yes | No |
 | `2026.1223.200053` | `1.0.0` | 2026-12-25 | Yes | Yes | No |
 | `2026.1229.162338` | `1.0.1` | 2026-12-30 | Yes | Yes | No |
+| `2026.1231.64307` | `1.0.2` | 2027-01-01 | Yes | Yes | No |
 
 **Warning.** [Offline history repair](offline-history-repair.md) supports ID moves only on `2026.1130.3209`. On later releases, never run ID moves. The tool refuses them only when newer Fluxer tables contain records.
 

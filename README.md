@@ -60,7 +60,7 @@ On Linux amd64, [pull a pinned image from GHCR](docs/installation.md#container-i
 Follow the [installation guide](docs/installation.md) to configure the bots and start the bridge.
 Then [link two private channels](docs/installation.md#link-servers-and-channels) and send a message each way.
 
-For self-hosted Fluxer, the newest verified Fluxer release is `2026.1229.162338`.
+For self-hosted Fluxer, the newest verified Fluxer release is `2026.1231.64307`.
 Check [Fluxer compatibility](docs/compatibility.md) before you upgrade Fluxer.
 
 Already running Bifröst? Start with the [migration guide](docs/migrating-from-bifrost.md).
